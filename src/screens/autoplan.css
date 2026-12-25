@@ -1,292 +1,119 @@
-/* 로드맵 자동 설계. 왼쪽에 조건, 오른쪽에 결과. 960px 아래는 한 줄로 쌓는다. */
-.au {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
-  min-width: 0;
-}
-.au__result,
-.au__body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  align-content: start;
-  min-width: 0;
-}
-/* 다시 계산하는 동안 이전 결과는 흐리게 남겨 둔다 */
-.au__body.is-stale {
-  opacity: 0.5;
-}
-@media (min-width: 960px) {
-  .au {
-    grid-template-columns: 320px minmax(0, 1fr);
-    gap: 16px;
-  }
-  .au__result,
-  .au__body {
-    gap: 16px;
-  }
-  .au__opts {
-    position: sticky;
-    top: 16px;
-  }
-}
+/* 자동 설계. 조건을 고르면 결과표가 나오는 학사 조회 화면.
+   놓는 순서: 설계 조건(조회 띠), 설계 결과, 학기별 계획, 학업계획에 넣기, 전제.
+   구역 사이 간격은 틀(.page)이 준다. 색과 선은 app.css의 토큰만 쓴다. */
 
-/* ───────── 조건 ───────── */
-.au__opts .seg {
-  display: flex;
-}
-/* 아주 좁은 화면에서는 글이 잘리지 않고 줄바꿈되게 한다 */
-.au__opts .seg button {
-  flex: 1 1 auto;
-  min-width: 0;
-  white-space: normal;
-}
-.au__keep {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-.au__keep .muted {
-  padding-left: 25px;
-}
-.au__keep.is-off .check {
+/* ───────── 설계 조건: 조회 띠는 app.css의 .query (트랙 비교와 같은 모양) ───────── */
+.au__keep.is-off {
   color: var(--ink-3);
   cursor: default;
 }
 
-/* ───────── 계산 중 · 오류 ───────── */
-.au__wait {
+/* ───────── 설계 결과 ───────── */
+.au__sum,
+.au__body {
   display: grid;
-  gap: 4px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.au__sum {
+  gap: 16px;
+}
+/* 결과 아래 구역들. 틀이 맨 위 요소에 주는 간격과 같게 둔다 */
+.au__body {
+  gap: 48px;
+}
+/* 다시 계산하는 동안 이전 결과는 흐리게 남겨 둔다 */
+.au__sum.is-stale,
+.au__body.is-stale {
+  opacity: 0.5;
+}
+/* 계산 중: 결론 띠(app.css의 .verdict--busy)와 같은 자리, 같은 높이. 결과가 나와도 아래 내용이 밀리지 않는다 */
+.verdict.au__wait {
   align-content: center;
-  min-height: 96px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-left: 5px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  min-height: 127px;
 }
-.au__wait b {
-  font-size: 16.5px;
-  letter-spacing: -0.01em;
-  line-height: 1.35;
-}
-.au__wait span {
-  font-size: 13.5px;
-  color: var(--ink-2);
-}
-.au__alert {
-  display: grid;
-  gap: 10px;
-  justify-items: start;
-  padding: 12px 14px;
-  border-left: 5px solid var(--bad);
-  border-radius: var(--radius-sm);
-  background: var(--bad-soft);
-}
-.au__alert p {
-  font-size: 14.5px;
-  font-weight: 700;
-}
+/* 숫자 칸 줄은 app.css의 .stats, 계산 실패 띠는 .verdict--bad를 그대로 쓴다 */
 
-/* ───────── 숫자 줄 ───────── */
-.au__stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.au__stats > :last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-/* 두 칸 배치가 막 시작되는 960~1119px에서는 결과 칸이 350~510px이라 두 줄로 둔다 */
-@media (min-width: 600px) and (max-width: 959px), (min-width: 1120px) {
-  .au__stats {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-  }
-  .au__stats > :last-child:nth-child(odd) {
-    grid-column: auto;
-  }
-}
-
-/* ───────── 못 채운 요건 ───────── */
+/* 못 채운 요건: 요건 / 부족 / 원인 */
 .au__short {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding-top: 8px;
 }
-.au__short li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 10px;
+/* 덧붙인 글이 아랫줄로 내려가도 제목 글과 왼쪽이 맞게 한다 (.h3의 네모 점 자리만큼 들여 쓴다) */
+.au__shorthead {
+  display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  padding: 10px 0;
-  border-top: 1px solid var(--line);
+  gap: 2px 10px;
+  padding-left: 13px;
 }
-.au__short li:first-child {
-  padding-top: 0;
-  border-top: 0;
+.au__shorthead .h3 {
+  margin-left: -13px;
 }
-.au__short li:last-child {
-  padding-bottom: 0;
-}
-.au__short b {
+.au__shorthead span {
   font-size: 14px;
+  color: var(--ink-3);
 }
-.au__short small {
-  grid-column: 1 / -1;
-  font-size: 13px;
-  color: var(--ink-2);
+/* 부족 칸은 글 너비만큼만 차지한다 */
+.au__short .table .num {
+  width: 1%;
+}
+@media (min-width: 640px) {
+  .au__short .table tbody th {
+    width: 34%;
+  }
+  .au__short .table .num {
+    width: 7em;
+  }
+}
+/* 초과학기를 넣으면 채워지는 부족분 */
+.au__later {
+  font-weight: 700;
+  color: var(--warn);
 }
 
 /* ───────── 학기별 계획 ───────── */
 .au__sems {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
+  gap: 16px;
 }
-@media (min-width: 600px) {
+@media (min-width: 640px) {
   .au__sems {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-/* 960~1059px에서는 결과 칸이 350~450px이다. 두 칸으로 나누면 과목 이름이 서너 글자마다 접혀서 한 칸으로 둔다 */
-@media (min-width: 960px) and (max-width: 1059px) {
-  .au__sems {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (min-width: 1240px) {
+@media (min-width: 1100px) {
   .au__sems {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-}
-@media (min-width: 1560px) {
-  .au__sems {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* 학기가 네 개면 두 칸씩 두 줄. 세 칸이면 마지막 학기만 아랫줄에 혼자 남는다 */
+  .au__sems--pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-.au__sem {
-  min-width: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  overflow: hidden;
-}
-/* 초과학기는 왼쪽 띠와 이름표로 알린다 */
-.au__sem--extra {
-  border-left: 4px solid var(--warn);
-}
-.au__semhead {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 8px;
-  align-items: center;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
-}
-.au__semname {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-  min-width: 0;
-}
-.au__semname h3 {
-  font-size: 15px;
-  letter-spacing: -0.01em;
-}
-.au__semcr {
-  font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.au__semhead small {
-  grid-column: 1 / -1;
-  font-size: 12.5px;
-  color: var(--ink-3);
-}
-/* 그 학기가 한도까지 얼마나 찼는지 */
-.au__load {
-  grid-column: 1 / -1;
-  height: 4px;
-  margin-top: 4px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: var(--line);
-}
-.au__load i {
-  display: block;
-  height: 100%;
-  background: var(--brand);
-}
-.au__courses {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-.au__course {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 1px 8px;
-  align-items: baseline;
-  padding: 8px 12px;
-  border-top: 1px solid var(--line);
-  font-size: 13.5px;
-}
-.au__course:first-child {
-  border-top: 0;
-}
-.au__name {
-  min-width: 0;
-  font-weight: 600;
-}
-.au__name .badge {
-  margin-left: 4px;
-}
-.au__cr {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
+/* 넣은 이유 하나. 줄이 바뀔 때 이유와 이유 사이에서만 바뀐다 */
 .au__why {
-  grid-column: 2 / -1;
-  font-size: 12px;
-  color: var(--ink-3);
+  display: inline-block;
 }
-.au__course--free {
-  background: var(--surface-2);
-}
-.au__none {
-  padding: 12px;
-  font-size: 13px;
-  color: var(--ink-3);
+@media (min-width: 960px) {
+  /* 구역 머리의 제목 줄 높이를 넘지 않게 한다. 좁은 화면에서는 누르기 쉽게 40px을 둔다 */
+  .check.au__whycheck {
+    min-height: 0;
+  }
 }
 
-/* ───────── 로드맵에 넣기 ───────── */
-.au__apply {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
-  padding: 14px 16px;
-  border: 1px solid var(--brand);
-  border-radius: var(--radius);
-  background: var(--surface);
+/* 학업계획에 넣기 띠는 app.css의 .apply와 .btn--lg를 쓴다 */
+
+@media (max-width: 959px) {
+  .au__body {
+    gap: 36px;
+  }
 }
-.au__apply p {
-  flex: 1 1 240px;
-  min-width: 0;
-  font-size: 13.5px;
-  color: var(--ink-2);
-}
-@media (max-width: 599px) {
-  .au__apply .btn {
-    flex: 1 1 100%;
+@media (max-width: 640px) {
+  .verdict.au__wait {
+    min-height: 116px;
   }
 }

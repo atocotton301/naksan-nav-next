@@ -1,12 +1,13 @@
-// 로드맵 자동 설계. 조건을 고르면 남은 학기 계획을 계산해 보여 준다.
+// 학업계획 자동 설계. 조건을 고르면 남은 학기 계획을 계산해 보여 준다.
 // 계산은 lib/autoPlan.ts의 planToGraduate가 한다. 이 화면은 조건을 넘기고 결과를 그리기만 한다.
+// 놓는 순서: 설계 조건(조회 띠) → 설계 결과 → 학기별 계획 → 학업계획에 넣기 → 전제.
 import "./autoplan.css";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { go } from "../App";
 import { planToGraduate, type AutoPlanResult, type GraduationPlan, type LpSolver, type PlannedSemester, type Shortfall } from "../lib/autoPlan";
 import { loadSolver, resetSolver } from "../lib/highsSolver";
 import { REGULAR, useApp, type App } from "../state/store";
-import { Card, CatTag, Empty, Notice, Seg, Stat, Verdict, type Tone } from "../ui/kit";
+import { Card, CourseRow, Empty, Notice, Seg, SemBox, Stat, Verdict, type Tone } from "../ui/kit";
 
 type Run = { state: "loading" } | { state: "done" } | { state: "none" } | { state: "error"; message: string };
 
@@ -63,54 +64,58 @@ function summarize(app: App, plan: GraduationPlan, final: AutoPlanResult): Summa
   };
 }
 
-function SemesterBox({ app, sem, reasons }: { app: App; sem: PlannedSemester; reasons: Record<string, string[]> }) {
+/** 넣은 이유를 가운뎃점으로 이은 한 줄. 이유마다 한 덩어리로 두어 줄이 바뀌어도 이유 중간(#태그 안)에서 끊기지 않게 한다. */
+const whyLine = (list: string[]) =>
+  list.map((text, i) => (
+    <Fragment key={i}>
+      {i > 0 && " "}
+      <span className="au__why">
+        {text}
+        {i < list.length - 1 && " ·"}
+      </span>
+    </Fragment>
+  ));
+
+/** 학기 하나. showWhy면 과목 아래에 넣은 이유를 한 줄로 잇는다. */
+function SemesterBox({ app, sem, reasons, showWhy }: { app: App; sem: PlannedSemester; reasons: Record<string, string[]>; showWhy: boolean }) {
   const cal = app.calOf(sem.semester);
   const extra = sem.semester >= REGULAR;
   const load = sem.credits + sem.free;
   const courses = sem.courseIds.flatMap((id) => app.byId.get(id) ?? []);
   return (
-    <li className={`au__sem ${extra ? "au__sem--extra" : ""}`}>
-      <div className="au__semhead">
-        <div className="au__semname">
-          <h3>{app.labelOf(sem.semester)}</h3>
-          {extra && <span className="badge badge--warn">초과학기</span>}
-        </div>
-        <span className="au__semcr">
-          {load}/{sem.cap}학점
-        </span>
-        <small>
-          {cal.year}년 {cal.term}학기
-        </small>
-        <div className="au__load" aria-hidden="true">
-          <i style={{ width: `${sem.cap > 0 ? Math.min(100, (load / sem.cap) * 100) : 0}%` }} />
-        </div>
-      </div>
-      <ul className="au__courses">
-        {courses.map((c) => {
-          const why = (reasons[c.id] ?? []).join(" · ");
-          return (
-            <li key={c.id} className="au__course">
-              <CatTag category={c.category} short />
-              <span className="au__name">
-                {c.name}
-                {c.source === "sample" && <span className="badge badge--warn">예시</span>}
-              </span>
-              <span className="au__cr">{c.credits}학점</span>
-              {why && <small className="au__why">{why}</small>}
-            </li>
-          );
-        })}
-        {sem.free > 0 && (
-          <li className="au__course au__course--free">
-            <CatTag category="일반선택" short />
-            <span className="au__name">자유 선택</span>
-            <span className="au__cr">{sem.free}학점</span>
-            <small className="au__why">듣고 싶은 과목을 직접 골라요</small>
-          </li>
-        )}
-        {courses.length === 0 && sem.free === 0 && <li className="au__none">넣을 과목이 없어요</li>}
-      </ul>
-    </li>
+    <SemBox
+      name={app.labelOf(sem.semester)}
+      badge={extra ? <span className="badge badge--warn">초과학기</span> : undefined}
+      tone={extra ? "extra" : undefined}
+      credit={
+        <>
+          {load}
+          <small>/{sem.cap}학점</small>
+        </>
+      }
+      when={`${cal.year}년 ${cal.term}학기`}
+    >
+      {courses.length === 0 && sem.free === 0 ? (
+        <p className="sem__empty">넣을 과목이 없어요</p>
+      ) : (
+        <ul className="sem__list">
+          {courses.map((c) => {
+            const why = reasons[c.id] ?? [];
+            return (
+              <CourseRow
+                key={c.id}
+                category={c.category}
+                name={c.name}
+                credits={c.credits}
+                badges={c.source === "sample" ? <span className="badge">예시</span> : undefined}
+                sub={showWhy && why.length > 0 ? whyLine(why) : undefined}
+              />
+            );
+          })}
+          {sem.free > 0 && <CourseRow category="일반선택" name="자유 선택" credits={sem.free} sub={showWhy ? "듣고 싶은 과목을 직접 골라요" : undefined} />}
+        </ul>
+      )}
+    </SemBox>
   );
 }
 
@@ -124,7 +129,9 @@ export function AutoPlan() {
   const [tries, setTries] = useState(0);
   const [run, setRun] = useState<Run>({ state: "loading" });
   const [plan, setPlan] = useState<GraduationPlan | null>(null);
-  /** 로드맵에 넣고 화면을 떠나는 중이면 다시 계산하지 않는다 */
+  /** 과목마다 넣은 이유를 보일지. 계산과는 상관없다 */
+  const [showWhy, setShowWhy] = useState(true);
+  /** 학업계획에 넣고 화면을 떠나는 중이면 다시 계산하지 않는다 */
   const leaving = useRef(false);
 
   const starts = Array.from({ length: Math.max(0, REGULAR - saved.current) }, (_, k) => saved.current + k);
@@ -187,6 +194,8 @@ export function AutoPlan() {
   const placed = final ? final.semesters.reduce((acc, s) => acc + s.courseIds.length, 0) : 0;
   const placedCredits = final ? final.semesters.reduce((acc, s) => acc + s.credits, 0) : 0;
   const moved = final ? final.reassigned.map((r) => app.byId.get(r.altId)?.name ?? "과목") : [];
+  // 다시 계산하는 동안 이전 결과는 흐리게 남겨 둔다.
+  const stale = busy ? "is-stale" : "";
 
   const apply = () => {
     // 두 번 눌러도 한 번만 넣는다. 두 번 넣으면 되돌릴 버전이 이미 바뀐 설계로 하나 더 쌓인다.
@@ -197,66 +206,64 @@ export function AutoPlan() {
   };
 
   return (
-    <div className="au">
-      <Card title="설계 조건" className="au__opts">
-        <label className="field">
-          시작 학기
-          <select value={start} onChange={(e) => setPicked(Number(e.target.value))}>
-            {starts.map((i) => (
-              <option key={i} value={i}>
-                {labelOf(i)} · {calOf(i).year}년 {calOf(i).term}학기{i === saved.current ? " (지금 학기)" : ""}
-              </option>
-            ))}
-          </select>
-          <small>이 학기부터 남은 학기를 채워요. 앞 학기는 그대로 둬요.</small>
-        </label>
-
-        <div className="field">
-          <span>학기당 학점</span>
-          <Seg
-            label="학기당 학점"
-            value={light}
-            options={[
-              { value: false, label: `한도까지 (${cap}학점)` },
-              { value: true, label: "15학점까지" },
-            ]}
-            onChange={setLight}
-          />
-          <small>{light ? "한 학기에 15학점까지만 넣어요." : `한 학기에 ${cap}학점까지 넣어요.`}</small>
-        </div>
-
-        <div className={`au__keep ${startCount > 0 ? "" : "is-off"}`}>
-          <label className="check">
-            <input type="checkbox" checked={keepStart} disabled={startCount === 0} onChange={(e) => setKeep(e.target.checked)} />
-            시작 학기에 담아 둔 과목은 그대로 두기
+    <>
+      <Card title="설계 조건">
+        {/* 조건 고르는 띠. 트랙 비교의 비교 조건과 같은 모양이다 (app.css의 .query) */}
+        <div className="query">
+          <label className="field">
+            시작 학기
+            <select value={start} onChange={(e) => setPicked(Number(e.target.value))}>
+              {starts.map((i) => (
+                <option key={i} value={i}>
+                  {labelOf(i)} · {calOf(i).year}년 {calOf(i).term}학기{i === saved.current ? " (지금 학기)" : ""}
+                </option>
+              ))}
+            </select>
           </label>
-          <p className="muted">
+
+          <div className="field query__fit">
+            <span>학기당 학점</span>
+            <Seg
+              label="학기당 학점"
+              value={light}
+              options={[
+                { value: false, label: `한도까지 (${cap}학점)` },
+                { value: true, label: "15학점까지" },
+              ]}
+              onChange={setLight}
+            />
+          </div>
+
+          <label className={`check query__fit au__keep ${startCount > 0 ? "" : "is-off"}`}>
+            <input type="checkbox" checked={keepStart} disabled={startCount === 0} aria-describedby="au-keep-note" onChange={(e) => setKeep(e.target.checked)} />
+            {labelOf(start)}에 담아 둔 과목은 그대로 두기
+          </label>
+        </div>
+        <ul className="notes">
+          <li>{labelOf(start)}부터 남은 학기를 채워요. 앞 학기는 그대로 둬요.</li>
+          <li id="au-keep-note">
             {startCount === 0
               ? `${labelOf(start)}에 담아 둔 과목이 없어요.`
               : keepStart
                 ? `${labelOf(start)}에 담아 둔 ${startCount}과목은 그 자리에 둬요.`
                 : `${labelOf(start)}에 담아 둔 ${startCount}과목도 다시 골라요.`}
-          </p>
-        </div>
-
-        <Notice>학칙과 2026학년도 개설 과목으로만 계산해요. 계산은 이 기기 안에서 해요.</Notice>
+          </li>
+          <li>학칙과 2026학년도 개설 과목으로만 계산해요. 계산은 이 기기 안에서 해요.</li>
+        </ul>
       </Card>
 
-      <div className="au__result">
-        <h2 className="sr">설계 결과</h2>
-
+      <Card title="설계 결과">
         {busy && (
-          <div className="au__wait" role="status">
+          <div className="verdict verdict--busy au__wait" role="status">
             <b>계산하고 있어요…</b>
-            <span>졸업요건과 개설 학기를 맞춰 보고 있어요. 몇 초 걸릴 수 있어요.</span>
+            <p>졸업요건과 개설 학기를 맞춰 보고 있어요. 몇 초 걸릴 수 있어요.</p>
           </div>
         )}
 
         {run.state === "error" && (
-          <div className="au__alert">
-            <p role="alert">
-              <span aria-hidden="true">✕</span> {run.message}
-            </p>
+          <div className="verdict verdict--bad">
+            <span className="verdict__tag">계산 실패</span>
+            <p role="alert">{run.message}</p>
             <button type="button" className="btn" onClick={() => setTries((n) => n + 1)}>
               다시 계산하기
             </button>
@@ -273,81 +280,112 @@ export function AutoPlan() {
         )}
 
         {plan && final && summary && (
-          <div className={`au__body ${busy ? "is-stale" : ""}`} aria-busy={busy}>
+          <>
             {!busy && (
               <Verdict tone={summary.tone} tag={summary.tag} title={summary.title}>
                 <p>{summary.text}</p>
               </Verdict>
             )}
 
-            <div className="au__stats">
-              <Stat label="넣은 과목" value={placed} unit="개" />
-              <Stat label="넣은 학점" value={placedCredits} unit="학점" sub="과목 학점만 셌어요" />
-              <Stat label="직접 고를 자유 선택" value={final.freeCredits} unit="학점" sub="과목은 직접 골라요" />
-              {final.sampleCount > 0 && <Stat label="예시 과목" value={final.sampleCount} unit="개" sub="실제 개설 자료가 없어요" />}
+            <div className={`au__sum ${stale}`} aria-busy={busy}>
+              <div className="stats">
+                <Stat label="넣은 과목" value={placed} unit="개" />
+                <Stat label="넣은 과목 학점" value={placedCredits} unit="학점" />
+                <Stat label="직접 고를 자유 선택" value={final.freeCredits} unit="학점" />
+                {final.sampleCount > 0 && <Stat label="예시 과목" value={final.sampleCount} unit="개" />}
+              </div>
+
+              {!student.track2 && <Notice>제2트랙을 아직 고르지 않아서 제1트랙과 교양만 계산했어요.</Notice>}
+
+              {shorts.length > 0 && (
+                <div className="au__short">
+                  <div className="au__shorthead">
+                    <h3 className="h3">{plan.extended ? `${labelOf(REGULAR - 1)}까지는 못 채우는 요건` : "못 채운 요건"}</h3>
+                    <span>{plan.extended ? "초과학기를 넣으면 채워져요" : `${shorts.length}개`}</span>
+                  </div>
+                  <div className="table-wrap">
+                    <table className="table">
+                      <caption className="sr">{plan.extended ? "정규 학기 안에 못 채우는 요건과 부족한 양과 원인" : "못 채운 요건과 부족한 양과 원인"}</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">요건</th>
+                          <th scope="col" className="num">
+                            부족
+                          </th>
+                          <th scope="col">원인</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {shorts.map((s) => (
+                          <tr key={s.key}>
+                            <th scope="row">{s.label}</th>
+                            <td className="num">
+                              <span className={plan.extended ? "au__later" : "req__short"}>
+                                {s.short}
+                                {s.unit}
+                              </span>
+                            </td>
+                            {/* 초과학기를 넣어 채운 요건은 원인이 무엇으로 나왔든 남은 정규 학기가 모자랐던 것이다 */}
+                            <td>{plan.extended ? CAUSE.capacity : CAUSE[s.cause]}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
+          </>
+        )}
+      </Card>
 
-            {!student.track2 && <Notice>제2트랙을 아직 고르지 않아서 제1트랙과 교양만 계산했어요.</Notice>}
-
-            {shorts.length > 0 && (
-              <Card
-                title={plan.extended ? `${labelOf(REGULAR - 1)}까지는 못 채우는 요건` : "못 채운 요건"}
-                sub={plan.extended ? "초과학기를 넣으면 채워져요" : `${shorts.length}개`}
-              >
-                <ul className="au__short">
-                  {shorts.map((s) => (
-                    <li key={s.key}>
-                      <b>{s.label}</b>
-                      <span className={`badge ${plan.extended ? "badge--warn" : "badge--bad"}`}>
-                        {s.short}
-                        {s.unit} 부족
-                      </span>
-                      {/* 초과학기를 넣어 채운 요건은 원인이 무엇으로 나왔든 남은 정규 학기가 모자랐던 것이다 */}
-                      <small>{plan.extended ? CAUSE.capacity : CAUSE[s.cause]}</small>
-                    </li>
-                  ))}
-                </ul>
-              </Card>
-            )}
-
-            <Card title="학기별 계획" sub={`${labelOf(first)}부터 ${labelOf(last)}까지`}>
-              <ol className="au__sems">
-                {final.semesters.map((s) => (
-                  <SemesterBox key={s.semester} app={app} sem={s} reasons={final.reasons} />
-                ))}
-              </ol>
-            </Card>
+      {plan && final && (
+        <div className={`au__body ${stale}`} aria-busy={busy}>
+          <Card
+            title="학기별 계획"
+            sub={`${labelOf(first)}부터 ${labelOf(last)}까지`}
+            aside={
+              <label className="check au__whycheck">
+                <input type="checkbox" checked={showWhy} onChange={(e) => setShowWhy(e.target.checked)} />
+                넣은 이유 보기
+              </label>
+            }
+          >
+            {/* 세 칸씩 놓으면 학기가 네 개일 때 마지막 학기만 아랫줄에 혼자 남는다. 그때와 두 개 이하일 때는 두 칸씩 놓는다 */}
+            <div className={`au__sems ${final.semesters.length === 4 || final.semesters.length <= 2 ? "au__sems--pair" : ""}`}>
+              {final.semesters.map((s) => (
+                <SemesterBox key={s.semester} app={app} sem={s} reasons={final.reasons} showWhy={showWhy} />
+              ))}
+            </div>
 
             {moved.length > 0 && (
               <Notice warn>
                 이미 들은 {moved.join(", ")}은(는) 인정 트랙을 바꿔 셌어요. 신청 기간에 종합정보시스템에서 인정 트랙 변경을 신청해야 해요.
               </Notice>
             )}
+          </Card>
 
-            <div className="au__apply">
-              <button type="button" className="btn btn--primary" onClick={apply} disabled={busy}>
-                이 계획을 로드맵에 넣기
-              </button>
-              <p>
-                {labelOf(first)}부터 뒤 학기가 이 계획으로 바뀌어요. 넣기 전 설계는 버전으로 저장해 둬요. 내 정보에서 되돌릴 수 있어요.
-              </p>
-            </div>
-
-            <Card title="이 계획의 전제">
-              <ul className="notes">
-                <li>앞으로도 2026학년도와 같은 학기에 과목이 열린다고 봤어요.</li>
-                <li>선수과목 자료가 없어서 권장 학년보다 먼저 듣지 않게만 했어요.</li>
-                {student.track2 && <li>두 트랙에 모두 있는 과목은 한 트랙에만 셌어요.</li>}
-                <li>요건이 같은 과목 중에서는 관심사와 겹치는 과목을 먼저 넣었어요.</li>
-                <li>일반선택은 과목을 정하지 않고 자유 선택 학점으로 잡았어요.</li>
-                <li>비교과 포인트와 트랙별 졸업요건은 넣지 않았어요.</li>
-                {final.sampleCount > 0 && <li>실제 개설 자료가 없는 트랙이라 예시 과목 {final.sampleCount}개가 섞여 있어요.</li>}
-                <li>참고용이에요. 확정은 학사운영팀(760-4219)에 확인해요.</li>
-              </ul>
-            </Card>
+          <div className="apply">
+            <button type="button" className="btn btn--primary btn--lg" onClick={apply} disabled={busy}>
+              이 계획을 학업계획에 넣기
+            </button>
+            <p>{labelOf(first)}부터 뒤 학기가 이 계획으로 바뀌어요. 넣기 전 설계는 버전으로 저장해 둬요. 내 정보에서 되돌릴 수 있어요.</p>
           </div>
-        )}
-      </div>
-    </div>
+
+          <Card title="이 계획의 전제">
+            <ul className="notes">
+              <li>앞으로도 2026학년도와 같은 학기에 과목이 열린다고 봤어요.</li>
+              <li>선수과목 자료가 없어서 권장 학년보다 먼저 듣지 않게만 했어요.</li>
+              {student.track2 && <li>두 트랙에 모두 있는 과목은 한 트랙에만 셌어요.</li>}
+              <li>요건이 같은 과목 중에서는 관심사와 겹치는 과목을 먼저 넣었어요.</li>
+              <li>일반선택은 과목을 정하지 않고 자유 선택 학점으로 잡았어요.</li>
+              <li>비교과 포인트와 트랙별 졸업요건은 넣지 않았어요.</li>
+              {final.sampleCount > 0 && <li>실제 개설 자료가 없는 트랙이라 예시 과목 {final.sampleCount}개가 섞여 있어요.</li>}
+              <li>참고용이에요. 확정은 학사운영팀(760-4219)에 확인해요.</li>
+            </ul>
+          </Card>
+        </div>
+      )}
+    </>
   );
 }
