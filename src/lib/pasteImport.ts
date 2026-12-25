@@ -257,12 +257,35 @@ export function parsePaste(text: string, courses: Course[]): PasteResult {
   return { groups: ordered, unmatched, ignored };
 }
 
+/** 담을 학기를 아직 정하지 못했다 (학생이 고른다) */
+export const TARGET_ASK = -1;
+/** 이 묶음은 담지 않는다 */
+export const TARGET_SKIP = -2;
+
 /**
- * 학기 묶음을 재학 학기 번호(0 = 1-1)에 맞춘다. 글에 나온 학기 순서대로 1-1부터 채운다.
- * 휴학한 학기는 글에 없으니 저절로 건너뛴다. 지금 학기(current)보다 뒤로는 놓지 않는다.
- * 학기를 모르는 묶음은 -1 (학생이 고른다).
+ * 학기 묶음을 재학 학기 번호(0 = 1-1)에 맞춘다. 지금 학기(current)보다 뒤로는 놓지 않는다.
+ * - 글이 지난 학기를 다 덮으면(묶음 수가 지난 학기 수와 같거나 지금 학기까지 하나 더) 글에 나온 순서대로 1-1부터 놓는다.
+ *   휴학한 학기는 글에 없으니 저절로 건너뛴다.
+ * - 일부 학기만 있으면 연도와 학기가 같은 재학 학기에 놓는다 (calOf가 재학 학기의 연도와 학기를 준다).
+ * - 어느 쪽으로도 정하지 못한 묶음과 학기를 모르는 묶음은 TARGET_ASK (학생이 고른다). 짐작으로 놓지 않는다.
  */
-export function defaultTargets(groups: PasteGroup[], current: number): number[] {
-  let next = 0;
-  return groups.map((g) => (g.cal ? Math.min(next++, current) : -1));
+export function defaultTargets(groups: PasteGroup[], current: number, calOf?: (semester: number) => PasteCal): number[] {
+  const dated = groups.filter((g) => g.cal).length;
+  const whole = dated >= current && dated <= current + 1;
+  if (whole || !calOf) {
+    let next = 0;
+    return groups.map((g) => {
+      if (!g.cal) return TARGET_ASK;
+      const i = next++;
+      return i <= current ? i : TARGET_ASK;
+    });
+  }
+  return groups.map((g) => {
+    if (!g.cal) return TARGET_ASK;
+    for (let i = 0; i <= current; i++) {
+      const cal = calOf(i);
+      if (cal.year === g.cal.year && cal.term === g.cal.term) return i;
+    }
+    return TARGET_ASK;
+  });
 }

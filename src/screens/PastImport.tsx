@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { go } from "../App";
 import { normName } from "../data/hansung";
-import { defaultTargets, parsePaste, type PasteResult, type PasteRow } from "../lib/pasteImport";
+import { defaultTargets, parsePaste, TARGET_ASK, TARGET_SKIP, type PasteResult, type PasteRow } from "../lib/pasteImport";
 import { useApp } from "../state/store";
 import { Box, Card, CatTag, Notice } from "../ui/kit";
 import "./pastimport.css";
@@ -19,7 +19,7 @@ export function PastImport() {
   const { saved, courses, labelOf, calOf } = app;
   const [text, setText] = useState("");
   const [result, setResult] = useState<PasteResult | null>(null);
-  /** 묶음마다 담을 학기. -1은 담지 않기 */
+  /** 묶음마다 담을 학기. TARGET_ASK는 아직 고르지 않음, TARGET_SKIP은 담지 않기 */
   const [targets, setTargets] = useState<number[]>([]);
   /** 기본값과 다르게 고른 줄 (체크를 뒤집은 줄) */
   const [flipped, setFlipped] = useState<Set<string>>(new Set());
@@ -31,7 +31,7 @@ export function PastImport() {
   const find = () => {
     const next = parsePaste(text, courses);
     setResult(next);
-    setTargets(defaultTargets(next.groups, saved.current));
+    setTargets(defaultTargets(next.groups, saved.current, calOf));
     setFlipped(new Set());
     setDone(null);
   };
@@ -70,7 +70,7 @@ export function PastImport() {
 
   const rows = result?.groups.flatMap((g) => g.rows) ?? [];
   const chosen = result ? result.groups.flatMap((g, i) => (targets[i]! >= 0 ? g.rows.filter(isOn) : [])) : [];
-  const needTarget = result ? result.groups.some((g, i) => targets[i]! < 0 && g.rows.some(isOn)) : false;
+  const needTarget = result ? result.groups.some((g, i) => targets[i] === TARGET_ASK && g.rows.some(isOn)) : false;
 
   const apply = () => {
     if (!result) return;
@@ -165,7 +165,8 @@ export function PastImport() {
                     <label className="pi__target">
                       담을 학기
                       <select value={targets[i]} onChange={(e) => setTargets((prev) => prev.map((t, k) => (k === i ? Number(e.target.value) : t)))}>
-                        <option value={-1}>{g.cal ? "담지 않기" : "골라 주세요"}</option>
+                        <option value={TARGET_ASK}>골라 주세요</option>
+                        <option value={TARGET_SKIP}>담지 않기</option>
                         {saved.plans.slice(0, saved.current + 1).map((_, k) => (
                           <option key={k} value={k}>
                             {labelOf(k)}

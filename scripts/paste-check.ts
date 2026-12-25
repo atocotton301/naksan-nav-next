@@ -50,6 +50,18 @@ console.log(`과목 ${courses.length}개 (제1트랙 ${major1.length}, 제2트�
   check("탭 표와 과목코드: 여섯 과목을 코드로 맞춤", names(r).length === 6 && r.groups.every((g) => g.rows.every((row) => row.how === "code")), names(r).join(", "));
   check("탭 표와 과목코드: 머리글과 합계 줄은 넘김", r.unmatched.length === 0 && r.ignored.length === 2, JSON.stringify({ unmatched: r.unmatched, ignored: r.ignored }));
   check("기본 학기 배치: 1-1, 1-2", JSON.stringify(defaultTargets(r.groups, 4)) === "[0,1]");
+  // 재학 학기의 연도와 학기: 1-1이 2023년 1학기인 학생 (휴학 없음)
+  const calOf = (i: number) => ({ year: 2023 + Math.floor(i / 2), term: ((i % 2) + 1) as 1 | 2 });
+  check("일부 학기만 붙이면 연도와 학기로 놓음: 2-1, 2-2", JSON.stringify(defaultTargets(r.groups, 6, calOf)) === "[2,3]", JSON.stringify(defaultTargets(r.groups, 6, calOf)));
+  check(
+    "지난 학기를 다 덮으면 순서대로 놓음 (휴학한 학기는 건너뜀)",
+    JSON.stringify(defaultTargets(r.groups, 2, (i) => ({ year: 2026 + Math.floor(i / 2), term: ((i % 2) + 1) as 1 | 2 }))) === "[0,1]",
+  );
+  check(
+    "맞는 재학 학기가 없으면 학생이 고름",
+    JSON.stringify(defaultTargets(r.groups, 6, (i) => ({ year: 2030 + Math.floor(i / 2), term: ((i % 2) + 1) as 1 | 2 }))) === "[-1,-1]",
+  );
+  check("지금 학기보다 뒤로는 놓지 않음", JSON.stringify(defaultTargets(r.groups, 0)) === "[0,-1]", JSON.stringify(defaultTargets(r.groups, 0)));
 }
 
 // 2) 과목코드 없이 이름만, 탭으로 나뉨

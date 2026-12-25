@@ -237,6 +237,15 @@ export function Me() {
         </Card>
       )}
 
+      <Card title="지난 학기 과목" sub="성적 조회 표를 붙여 넣어 한 번에 담아요">
+        <p className="text">종합정보시스템의 성적 조회 표를 복사해 붙여 넣으면 과목을 찾아 학기별로 담아요. 담기 전에 줄마다 확인해요.</p>
+        <div className="confirm__btns">
+          <button type="button" className="btn" onClick={() => go("import")}>
+            지난 학기 과목 담기
+          </button>
+        </div>
+      </Card>
+
       <Card title="처음부터 다시">
         <p className="text">학번과 트랙을 다시 고르고 학업계획을 비워요. 저장한 설계도 모두 지워져요.</p>
         {asking ? (
