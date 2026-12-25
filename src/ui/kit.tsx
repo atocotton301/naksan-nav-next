@@ -1,6 +1,7 @@
 // 화면들이 같이 쓰는 작은 부품. 모양은 styles/app.css에 있다.
 import type { ReactNode } from "react";
-import type { Category, Course } from "../types";
+import type { Progress, RequirementStatus, TrackProgress } from "../lib/requirements";
+import type { Category, Course, Student } from "../types";
 
 const CAT_CLASS: Record<Category, string> = {
   전공기초: "cat--basic",
@@ -91,9 +92,13 @@ export function InfoTable({ caption, rows }: { caption: string; rows: { label: R
   );
 }
 
-export type ReqRow = { label: ReactNode; sub?: boolean; need: number; now: number; plan?: number; unit?: string };
+/** note는 구분 칸의 이름 뒤에 작게 붙는 말이다 (트랙 이름) */
+export type ReqRow = { label: ReactNode; note?: ReactNode; sub?: boolean; need: number; now: number; plan?: number; unit?: string };
 
-/** 졸업요건 표. 기준, 지금까지, 계획을 다 들었을 때, 판정(계획 기준)을 한 줄에 둔다. */
+/**
+ * 졸업요건 표. 기준, 지금까지, 계획을 다 들었을 때, 판정을 한 줄에 둔다.
+ * 판정은 세 가지다: 취득으로 이미 채웠으면 「충족」, 계획을 다 들어야 채워지면 「계획 충족」, 계획으로도 모자라면 「N 부족」.
+ */
 export function ReqTable({ caption, rows, nowLabel = "취득", planLabel = "계획 포함" }: { caption: string; rows: ReqRow[]; nowLabel?: string; planLabel?: string }) {
   return (
     <div className="table-wrap">
@@ -123,7 +128,10 @@ export function ReqTable({ caption, rows, nowLabel = "취득", planLabel = "계�
             const short = Math.max(0, r.need - end);
             return (
               <tr key={i} className={r.sub ? "is-sub" : undefined}>
-                <th scope="row">{r.label}</th>
+                <th scope="row">
+                  {r.label}
+                  {r.note && <span className="req__note">{r.note}</span>}
+                </th>
                 <td className="num">
                   {r.need}
                   {unit}
@@ -132,7 +140,11 @@ export function ReqTable({ caption, rows, nowLabel = "취득", planLabel = "계�
                 <td className="num">{end}</td>
                 <td className="num">
                   {short === 0 ? (
-                    <span className="req__ok">충족</span>
+                    r.now >= r.need ? (
+                      <span className="req__ok">충족</span>
+                    ) : (
+                      <span className="req__plan">계획 충족</span>
+                    )
                   ) : (
                     <span className="req__short">
                       {short}
@@ -149,67 +161,34 @@ export function ReqTable({ caption, rows, nowLabel = "취득", planLabel = "계�
   );
 }
 
-const pct = (value: number, need: number) => `${Math.max(0, Math.min(100, need > 0 ? (value / need) * 100 : 100))}%`;
-
-/** 요건 막대. now = 지금까지, plan = 계획을 다 들었을 때 (없으면 now만) */
-export function Bar({ label, now, plan, need, unit = "학점" }: { label: ReactNode; now: number; plan?: number; need: number; unit?: string }) {
-  const end = plan ?? now;
-  const met = now >= need;
-  return (
-    <div className={`bar ${met ? "is-met" : ""}`}>
-      <span className="bar__label">{label}</span>
-      <span className="bar__num">
-        {now}
-        {end !== now && <small> → {end}</small>}
-        <small>
-          {" "}
-          / {need}
-          {unit}
-        </small>
-      </span>
-      <div className="bar__track" aria-hidden="true">
-        <i style={{ width: pct(now, need) }} />
-        <i className="is-plan" style={{ width: pct(Math.min(end, need) - Math.min(now, need), need) }} />
-      </div>
-    </div>
-  );
-}
-
-export function BarLegend() {
-  return (
-    <p className="legend">
-      <span>
-        <i /> 지금까지
-      </span>
-      <span>
-        <i className="is-plan" /> 계획을 다 들으면
-      </span>
-    </p>
-  );
-}
-
-/** 원형 게이지. 새 디자인에서는 쓰지 않는다 (표와 막대를 쓴다). 화면에서 다 빠지면 지운다. */
-export function Donut({ value, max, label, sub, tone = "brand" }: { value: number; max: number; label: ReactNode; sub?: ReactNode; tone?: "brand" | "ok" | "warn" }) {
-  const ratio = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
-  const r = 42;
-  const len = 2 * Math.PI * r;
-  const color = tone === "ok" ? "var(--ok)" : tone === "warn" ? "var(--warn)" : "var(--brand)";
-  return (
-    <div className="donut">
-      <svg viewBox="0 0 104 104" role="img" aria-label={`${Math.round(ratio * 100)}퍼센트`}>
-        <circle cx="52" cy="52" r={r} fill="none" stroke="#e4e6ea" strokeWidth="8" />
-        <circle cx="52" cy="52" r={r} fill="none" stroke={color} strokeWidth="8" strokeDasharray={`${len * ratio} ${len}`} transform="rotate(-90 52 52)" />
-        <text x="52" y="54" textAnchor="middle" className="donut__value">
-          {Math.round(ratio * 100)}
-        </text>
-        <text x="52" y="70" textAnchor="middle" className="donut__unit">
-          %
-        </text>
-      </svg>
-      <b>{label}</b>
-      {sub && <small>{sub}</small>}
-    </div>
-  );
+/**
+ * 졸업요건 표의 줄. 학업 현황과 학업계획이 같은 줄을 같은 순서와 같은 이름으로 보인다.
+ * 취득은 now(지금 학기까지), 계획 포함은 plan(계획을 다 들었을 때)이다. 선택필수교양은 기준이 0이면 줄을 두지 않는다.
+ */
+export function graduationRows(student: Student, now: RequirementStatus, plan: RequirementStatus): ReqRow[] {
+  const row = (label: ReactNode, n: Progress, p: Progress, more?: Partial<ReqRow>): ReqRow => ({ label, need: p.need, now: n.have, plan: p.have, ...more });
+  // 좁은 칸에서 「합계」나 「수」만 다음 줄로 떨어지지 않게 붙여 둔다.
+  const track = (slot: 1 | 2, name: string, n: TrackProgress, p: TrackProgress): ReqRow[] => {
+    const part = (label: string, a: Progress, b: Progress) =>
+      row(
+        <>
+          <span className="sr">제{slot}트랙 </span>
+          {label}
+        </>,
+        a,
+        b,
+        { sub: true },
+      );
+    return [row(`제${slot}트랙 전공\u00A0합계`, n.total, p.total, { note: name }), part("전공기초", n.basic, p.basic), part("전공필수", n.required, p.required)];
+  };
+  return [
+    row("졸업학점", now.totalCredits, plan.totalCredits),
+    ...track(1, student.track1.track.name, now.track1, plan.track1),
+    ...(student.track2 && now.track2 && plan.track2 ? track(2, student.track2.track.name, now.track2, plan.track2) : []),
+    row("필수교양", now.liberalBasicTotal, plan.liberalBasicTotal),
+    ...(plan.areaCredits.need > 0 ? [row("선택필수교양 학점", now.areaCredits, plan.areaCredits)] : []),
+    ...(plan.areaCount.need > 0 ? [row("선택필수교양 분야\u00A0수", now.areaCount, plan.areaCount, { unit: "개" })] : []),
+  ];
 }
 
 export function Stat({ label, value, unit, sub }: { label: ReactNode; value: ReactNode; unit?: string; sub?: ReactNode }) {
@@ -302,6 +281,7 @@ export function SemBox({
       <header className="sem__head">
         <Tag className="sem__name">
           {name}
+          {badge && <span className="sr">, </span>}
           {badge}
         </Tag>
         {credit && <span className="sem__credit">{credit}</span>}

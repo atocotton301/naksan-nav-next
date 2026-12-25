@@ -15,6 +15,10 @@
   --ink: #1a1a1a;
   --ink-2: #444444;
   --ink-3: #6b6b6b;
+  /* 제목과 굵은 글. 줄 색(--rule)과 같은 값이다 */
+  --head: #111111;
+  /* 파랑이나 남색을 채운 바탕 위의 글. --surface와 같은 값이다 */
+  --on-brand: #ffffff;
   --brand: #0a4da1;
   --brand-ink: #002c77;
   --brand-soft: #eef4fc;
@@ -81,7 +85,7 @@ h1,
 h2,
 h3,
 h4 {
-  color: #111;
+  color: var(--head);
   letter-spacing: -0.03em;
   line-height: 1.35;
 }
@@ -149,7 +153,7 @@ a {
 .util {
   background: var(--brand-ink);
   color: #cfdaee;
-  font-size: 13px;
+  font-size: 13.5px;
 }
 .util__in {
   display: flex;
@@ -228,7 +232,7 @@ a {
 .logo span {
   padding-left: 12px;
   border-left: 1px solid var(--line-strong);
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 500;
   line-height: 1.2;
   color: var(--ink-3);
@@ -382,7 +386,7 @@ a {
   text-underline-offset: 3px;
 }
 .foot__src {
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: #9a9a9a;
 }
 
@@ -513,6 +517,15 @@ a {
 .card__head + .card__body {
   padding-top: 18px;
 }
+/* 제목 바로 아래에 표가 오면 제목의 검은 밑줄이 표의 윗줄이다. 검은 줄을 두 번 긋지 않는다 */
+.card__head + .card__body > .table-wrap:first-child,
+.card__head + .card__body > .table:first-child {
+  margin-top: -18px;
+}
+.card__head + .card__body > .table-wrap:first-child > .table,
+.card__head + .card__body > .table:first-child {
+  border-top: 0;
+}
 /* 안내 띠: 맨 위 한 문장처럼 먼저 읽을 것 */
 .card--accent {
   padding: 28px 32px;
@@ -587,14 +600,14 @@ a {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
-  color: #111;
+  color: var(--head);
   font-size: 15px;
   font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
 }
 .btn:hover:not(:disabled) {
-  border-color: #111;
+  border-color: var(--rule);
 }
 .btn:disabled {
   opacity: 0.45;
@@ -602,7 +615,7 @@ a {
 .btn--primary {
   background: var(--brand);
   border-color: var(--brand);
-  color: #fff;
+  color: var(--on-brand);
 }
 .btn--primary:hover:not(:disabled) {
   background: var(--brand-ink);
@@ -620,10 +633,23 @@ a {
   border-color: transparent;
   color: var(--brand-ink);
 }
+/* 되돌리기 어려운 동작. 글이 뜻을 말하고 색은 거든다 */
+.btn--danger,
+.btn--danger:hover:not(:disabled) {
+  border-color: var(--bad);
+  color: var(--bad);
+}
 .btn--sm {
   min-height: 34px;
   padding: 4px 12px;
   font-size: 13.5px;
+}
+/* 쪽의 마지막 누르기 (시작하기, 학업계획에 넣기) */
+.btn--lg {
+  min-width: 200px;
+  min-height: 52px;
+  padding-inline: 28px;
+  font-size: 16.5px;
 }
 .btn--block {
   width: 100%;
@@ -640,7 +666,7 @@ a {
   min-width: 0;
   font-size: 15px;
   font-weight: 700;
-  color: #111;
+  color: var(--head);
 }
 .field input,
 .field select {
@@ -706,7 +732,7 @@ a {
 }
 .seg button[aria-pressed="true"] {
   background: var(--brand-ink);
-  color: #fff;
+  color: var(--on-brand);
 }
 /* 탭 줄: 회색 띠 위에서 고른 칸만 파란 글과 밑줄 */
 .tabs {
@@ -743,9 +769,9 @@ a {
   border: 1px solid currentColor;
   border-radius: 2px;
   background: var(--surface);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
-  line-height: 1.6;
+  line-height: 1.5;
   white-space: nowrap;
   color: var(--c-general);
 }
@@ -773,9 +799,9 @@ a {
   border: 1px solid var(--line-strong);
   border-radius: 2px;
   background: var(--surface);
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 700;
-  line-height: 1.6;
+  line-height: 1.5;
   color: var(--ink-2);
   white-space: nowrap;
 }
@@ -794,96 +820,7 @@ a {
 .badge--brand {
   border-color: var(--brand);
   background: var(--brand);
-  color: #fff;
-}
-
-/* 막대: 진한 칸 = 지금까지, 옅은 칸 = 계획 */
-.bar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 10px;
-  align-items: baseline;
-  font-size: 15px;
-}
-.bar__label {
-  font-weight: 600;
-  color: var(--ink);
-}
-.bar__num {
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.bar__num small {
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--ink-3);
-}
-.bar__track {
-  grid-column: 1 / -1;
-  display: flex;
-  height: 8px;
-  overflow: hidden;
-  background: #e4e6ea;
-}
-.bar__track i {
-  display: block;
-  background: var(--brand);
-}
-.bar__track i.is-plan {
-  background: #9fbde6;
-}
-.bar.is-met .bar__track i:first-child {
-  background: var(--brand-ink);
-}
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  font-size: 13.5px;
-  color: var(--ink-3);
-}
-.legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.legend i {
-  width: 16px;
-  height: 8px;
-  background: var(--brand);
-}
-.legend i.is-plan {
-  background: #9fbde6;
-}
-
-/* 원형 게이지 (새 화면에서는 쓰지 않는다. 표와 막대를 쓴다) */
-.donut {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  text-align: center;
-  min-width: 0;
-}
-.donut svg {
-  width: 104px;
-  height: 104px;
-}
-.donut__value {
-  font-size: 22px;
-  font-weight: 800;
-  fill: #111;
-}
-.donut__unit {
-  font-size: 11px;
-  fill: var(--ink-3);
-}
-.donut b {
-  font-size: 14px;
-}
-.donut small {
-  font-size: 13px;
-  color: var(--ink-3);
+  color: var(--on-brand);
 }
 
 /* 숫자 칸: 위에 검은 줄이 있는 요약 칸 */
@@ -908,7 +845,7 @@ a {
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
   line-height: 1.25;
-  color: #111;
+  color: var(--head);
 }
 .stat b small {
   margin-left: 3px;
@@ -921,6 +858,24 @@ a {
   font-style: normal;
   font-size: 13.5px;
   color: var(--ink-3);
+}
+/* 숫자 칸 한 줄. 넓으면 한 줄에 나란히 놓고 좁으면 두 칸씩 놓는다. 학업 현황, 학업계획, 자동 설계가 같이 쓴다 */
+.stats {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .stats {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .stats > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }
 
 /* 알림 한 줄(※)과 결론 띠 */
@@ -957,16 +912,17 @@ a {
   padding: 1px 8px;
   border-radius: 2px;
   background: var(--ok);
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 700;
-  color: #fff;
+  line-height: 1.6;
+  color: var(--on-brand);
 }
 .verdict b {
   font-size: 21px;
   font-weight: 800;
   letter-spacing: -0.04em;
   line-height: 1.35;
-  color: #111;
+  color: var(--head);
 }
 .verdict p {
   font-size: 15px;
@@ -984,6 +940,100 @@ a {
 .verdict--bad .verdict__tag {
   background: var(--bad);
 }
+/* 계산하는 동안: 결론 띠와 같은 자리에 같은 모양으로 둔다 */
+.verdict--busy {
+  background: var(--surface-2);
+}
+/* 계산 실패: 결론 띠에 까닭을 굵게 적고 다시 하기 버튼을 둔다 */
+.verdict p[role="alert"] {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.verdict .btn {
+  justify-self: start;
+  margin-top: 6px;
+}
+/* 한 일을 알리는 한 줄 (저장했어요, 담았어요). 비어 있으면 자리를 차지하지 않는다 */
+.said {
+  padding: 10px 14px;
+  border: 1px solid var(--ok);
+  background: var(--surface);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ok);
+}
+.said:empty {
+  display: none;
+}
+/* 확인 상자: 누르기 전에 무엇이 바뀌는지 적는다 */
+.confirm {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--brand);
+  background: var(--surface);
+  font-size: 15px;
+  color: var(--ink-2);
+}
+.confirm > b {
+  font-size: 16px;
+  color: var(--head);
+}
+.confirm__btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+/* 조건 고르는 띠: 회색 바탕에 고르는 칸을 한 줄로 놓는다. 자동 설계와 트랙 비교가 같이 쓴다 */
+.query {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 20px;
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.query > .field {
+  flex: 1 1 240px;
+}
+/* 글 길이만큼만 차지하는 칸 (둘 중 하나 고르기, 체크) */
+.query > .query__fit {
+  flex: 0 1 auto;
+  justify-items: start;
+}
+/* 체크는 고르는 칸과 높이를 맞춘다 */
+.query > .check {
+  min-height: 46px;
+}
+/* 아주 좁은 화면에서는 글이 잘리지 않고 줄바꿈되게 한다 */
+.query .seg button {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+}
+/* 마지막 누르기: 회색 띠 가운데에 큰 주 버튼과 한 문장을 둔다 */
+.apply {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 24px;
+  padding: 24px;
+  background: var(--surface-2);
+}
+/* 버튼 아래로 내려가 여러 줄이 되어도 가운데 놓인 버튼과 맞게 한다 */
+.apply p {
+  min-width: 0;
+  font-size: 15px;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--ink-2);
+}
 
 .empty {
   display: grid;
@@ -997,7 +1047,7 @@ a {
 }
 .empty b {
   font-size: 17px;
-  color: #111;
+  color: var(--head);
 }
 /* 목록: 줄표 */
 .notes {
@@ -1018,9 +1068,14 @@ a {
   left: 0;
   color: var(--ink-3);
 }
-.muted {
-  color: var(--ink-3);
-  font-size: 14px;
+/* 「굵은 이름 : 설명」 꼴의 이름 */
+.notes b {
+  color: var(--ink);
+}
+/* 설명 한 줄: 본문보다 한 단계 작은 글. 회색 잔글씨로 쓰지 않는다 */
+.text {
+  font-size: 15px;
+  color: var(--ink-2);
 }
 
 /* 표: 위에 검은 줄, 머리는 회색, 가로줄만 */
@@ -1044,12 +1099,12 @@ a {
 .table thead th {
   background: var(--th);
   font-weight: 700;
-  color: #111;
+  color: var(--head);
   white-space: nowrap;
 }
 .table tbody th {
   font-weight: 600;
-  color: #111;
+  color: var(--head);
 }
 .table td.num,
 .table th.num {
@@ -1083,9 +1138,22 @@ a {
 .table--req .is-sub td {
   color: var(--ink-2);
 }
+/* 구분 칸의 이름 뒤에 붙는 말 (트랙 이름) */
+.req__note {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
 .req__ok {
   font-weight: 700;
   color: var(--ok);
+}
+/* 계획을 다 들어야 채워지는 요건 */
+.req__plan {
+  font-weight: 700;
+  color: var(--brand);
 }
 .req__short {
   font-weight: 700;
@@ -1122,6 +1190,15 @@ a {
   .table--req .is-sub th {
     padding-left: 14px;
   }
+  /* 넷째 칸 머리 「계획 포함」을 두 줄로 접어 구분 칸을 넓힌다. 요건 이름이 낱말 중간에서 끊기지 않는다 */
+  .table--req thead th:nth-child(4) {
+    width: 3.4em;
+    white-space: normal;
+  }
+  .req__note {
+    display: block;
+    margin-left: 0;
+  }
   .card--accent {
     padding: 20px 16px;
   }
@@ -1137,6 +1214,31 @@ a {
   }
   .verdict b {
     font-size: 19px;
+  }
+  .confirm {
+    padding: 16px;
+  }
+  .confirm__btns .btn {
+    flex: 1 1 auto;
+  }
+  .query {
+    gap: 12px;
+    padding: 14px;
+  }
+  .query > .field,
+  .query > .query__fit {
+    flex: 1 1 100%;
+  }
+  .apply {
+    padding: 16px;
+  }
+  .apply .btn {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .apply p {
+    text-align: left;
+    text-wrap: wrap;
   }
 }
 
@@ -1171,7 +1273,7 @@ a {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  color: #111;
+  color: var(--head);
 }
 .sem__credit small {
   font-size: 13.5px;
@@ -1192,15 +1294,15 @@ a {
 }
 .sem--now .sem__name,
 .sem--now .sem__credit {
-  color: #fff;
+  color: var(--on-brand);
 }
 .sem--now .sem__when,
 .sem--now .sem__credit small {
-  color: #d5e2f5;
+  color: var(--brand-soft);
 }
 .sem--now .sem__head .badge {
-  border-color: #fff;
-  background: #fff;
+  border-color: var(--surface);
+  background: var(--surface);
   color: var(--brand);
 }
 .sem--extra .sem__head {
@@ -1234,7 +1336,7 @@ a {
 .crs__name {
   min-width: 0;
   font-weight: 600;
-  color: #111;
+  color: var(--head);
 }
 .crs__name .badge {
   margin-left: 6px;
@@ -1280,15 +1382,14 @@ a {
 }
 .setup__steps i {
   font-style: normal;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 800;
-  letter-spacing: 0.04em;
   color: var(--brand);
 }
 .setup__steps b {
   font-size: 18px;
   letter-spacing: -0.03em;
-  color: #111;
+  color: var(--head);
 }
 .setup__grid {
   display: grid;
@@ -1311,7 +1412,7 @@ a {
   padding-top: 7px;
   font-size: 14.5px;
   font-weight: 700;
-  color: #111;
+  color: var(--head);
 }
 .tags__list {
   display: flex;
@@ -1329,13 +1430,13 @@ a {
   color: var(--ink-2);
 }
 .tag-btn:hover {
-  border-color: #111;
+  border-color: var(--rule);
 }
 .tag-btn[aria-pressed="true"] {
   border-color: var(--brand-ink);
   background: var(--brand-ink);
   font-weight: 700;
-  color: #fff;
+  color: var(--on-brand);
 }
 .setup__actions {
   display: flex;
@@ -1344,15 +1445,18 @@ a {
   gap: 8px;
   padding-top: 8px;
 }
-.setup__actions .btn {
-  min-width: 200px;
-  min-height: 52px;
-  font-size: 16.5px;
-}
+/* 잘못된 것을 알리는 한 줄 */
 .error {
+  padding: 10px 14px;
+  background: var(--bad-soft);
   font-size: 14.5px;
   font-weight: 700;
   color: var(--bad);
+}
+@media (max-width: 959px) {
+  .tag-btn {
+    min-height: 40px;
+  }
 }
 @media (max-width: 640px) {
   .setup__grid,
@@ -1375,8 +1479,5 @@ a {
   }
   .setup__actions .btn {
     flex: 1 1 100%;
-  }
-  .tag-btn {
-    min-height: 40px;
   }
 }
