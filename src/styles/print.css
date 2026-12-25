@@ -1,0 +1,93 @@
+/* 인쇄. 메뉴와 버튼을 빼고 본문만 찍는다. 상담 때 들고 갈 수 있게 누구의 계획인지와 찍은 날을 맨 위에 적는다. */
+.printonly {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 14mm 12mm;
+  }
+  html,
+  body {
+    background: #fff;
+    color: #000;
+    font-size: 10.5pt;
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .skip,
+  .util,
+  .head,
+  .foot,
+  .crumb,
+  .pagehead__row p,
+  .btn,
+  button,
+  .noprint {
+    display: none !important;
+  }
+  .printonly {
+    display: block;
+    margin: 0 0 6pt;
+    font-size: 9.5pt;
+    color: #333;
+  }
+  .site {
+    min-height: 0;
+  }
+  .wrap {
+    max-width: none;
+    padding-inline: 0;
+  }
+  .pagehead {
+    padding-top: 0;
+  }
+  .pagehead__row {
+    padding: 0 0 8pt;
+  }
+  .pagehead h1 {
+    font-size: 20pt;
+  }
+  .page {
+    padding-top: 14pt;
+    padding-bottom: 0;
+    gap: 18pt;
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .table-wrap {
+    overflow: visible;
+  }
+  /* 표의 한 줄, 학기 상자, 알림 띠가 쪽 사이에서 잘리지 않게 */
+  tr,
+  .sem,
+  .box,
+  .notice,
+  .verdict,
+  .stat {
+    break-inside: avoid;
+  }
+  .card__head,
+  .box__head,
+  .h3 {
+    break-after: avoid;
+  }
+  /* 버튼만 들어 있던 학기 상자 바닥 줄은 빈 줄로 남지 않게 */
+  .sem__foot:not(:has(> :not(button):not(.btn))) {
+    display: none;
+  }
+  /* 고르기 칸은 고른 값만 글자로 보이게 */
+  select,
+  input[type="text"],
+  input[type="number"] {
+    border: 0;
+    padding: 0;
+    background: none;
+    appearance: none;
+    font-weight: 600;
+  }
+}

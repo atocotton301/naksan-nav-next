@@ -1,0 +1,130 @@
+/* 계산 근거. 표와 줄표 목록만 쓴다. */
+
+.basis__req td small,
+.basis__rules td small,
+.basis__data td small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+/* 칸이 많아서 좁은 화면에서는 표를 옆으로 밀어 본다 */
+.basis__req {
+  min-width: 860px;
+}
+.basis__req th[scope="row"] {
+  white-space: nowrap;
+}
+.basis__req th[scope="row"] .badge {
+  margin-left: 8px;
+}
+.basis__req td:nth-child(3),
+.basis__req td:nth-child(5) {
+  white-space: nowrap;
+}
+.basis__req tr.is-mine > * {
+  background: var(--brand-soft);
+}
+
+/* 규칙과 근거, 가정과 까닭은 두 칸을 같은 너비로 */
+.basis__rules {
+  table-layout: fixed;
+}
+.basis__rules th:first-child,
+.basis__rules td:first-child {
+  width: 50%;
+}
+.basis__rules td:first-child {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.basis__data th[scope="row"] {
+  width: 24%;
+}
+.basis__cover th[scope="row"] {
+  width: 24%;
+}
+
+.basis__more {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.basis__out {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* 계산 순서. 번호가 앞에 붙는 가로 네 칸 */
+.basis__steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.basis__steps li {
+  counter-increment: step;
+  padding: 18px 20px;
+  border-left: 1px solid var(--line);
+  font-size: 14.5px;
+  color: var(--ink-2);
+}
+.basis__steps li:first-child {
+  border-left: 0;
+  padding-left: 0;
+}
+.basis__steps b {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 17px;
+  color: var(--ink);
+}
+.basis__steps b::before {
+  content: counter(step, decimal-leading-zero);
+  margin-right: 8px;
+  color: var(--brand);
+  font-weight: 800;
+}
+
+@media (max-width: 959px) {
+  .basis__steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .basis__steps li {
+    padding: 14px 16px;
+  }
+  .basis__steps li:nth-child(odd) {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .basis__steps li:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 640px) {
+  .basis__steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .basis__steps li,
+  .basis__steps li:first-child {
+    padding: 12px 0;
+    border-left: 0;
+  }
+  .basis__steps li + li {
+    border-top: 1px solid var(--line);
+  }
+  .basis__rules {
+    table-layout: auto;
+  }
+  .basis__rules th:first-child,
+  .basis__rules td:first-child {
+    width: auto;
+  }
+}
