@@ -8,6 +8,7 @@ import { planToGraduate, type AutoPlanResult, type GraduationPlan, type LpSolver
 import { loadSolver, resetSolver } from "../lib/highsSolver";
 import { REGULAR, useApp, type App } from "../state/store";
 import { Card, CourseRow, Empty, Notice, Seg, SemBox, Stat, Verdict, type Tone } from "../ui/kit";
+import { PastHint } from "../ui/PastHint";
 
 type Run = { state: "loading" } | { state: "done" } | { state: "none" } | { state: "error"; message: string };
 
@@ -207,6 +208,7 @@ export function AutoPlan() {
 
   return (
     <>
+      <PastHint at="auto" />
       <Card title="설계 조건">
         {/* 조건 고르는 띠. 트랙 비교의 비교 조건과 같은 모양이다 (app.css의 .query) */}
         <div className="query">
