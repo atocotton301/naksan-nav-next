@@ -1,4 +1,4 @@
-// 대시보드. 결론 문장이 먼저 나오고 그 아래에 내 상태와 이번 학기와 부족한 요건을 둔다.
+// 학업 현황. 학사 안내의 「졸업요건 충족 현황」 쪽처럼 결론 한 문장 아래에 표를 둔다.
 // 숫자는 모두 store가 계산해 둔 statusNow(지금 학기까지)와 statusPlan(계획을 다 들었을 때)에서 온다.
 import "./home.css";
 import { useMemo, useState } from "react";
@@ -7,7 +7,7 @@ import { normName } from "../data/hansung";
 import { isMet, REQ, requirementVersion, type Progress, type RequirementStatus, type TrackProgress } from "../lib/requirements";
 import { REGULAR, useApp } from "../state/store";
 import type { Category, Course, Student, TrackRef } from "../types";
-import { Bar, BarLegend, Card, CatTag, countsAs, Donut, Empty, Notice, Stat, Verdict } from "../ui/kit";
+import { Card, CatTag, countsAs, Empty, graduationRows, InfoTable, Notice, ReqTable, Stat, Verdict } from "../ui/kit";
 
 /** 채울 과목은 이만큼까지만 보인다 */
 const MAX_FILL = 6;
@@ -36,7 +36,7 @@ interface Gap {
   pickTrack?: boolean;
 }
 
-/** statusPlan에서 못 채운 교과 요건만 뽑는다. 순서는 교과 이수 내역 카드와 같다 */
+/** statusPlan에서 못 채운 교과 요건만 뽑는다. 전공, 교양, 졸업학점 순서다 */
 function gapsOf(plan: RequirementStatus, student: Student): Gap[] {
   const out: Gap[] = [];
   const add = (gap: Omit<Gap, "short" | "have" | "need">, p: Progress) => {
@@ -105,64 +105,10 @@ function gapsOf(plan: RequirementStatus, student: Student): Gap[] {
   return out;
 }
 
-/** 요건 막대 한 줄. 색만으로 알리지 않도록 충족 여부를 글로도 적는다 */
-function Req({ label, now, plan, unit = "학점" }: { label: string; now: Progress; plan: Progress; unit?: string }) {
-  const state = isMet(now)
-    ? { text: "충족", tone: "badge--ok" }
-    : isMet(plan)
-      ? { text: "계획 충족", tone: "badge--brand" }
-      : { text: `${plan.need - plan.have}${unit} 부족`, tone: "badge--warn" };
-  return (
-    <Bar
-      label={
-        <>
-          {label} <span className={`badge ${state.tone}`}>{state.text}</span>
-        </>
-      }
-      now={now.have}
-      plan={plan.have}
-      need={now.need}
-      unit={unit}
-    />
-  );
-}
-
-/** 트랙 하나의 전공 막대. 합계 아래에 전공기초와 전공필수를 작게 둔다 */
-function TrackBars({ now, plan }: { now: TrackProgress; plan: TrackProgress }) {
-  return (
-    <>
-      <Req label="합계" now={now.total} plan={plan.total} />
-      <div className="hm__sub">
-        <Req label="전공기초" now={now.basic} plan={plan.basic} />
-        <Req label="전공필수" now={now.required} plan={plan.required} />
-      </div>
-    </>
-  );
-}
-
-function CourseRow({ course, meta, flag }: { course: Course; meta?: string; flag?: string }) {
-  return (
-    <li className="hm__course">
-      <CatTag category={course.category} />
-      <span className="hm__cname">
-        {course.name}
-        {flag && (
-          <>
-            {" "}
-            <span className="badge">{flag}</span>
-          </>
-        )}
-      </span>
-      <span className="hm__ccredit">{course.credits}학점</span>
-      {meta && <span className="hm__cmeta">{meta}</span>}
-    </li>
-  );
-}
-
 /** 이수구분 이름표와 겹치지 않을 때만 어느 쪽에 세어지는지 적는다 */
 const countsNote = (c: Course) => (countsAs(c) === c.category ? undefined : countsAs(c));
-const openNote = (c: Course) => (c.term ? `${c.term}학기에만 열려요` : "매 학기 열려요");
-const gradeNote = (c: Course) => (c.grade > 0 ? `권장 ${c.grade}학년` : "전 학년");
+const openNote = (c: Course) => (c.term ? `${c.term}학기` : "매 학기");
+const gradeNote = (c: Course) => (c.grade > 0 ? `${c.grade}학년` : "전 학년");
 
 const STATE = {
   done: { label: "이수", tone: "badge--ok" },
@@ -210,11 +156,11 @@ export function Home() {
   // 결론. 계획이 지난 학기에서 끝나 있으면 졸업하는 달을 말하지 않는다 (이미 지난 달이 나온다).
   const left = Math.max(0, now.totalCredits.need - now.totalCredits.have);
   const allMet = gaps.length === 0;
-  const verdict = !allMet
-    ? { mark: "△", tag: "요건 부족", tone: "badge--warn", text: `지금 계획으로는 요건 ${gaps.length}개가 모자라요.` }
+  const planLine = !allMet
+    ? `지금 계획으로는 요건 ${gaps.length}개가 모자라요.`
     : lastPlanned < current
-      ? { mark: "○", tag: "충족", tone: "badge--ok", text: "지난 학기까지 들은 과목으로 교과 졸업요건을 이미 채웠어요." }
-      : { mark: "○", tag: "계획 충족", tone: "badge--ok", text: `지금 계획대로 들으면 ${gradOf(lastPlanned)}에 교과 졸업요건을 채워요.` };
+      ? "지난 학기까지 들은 과목으로 교과 졸업요건을 이미 채웠어요."
+      : `지금 계획대로 들으면 ${gradOf(lastPlanned)}에 교과 졸업요건을 채워요.`;
   const extra = allMet ? lastPlanned - REGULAR + 1 : 0;
 
   // 이번 학기
@@ -225,7 +171,7 @@ export function Home() {
   const nowLiberal = sumCredits(nowCourses.filter((c) => !c.trackSlot && (c.category === "필수교양" || c.category === "선택필수교양")));
   const nowOther = sumCredits(nowCourses) - nowMajor - nowLiberal;
 
-  // 게이지. 전공은 트랙마다 따로 채워야 해서 한 트랙에서 넘친 학점이 다른 트랙의 부족을 가리지 않게 트랙별 기준까지만 센다.
+  // 전공 학점. 전공은 트랙마다 따로 채워야 해서 한 트랙에서 넘친 학점이 다른 트랙의 부족을 가리지 않게 트랙별 기준까지만 센다.
   // 넘친 트랙이 없으면 store의 majorTotal과 같은 값이다.
   const upToNeed = (p: Progress) => Math.min(p.have, p.need);
   const major: Progress = now.track2 ? { have: upToNeed(now.track1.total) + upToNeed(now.track2.total), need: now.majorTotal.need } : now.track1.total;
@@ -234,362 +180,433 @@ export function Home() {
   const laterFilled = later.filter((i) => coursesOf(i).length > 0 || (saved.plans[i]?.free ?? 0) > 0).length;
 
   const courseCount = saved.plans.reduce((acc, _, i) => acc + coursesOf(i).length, 0);
+  const freeTotal = saved.plans.reduce((acc, p) => acc + p.free, 0);
+
+  // 졸업요건 표. 줄의 순서와 이름은 학업계획 화면의 표와 같다 (kit의 graduationRows). 취득은 statusNow, 계획 포함은 statusPlan이다.
+  const reqRows = graduationRows(student, now, plan);
 
   return (
     <>
-      <Card accent className="hm__top">
-        <div className="hm__lead">
-          <div className="hm__said">
-            <h2 className="hm__headline">
-              {left > 0 ? (
+      <div className="hm__intro">
+        <Card accent>
+          <div className="hm__lead">
+            <div className="hm__said">
+              <h2 className="hm__headline">
+                {left > 0 ? (
+                  <>
+                    졸업까지 <b>{left}학점</b> 남았어요.
+                  </>
+                ) : (
+                  "졸업학점을 다 채웠어요."
+                )}
+              </h2>
+              <p className="hm__plan">{planLine}</p>
+              {!track2 && <p className="hm__plan">제2트랙을 아직 고르지 않았어요. 트랙 2개를 이수해야 졸업해요.</p>}
+              {extra > 0 && (
+                <p className="hm__plan">
+                  정규 {REGULAR}학기보다 {extra}학기를 더 다니는 계획이에요.
+                </p>
+              )}
+              <p className="text">이번 학기에 담은 과목과 자유 선택 학점까지 들었다고 보고 셌어요.</p>
+            </div>
+            <div className="hm__actions">
+              <button type="button" className={`btn ${allMet ? "" : "btn--primary"}`} onClick={() => go("auto")}>
+                자동 설계로 채우기
+              </button>
+              <button type="button" className={`btn ${allMet ? "btn--primary" : ""}`} onClick={() => go("plan")}>
+                학업계획 열기
+              </button>
+              {!track2 && (
+                <button type="button" className="btn" onClick={() => go("compare")}>
+                  트랙 비교로 고르기
+                </button>
+              )}
+            </div>
+          </div>
+        </Card>
+
+        <div className="stats" role="group" aria-label="요약">
+          <Stat label="취득 학점" value={now.totalCredits.have} unit="학점" sub={`이번 학기 ${nowTotal}학점 포함 · 졸업 기준 ${now.totalCredits.need}학점`} />
+          <Stat
+            label="전공 학점"
+            value={major.have}
+            unit="학점"
+            sub={
+              <>
+                <span className="hm__part">
+                  {track2 ? "두 트랙" : "제1트랙"} 기준 {major.need}학점{majorOver && "."}
+                </span>
+                {majorOver && " "}
+                {majorOver && <span className="hm__part">트랙마다 {REQ.major.total}학점까지만 셌어요.</span>}
+              </>
+            }
+          />
+          <Stat label="이번 학기 신청 학점" value={nowTotal} unit="학점" sub={`한도 ${capOf(current)}학점`} />
+          <Stat
+            label="남은 정규 학기"
+            value={later.length}
+            unit="개"
+            sub={
+              later.length > 0 ? (
                 <>
-                  졸업까지 <b>{left}학점</b> 남았어요.
+                  <span className="hm__part">지금 학기 뒤로 셌어요.</span> <span className="hm__part">계획한 학기 {laterFilled}개</span>
                 </>
               ) : (
-                "졸업학점을 다 채웠어요."
-              )}
-            </h2>
-            <p className="hm__line">
-              <span className={`badge ${verdict.tone}`}>
-                <span aria-hidden="true">{verdict.mark}</span> {verdict.tag}
-              </span>
-              {verdict.text}
-            </p>
-            {!track2 && <p className="hm__line">제2트랙을 아직 고르지 않았어요. 트랙 2개를 이수해야 졸업해요.</p>}
-            {extra > 0 && (
-              <p className="hm__line">
-                정규 {REGULAR}학기보다 {extra}학기를 더 다니는 계획이에요.
-              </p>
-            )}
-            <p className="muted">
-              이번 학기에 담은 과목과 자유 선택 학점까지 들었다고 보고 셌어요. 지금 {now.totalCredits.have}학점이고 졸업학점은 {now.totalCredits.need}학점이에요.
-            </p>
-          </div>
-          <div className="hm__actions">
-            <button type="button" className={`btn ${allMet ? "" : "btn--primary"}`} onClick={() => go("auto")}>
-              자동 설계로 채우기
-            </button>
-            <button type="button" className={`btn ${allMet ? "btn--primary" : ""}`} onClick={() => go("plan")}>
-              학업계획 열기
-            </button>
-            {!track2 && (
-              <button type="button" className="btn" onClick={() => go("compare")}>
-                트랙 비교로 고르기
-              </button>
-            )}
-          </div>
+                "지금이 마지막 정규 학기예요."
+              )
+            }
+          />
         </div>
+      </div>
+
+      <Card title="졸업요건 충족 현황" sub={`${version} 기준`}>
+        <ReqTable caption="졸업요건별 기준과 취득 학점과 계획 포함 학점과 판정" rows={reqRows} />
+        {!track2 && (
+          <p className="hm__pick">
+            제2트랙을 아직 고르지 않아서 제2트랙 전공 {REQ.major.total}학점 줄이 표에 없어요.
+            <a className="btn btn--quiet btn--sm" href="#/compare">
+              트랙 비교로 고르기
+            </a>
+          </p>
+        )}
+        <ul className="notes">
+          <li>
+            <b>취득</b> : 지금 학기({labelOf(current)})에 담은 과목과 자유 선택 학점까지 들었다고 보고 센 값이에요.
+          </li>
+          <li>
+            <b>계획 포함</b> : 학업계획에 담은 과목을 다 들었을 때 값이에요.
+          </li>
+          <li>
+            <b>판정</b> : 취득으로 이미 채웠으면 「충족」이에요. 계획을 다 들어야 채워지면 「계획 충족」이에요.
+          </li>
+          <li>
+            <b>비교과 포인트</b> : 이 표에서는 세지 않았어요.
+          </li>
+        </ul>
+        {REQ.note && <Notice warn>{REQ.note}</Notice>}
+      </Card>
+
+      <Card title="부족한 요건과 채울 과목" sub={allMet ? "계획을 다 들었을 때 기준" : `계획을 다 들어도 못 채우는 요건 ${gaps.length}개`}>
+        {allMet ? (
+          <Verdict tone="ok" tag="충족" title="계획대로면 교과 졸업요건을 모두 채워요." />
+        ) : (
+          <ul className="hm__gaps">
+            {gaps.map((gap) => {
+              const isOpen = open === gap.key && fill?.key === gap.key;
+              const panel = `hm-fill-${gap.key}`;
+              const list = isOpen && fill ? fill.list : [];
+              const shown = list.slice(0, MAX_FILL);
+              const toggle = isOpen ? "채울 과목 접기" : "채울 과목 보기";
+              // 한 트랙의 전공 요건이면 요건 이름과 이수구분이 이미 말해 주므로 과목마다 되풀이하지 않는다.
+              const under = (c: Course) => (gap.office ? undefined : countsNote(c));
+              return (
+                <li key={gap.key} className="hm__gap">
+                  <div className="hm__gaphead">
+                    <div className="hm__gapname">
+                      <h3>{gap.label}</h3>
+                      {gap.detail && <p>{gap.detail}</p>}
+                    </div>
+                    <p className="hm__gapnum">
+                      <b className="req__short">
+                        {gap.short}
+                        {gap.unit} 부족
+                      </b>
+                      <span>
+                        계획 포함 {gap.have} / 기준 {gap.need}
+                        {gap.unit}
+                      </span>
+                    </p>
+                    {gap.pickTrack ? (
+                      <button type="button" className="btn btn--sm" onClick={() => go("compare")}>
+                        트랙 비교로 고르기
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        aria-label={`${gap.label} ${toggle}`}
+                        aria-expanded={isOpen}
+                        aria-controls={isOpen ? panel : undefined}
+                        onClick={() => setOpen(isOpen ? null : gap.key)}
+                      >
+                        {toggle}
+                      </button>
+                    )}
+                  </div>
+                  {isOpen && (
+                    <div className="hm__fill" id={panel} role="region" aria-label={`${gap.label} 채울 과목`}>
+                      {gap.hint && <p className="text">{gap.hint}</p>}
+                      {list.length === 0 ? (
+                        <p className="hm__none">
+                          2026학년도 개설 자료에 채울 과목이 없어요. {gap.office ? "트랙 사무실에 확인해요." : "학사운영팀(760-4219)에 확인해요."}
+                          {gap.office && (
+                            <small>
+                              {gap.office.track.name} 사무실 {gap.office.track.room} · {gap.office.track.phone}
+                            </small>
+                          )}
+                        </p>
+                      ) : (
+                        <>
+                          <div className="table-wrap">
+                            <table className="table hm__ctable">
+                              <caption className="sr">{gap.label} 채울 과목</caption>
+                              <thead>
+                                <tr>
+                                  <th scope="col" className="hm__c-cat">
+                                    이수구분
+                                  </th>
+                                  <th scope="col">과목명</th>
+                                  <th scope="col" className="num hm__c-num">
+                                    학점
+                                  </th>
+                                  <th scope="col" className="hm__c-mid hm__wide">
+                                    개설 학기
+                                  </th>
+                                  <th scope="col" className="hm__c-mid hm__wide">
+                                    권장 학년
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {shown.map((c) => (
+                                  <tr key={c.id}>
+                                    <td>
+                                      <CatTag category={c.category} />
+                                    </td>
+                                    <th scope="row">
+                                      {c.name}
+                                      {c.source === "sample" && <span className="badge">예시</span>}
+                                      {under(c) && <small className="hm__under">{under(c)}</small>}
+                                      {/* 좁은 화면에서는 뒤의 두 칸을 숨기고 같은 내용을 과목명 아래에 적는다 */}
+                                      <small className="hm__under hm__narrow">
+                                        {openNote(c)} 개설 · {gradeNote(c)} 권장
+                                      </small>
+                                    </th>
+                                    <td className="num">{c.credits}</td>
+                                    <td className="hm__wide">{openNote(c)}</td>
+                                    <td className="hm__wide">{gradeNote(c)}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                          <ul className="notes">
+                            <li>필수 과목을 먼저 보여요. 같은 구분에서는 실제 개설 과목이 먼저이고 그다음은 관심사와 겹치는 과목이에요.</li>
+                            {list.length > shown.length && <li>이 밖에 {list.length - shown.length}개가 더 있어요.</li>}
+                            {shown.some((c) => c.source === "sample") && <li>예시 과목은 실제 개설 자료가 없어서 넣은 과목이에요.</li>}
+                          </ul>
+                          <div>
+                            <button type="button" className="btn btn--sm" onClick={() => go("plan")}>
+                              학업계획에서 담기
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </Card>
 
       <div className="hm__cols">
-        <div className="hm__col">
-          <Card title="내 상태 요약">
-            <dl className="hm__facts">
-              <div>
-                <dt>학번</dt>
-                <dd>{saved.studentId.slice(0, 2)}학번</dd>
-              </div>
-              <div>
-                <dt>적용 졸업요건</dt>
-                <dd>{version} 기준</dd>
-              </div>
-              <div>
-                <dt>지금 학기</dt>
-                <dd>
-                  {labelOf(current)}
-                  <small>{calText}</small>
-                </dd>
-              </div>
-              <div>
-                <dt>제1트랙</dt>
-                <dd>
-                  {student.track1.track.name}
-                  <small>
-                    {student.track1.college} · {student.track1.unit}
-                  </small>
-                </dd>
-              </div>
-              <div>
-                <dt>제2트랙</dt>
-                <dd>
-                  {track2 ? track2.track.name : "아직 없음"}
-                  {track2 && (
+        <Card
+          title="내 정보"
+          aside={
+            <a className="btn btn--quiet btn--sm hm__more" href="#/me">
+              내 정보에서 고치기
+            </a>
+          }
+        >
+          <InfoTable
+            caption="학번과 적용 졸업요건과 지금 학기와 트랙"
+            rows={[
+              { label: "학번", value: `${saved.studentId.slice(0, 2)}학번` },
+              { label: "적용 졸업요건", value: `${version} 기준` },
+              {
+                label: "지금 학기",
+                value: (
+                  <>
+                    {labelOf(current)}
+                    <small>{calText}</small>
+                  </>
+                ),
+              },
+              {
+                label: "제1트랙",
+                value: (
+                  <>
+                    {student.track1.track.name}
                     <small>
-                      {track2.college} · {track2.unit}
+                      {student.track1.college} · {student.track1.unit}
                     </small>
-                  )}
-                </dd>
-              </div>
-            </dl>
-            <Stat
-              label={`이번 학기 신청 학점 (한도 ${capOf(current)}학점)`}
-              value={`총 ${nowTotal}`}
-              unit="학점"
-              sub={`전공 ${nowMajor} · 교양 ${nowLiberal} · 자유 선택 ${nowFree}${nowOther > 0 ? ` · 일반선택 ${nowOther}` : ""}`}
-            />
-            {REQ.note && <Notice warn>{REQ.note}</Notice>}
-            {saved.demo && <Notice>예시 학생이에요. 지난 학기 과목은 자동 설계로 채운 예시예요.</Notice>}
-          </Card>
+                  </>
+                ),
+              },
+              {
+                label: "제2트랙",
+                value: (
+                  <>
+                    {track2 ? track2.track.name : "아직 없음"}
+                    {track2 && (
+                      <small>
+                        {track2.college} · {track2.unit}
+                      </small>
+                    )}
+                  </>
+                ),
+              },
+            ]}
+          />
+          {saved.demo && <Notice>예시 학생이에요. 지난 학기 과목은 자동 설계로 채운 예시예요.</Notice>}
+        </Card>
 
-          <Card title="교과 이수 내역" sub="최소학점과 견준 이수학점">
-            <div className="hm__group">
-              <h3>
-                전공 (제1트랙) <small>{student.track1.track.name}</small>
-              </h3>
-              <TrackBars now={now.track1} plan={plan.track1} />
-            </div>
-            <div className="hm__group">
-              <h3>
-                전공 (제2트랙) <small>{track2 ? track2.track.name : "아직 없음"}</small>
-              </h3>
-              {now.track2 && plan.track2 ? (
-                <TrackBars now={now.track2} plan={plan.track2} />
-              ) : (
-                <p className="muted">제2트랙을 고르면 전공 {REQ.major.total}학점 막대가 여기에 나와요.</p>
-              )}
-            </div>
-            <div className="hm__group">
-              <h3>교양</h3>
-              <Req label="필수교양 합" now={now.liberalBasicTotal} plan={plan.liberalBasicTotal} />
-              <Req label="선택필수교양 학점" now={now.areaCredits} plan={plan.areaCredits} />
-              <Req label="선택필수교양 분야 수" now={now.areaCount} plan={plan.areaCount} unit="개" />
-            </div>
-            <div className="hm__group">
-              <h3>졸업</h3>
-              <Req label="졸업학점" now={now.totalCredits} plan={plan.totalCredits} />
-            </div>
-            <BarLegend />
-            <p className="muted">「지금까지」에는 이번 학기에 담은 과목도 들어 있어요.</p>
-          </Card>
-        </div>
-
-        <div className="hm__col">
-          <Card accent title="나의 로드맵 현황" sub={`${labelOf(current)} · ${calText}`}>
-            <div className="hm__block">
-              <h3>
-                이번 학기 과목{" "}
-                <small>
-                  {nowCourses.length}개 · {nowTotal}/{capOf(current)}학점
-                </small>
-              </h3>
-              {nowCourses.length === 0 && nowFree === 0 ? (
-                <Empty title="이번 학기에 담은 과목이 없어요.">
-                  <button type="button" className="btn btn--primary" onClick={() => go("plan")}>
-                    과목 담기
-                  </button>
-                </Empty>
-              ) : (
-                <ul className="hm__courses">
+        <Card title="이번 학기 수강 과목" sub={`${labelOf(current)} · ${calText}`}>
+          {nowCourses.length === 0 && nowFree === 0 ? (
+            <Empty title="이번 학기에 담은 과목이 없어요">
+              <button type="button" className="btn" onClick={() => go("plan")}>
+                과목 담기
+              </button>
+            </Empty>
+          ) : (
+            <div className="table-wrap">
+              <table className="table hm__ctable">
+                <caption className="sr">이번 학기 수강 과목의 이수구분과 인정 구분과 학점</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" className="hm__c-cat">
+                      이수구분
+                    </th>
+                    <th scope="col">과목명</th>
+                    <th scope="col">인정 구분</th>
+                    <th scope="col" className="num hm__c-num">
+                      학점
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
                   {nowCourses.map((c) => (
-                    <CourseRow key={c.id} course={c} meta={countsNote(c)} />
+                    <tr key={c.id}>
+                      <td>
+                        <CatTag category={c.category} />
+                      </td>
+                      <th scope="row">{c.name}</th>
+                      <td>{countsAs(c)}</td>
+                      <td className="num">{c.credits}</td>
+                    </tr>
                   ))}
                   {nowFree > 0 && (
-                    <li className="hm__course">
-                      <CatTag category="일반선택" />
-                      <span className="hm__cname">자유 선택</span>
-                      <span className="hm__ccredit">{nowFree}학점</span>
-                      <span className="hm__cmeta">과목을 정하지 않고 잡아 둔 학점이에요.</span>
-                    </li>
-                  )}
-                </ul>
-              )}
-            </div>
-
-            <div className="hm__block">
-              <h3>진행 현황</h3>
-              <div className="hm__gauges">
-                <Donut
-                  value={now.totalCredits.have}
-                  max={now.totalCredits.need}
-                  tone={isMet(now.totalCredits) ? "ok" : "brand"}
-                  label="졸업학점 진행"
-                  sub={`지금 학기까지 ${now.totalCredits.have}학점 ÷ 졸업 ${now.totalCredits.need}학점`}
-                />
-                <Donut
-                  value={major.have}
-                  max={major.need}
-                  tone={isMet(major) ? "ok" : "brand"}
-                  label="전공 진행"
-                  sub={`${track2 ? "제1·제2트랙" : "제1트랙"} 전공 ${major.have}학점 ÷ ${major.need}학점${
-                    majorOver ? `. 트랙마다 ${REQ.major.total}학점까지만 셌어요.` : ""
-                  }`}
-                />
-                {later.length > 0 && (
-                  <Donut
-                    value={laterFilled}
-                    max={later.length}
-                    tone={laterFilled >= later.length ? "ok" : "brand"}
-                    label="남은 학기 계획 채움"
-                    sub={`과목이나 자유 선택을 놓은 ${laterFilled}개 학기 ÷ 남은 정규 ${later.length}개 학기`}
-                  />
-                )}
-              </div>
-              {later.length === 0 && <p className="muted">지금이 마지막 정규 학기예요. 남은 학기 계획 게이지는 뺐어요.</p>}
-            </div>
-          </Card>
-
-          <Card title="부족한 요건" sub="계획을 다 들었을 때 기준" aside={!allMet && <span className="badge badge--warn">{gaps.length}개</span>}>
-            {allMet ? (
-              <Verdict tone="ok" tag="충족" title="계획대로면 교과 졸업요건을 모두 채워요." />
-            ) : (
-              <ul className="hm__gaps">
-                {gaps.map((gap) => {
-                  const isOpen = open === gap.key && fill?.key === gap.key;
-                  const panel = `hm-fill-${gap.key}`;
-                  const list = isOpen && fill ? fill.list : [];
-                  const shown = list.slice(0, MAX_FILL);
-                  return (
-                    <li key={gap.key} className="hm__gap">
-                      <div className="hm__gaphead">
-                        <div className="hm__gapsaid">
-                          <b>{gap.label}</b>
-                          <span className="badge badge--warn">
-                            <span aria-hidden="true">△</span> {gap.short}
-                            {gap.unit} 부족
-                          </span>
-                          <span className="hm__gapnum">
-                            계획 {gap.have} / {gap.need}
-                            {gap.unit}
-                          </span>
-                          {gap.detail && <small>{gap.detail}</small>}
-                        </div>
-                        {gap.pickTrack ? (
-                          <button type="button" className="btn btn--sm" onClick={() => go("compare")}>
-                            트랙 비교로 고르기
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn btn--sm"
-                            aria-label={`${gap.label} 채울 과목 보기`}
-                            aria-expanded={isOpen}
-                            aria-controls={isOpen ? panel : undefined}
-                            onClick={() => setOpen(isOpen ? null : gap.key)}
-                          >
-                            채울 과목 보기 <span aria-hidden="true">{isOpen ? "−" : "+"}</span>
-                          </button>
-                        )}
-                      </div>
-                      {isOpen && (
-                        <div className="hm__fill" id={panel} role="region" aria-label={`${gap.label} 채울 과목`}>
-                          {gap.hint && <p className="muted">{gap.hint}</p>}
-                          {list.length === 0 ? (
-                            <p className="hm__none">
-                              2026학년도 개설 자료에 채울 과목이 없어요. {gap.office ? "트랙 사무실에 확인해요." : "학사운영팀(760-4219)에 확인해요."}
-                              {gap.office && (
-                                <small>
-                                  {gap.office.track.name} 사무실 {gap.office.track.room} · {gap.office.track.phone}
-                                </small>
-                              )}
-                            </p>
-                          ) : (
-                            <>
-                              <ul className="hm__courses">
-                                {shown.map((c) => (
-                                  <CourseRow
-                                    key={c.id}
-                                    course={c}
-                                    flag={c.source === "sample" ? "예시 과목" : undefined}
-                                    meta={[countsNote(c), openNote(c), gradeNote(c)].filter(Boolean).join(" · ")}
-                                  />
-                                ))}
-                              </ul>
-                              <p className="muted">
-                                필수 과목을 먼저 보여요. 같은 구분에서는 실제 개설 과목이 먼저이고 그다음은 관심사와 겹치는 과목이에요.
-                                {list.length > shown.length && ` 이 밖에 ${list.length - shown.length}개가 더 있어요.`}
-                              </p>
-                              {shown.some((c) => c.source === "sample") && <p className="muted">예시 과목은 실제 개설 자료가 없어서 넣은 과목이에요.</p>}
-                              <div>
-                                <button type="button" className="btn btn--sm" onClick={() => go("plan")}>
-                                  학업계획에서 담기
-                                </button>
-                              </div>
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Card>
-
-          <Card
-            title="학기 한눈에"
-            aside={
-              <a className="btn btn--quiet btn--sm" href="#/plan">
-                학업계획에서 고치기
-              </a>
-            }
-          >
-            <table className="table hm__sem">
-              <caption className="sr">학기별 상태와 과목 수와 학점</caption>
-              <thead>
-                <tr>
-                  <th scope="col">학기</th>
-                  <th scope="col">상태</th>
-                  <th scope="col" className="num">
-                    과목 수
-                  </th>
-                  <th scope="col" className="num">
-                    학점
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {saved.plans.map((p, i) => {
-                  const count = coursesOf(i).length;
-                  const state = i === current ? STATE.now : count === 0 && p.free === 0 ? STATE.empty : i < current ? STATE.done : STATE.plan;
-                  const c = calOf(i);
-                  return (
-                    <tr key={i} aria-current={i === current ? "true" : undefined}>
-                      <th scope="row">
-                        {labelOf(i)}{" "}
-                        <span className="hm__cal">
-                          {c.year}년 {c.term}학기
-                        </span>
-                      </th>
+                    <tr>
                       <td>
-                        <span className={`badge ${state.tone}`}>{state.label}</span>
+                        <CatTag category="일반선택" />
                       </td>
-                      <td className="hm__count">
-                        {count}개
-                        {p.free > 0 && (
-                          <small>
-                            자유<span className="hm__wide"> 선택</span> {p.free}학점
-                          </small>
-                        )}
-                      </td>
-                      <td className="num">
-                        {creditsOf(i)}/{capOf(i)}
-                      </td>
+                      <th scope="row">
+                        자유 선택
+                        <small className="hm__under">과목을 정하지 않고 잡아 둔 학점이에요.</small>
+                      </th>
+                      <td>일반선택</td>
+                      <td className="num">{nowFree}</td>
                     </tr>
-                  );
-                })}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <th scope="row" colSpan={2}>
-                    계획 합계와 졸업학점
-                  </th>
-                  <td className="hm__count">{courseCount}개</td>
-                  <td className="num">
-                    {plan.totalCredits.have}/{plan.totalCredits.need}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-            <p className="muted">학점 칸은 그 학기 학점과 학기당 한도예요. 자유 선택 학점도 들어 있어요.</p>
-          </Card>
-        </div>
+                  )}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row" colSpan={3}>
+                      합계
+                      <span className="hm__sumnote">
+                        과목 {nowCourses.length}개 · 전공 {nowMajor}학점 · 교양 {nowLiberal}학점 · 자유 선택 {nowFree}학점
+                        {nowOther > 0 && ` · 일반선택 ${nowOther}학점`}
+                      </span>
+                    </th>
+                    <td className="num">{nowTotal}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+        </Card>
       </div>
 
-      <div className="hm__foot">
-        <Notice>
-          교과 졸업요건만 계산해요. 비교과 포인트와 트랙별 졸업요건(졸업작품 등)은 넣지 않았어요. 확정은 학사운영팀(760-4219)에 확인해요.
-        </Notice>
-      </div>
+      <Card
+        title="학기별 이수 현황"
+        aside={
+          <a className="btn btn--quiet btn--sm hm__more" href="#/plan">
+            학업계획에서 고치기
+          </a>
+        }
+      >
+        <div className="table-wrap">
+          <table className="table hm__sem">
+            <caption className="sr">학기별 상태와 과목 수와 자유 선택 학점과 학점</caption>
+            <thead>
+              <tr>
+                <th scope="col">학기</th>
+                <th scope="col">상태</th>
+                <th scope="col" className="num">
+                  과목 수
+                </th>
+                <th scope="col" className="num">
+                  자유 선택
+                </th>
+                <th scope="col" className="num">
+                  학점
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {saved.plans.map((p, i) => {
+                const count = coursesOf(i).length;
+                const state = i === current ? STATE.now : count === 0 && p.free === 0 ? STATE.empty : i < current ? STATE.done : STATE.plan;
+                const c = calOf(i);
+                return (
+                  <tr key={i} aria-current={i === current ? "true" : undefined}>
+                    <th scope="row">
+                      {labelOf(i)}
+                      <span className="hm__cal">
+                        {c.year}년 {c.term}학기
+                      </span>
+                    </th>
+                    <td>
+                      <span className={`badge ${state.tone}`}>{state.label}</span>
+                    </td>
+                    <td className="num">{count}개</td>
+                    <td className="num">{p.free}학점</td>
+                    <td className="num">
+                      {creditsOf(i)} / {capOf(i)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row" colSpan={2}>
+                  계획 합계와 졸업학점
+                </th>
+                <td className="num">{courseCount}개</td>
+                <td className="num">{freeTotal}학점</td>
+                <td className="num">
+                  {plan.totalCredits.have} / {plan.totalCredits.need}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <ul className="notes">
+          <li>
+            <b>학점</b> : 그 학기에 담은 학점과 학기당 한도예요. 자유 선택 학점도 들어 있어요.
+          </li>
+          <li>
+            <b>자유 선택</b> : 과목을 정하지 않고 잡아 둔 학점이에요.
+          </li>
+        </ul>
+      </Card>
+
+      <Notice>
+        교과 졸업요건만 계산해요. 비교과 포인트와 트랙별 졸업요건(졸업작품 등)은 넣지 않았어요. 확정은 학사운영팀(760-4219)에 확인해요.
+      </Notice>
     </>
   );
 }
