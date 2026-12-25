@@ -1,0 +1,151 @@
+/* 지난 학기 과목 담기 */
+
+/* 고르는 칸의 이름표(.field)와 같은 글. 구역 안 간격(16px)에서 글 상자와는 6px만 띄운다 */
+.pi__label {
+  display: block;
+  margin: 8px 0 -10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--head);
+}
+.pi__text {
+  display: block;
+  width: 100%;
+  min-height: 200px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14.5px;
+  line-height: 1.6;
+  tab-size: 4;
+  white-space: pre;
+  overflow: auto;
+  resize: vertical;
+}
+.pi__text:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+.pi__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pi__done {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* 묶음 머리 오른쪽의 담을 학기 */
+.pi__target {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.pi__target select {
+  min-height: 40px;
+  padding: 0 32px 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+/* 묶음마다 칸 너비가 같게 고정한다 */
+.pi__table {
+  table-layout: fixed;
+}
+.pi__table th:first-child,
+.pi__table td:first-child {
+  width: 56px;
+  text-align: center;
+}
+.pi__table th:nth-child(3) {
+  width: 72px;
+}
+.pi__table th:nth-child(4) {
+  width: 88px;
+}
+.pi__table th:nth-child(5) {
+  width: 190px;
+}
+.pi__table input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--brand);
+}
+.pi__table tr.is-off td {
+  color: var(--ink-3);
+}
+.pi__table tr.is-off b {
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.pi__course {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pi__table td small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13.5px;
+  color: var(--warn);
+}
+
+/* 붙여 넣은 줄 그대로 */
+.pi__raw {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.pi__raw li {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pi__ignored {
+  margin-top: 16px;
+}
+/* 펼치는 줄: 세모 표시 없이 조용한 버튼(.btn--quiet)처럼 밑줄 글로 둔다 */
+.pi__ignored summary {
+  display: block;
+  min-height: 40px;
+  padding: 8px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.pi__ignored summary::-webkit-details-marker {
+  display: none;
+}
+/* 고른 과목 담기 띠는 app.css의 .apply와 .btn--lg (자동 설계의 학업계획에 넣기와 같은 모양) */
+
+@media (max-width: 640px) {
+  .pi__target {
+    width: 100%;
+    justify-content: space-between;
+  }
+  /* 맞춘 방법 칸은 좁은 화면에서 숨긴다. 못 찾은 줄과 뺀 까닭은 그대로 보인다 */
+  .pi__table th:nth-child(5),
+  .pi__table td:nth-child(5) {
+    display: none;
+  }
+}

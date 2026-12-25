@@ -5,11 +5,12 @@ import { Basis } from "./screens/Basis";
 import { Compare } from "./screens/Compare";
 import { Home } from "./screens/Home";
 import { Me } from "./screens/Me";
+import { PastImport } from "./screens/PastImport";
 import { Roadmap } from "./screens/Roadmap";
 import { Setup } from "./screens/Setup";
 import { useApp, useRoot } from "./state/store";
 
-export type Route = "home" | "plan" | "auto" | "compare" | "me" | "basis";
+export type Route = "home" | "plan" | "auto" | "compare" | "me" | "basis" | "import";
 
 /** menu가 false인 쪽은 가로 메뉴에 넣지 않고 위 띠와 바닥 띠의 링크로만 간다 */
 const ROUTES: { id: Route; label: string; title: string; lead: string; menu?: false }[] = [
@@ -18,6 +19,7 @@ const ROUTES: { id: Route; label: string; title: string; lead: string; menu?: fa
   { id: "auto", label: "자동 설계", title: "학업계획 자동 설계", lead: "남은 학기에 졸업요건을 채우는 과목을 배치해요." },
   { id: "compare", label: "트랙 비교", title: "제2트랙 비교", lead: "트랙을 바꾸면 졸업이 어떻게 달라지는지 견줘요." },
   { id: "me", label: "내 정보", title: "내 정보", lead: "학기와 트랙과 관심사를 고치고 저장한 설계를 봐요." },
+  { id: "import", label: "지난 학기 담기", title: "지난 학기 과목 담기", lead: "성적 조회 화면의 표를 붙여 넣으면 과목을 찾아 학기에 담아요.", menu: false },
   { id: "basis", label: "계산 근거", title: "계산 근거와 자료", lead: "어떤 규칙과 자료로 계산하는지 한곳에 모았어요.", menu: false },
 ];
 const BASIS = ROUTES.find((r) => r.id === "basis")!;
@@ -194,6 +196,7 @@ function Shell() {
       {route === "compare" && <Compare />}
       {route === "me" && <Me />}
       {route === "basis" && <Basis />}
+      {route === "import" && <PastImport />}
     </Frame>
   );
 }
