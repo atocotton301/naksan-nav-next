@@ -1,0 +1,581 @@
+/* 제2트랙 비교. 색과 선은 app.css 토큰만 쓴다. 움직이는 효과는 넣지 않는다. */
+
+/* ───────── 기준 줄과 고르기 줄 ───────── */
+.cp-base {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cp-base li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.cp-base span {
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.cp-base b {
+  font-weight: 700;
+}
+.cp-pick {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+.cp-pick__seg {
+  display: grid;
+  gap: 5px;
+  justify-items: start;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+@media (max-width: 767px) {
+  .cp-pick {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ───────── 결론 카드 줄 ───────── */
+.cp-sec {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  scroll-margin-top: 12px;
+}
+.cp-sec__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.cp-sec__head h2 {
+  font-size: 15.5px;
+  letter-spacing: -0.01em;
+}
+.cp-sec__head small {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.cp-sec__head .btn {
+  margin-left: auto;
+}
+.cp-wait {
+  padding: 18px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.cp-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.cp-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 14px;
+  padding: 16px;
+}
+/* main.tsx에서 app.css가 화면 css보다 뒤에 실린다. 같은 무게면 .card가 이겨서 클래스를 겹쳐 쓴다 */
+.cp-card.cp-card--now {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+}
+@media (min-width: 720px) {
+  .cp-cards[data-n="1"] {
+    max-width: 560px;
+  }
+  .cp-cards[data-n="2"],
+  .cp-cards[data-n="3"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* 세 카드의 같은 줄(머리, 판정, 숫자, 요건, 이미 들은 과목, 행동)을 같은 높이에 놓는다 */
+  @supports (grid-template-rows: subgrid) {
+    .cp-card {
+      grid-row: span 6;
+      grid-template-rows: subgrid;
+    }
+  }
+}
+@media (min-width: 1200px) {
+  .cp-cards[data-n="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.cp-card__head {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  align-content: start;
+  min-width: 0;
+}
+.cp-card__head h3 {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.cp-vs {
+  font-weight: 700;
+}
+.cp-card .verdict p.cp-vs {
+  color: var(--ink);
+}
+
+/* 숫자 세 줄: 왼쪽에 학점, 오른쪽에 뜻. 카드끼리 같은 자리에 놓여서 옆으로 견줄 수 있다 */
+.cp-stats {
+  display: grid;
+  align-content: start;
+}
+.cp-stats .stat {
+  grid-template-columns: 76px minmax(0, 1fr);
+  grid-template-areas:
+    "num label"
+    "num sub";
+  column-gap: 12px;
+  align-items: baseline;
+  padding: 8px 0;
+  border: 0;
+  border-top: 1px dashed var(--line-strong);
+  border-radius: 0;
+  background: none;
+}
+.cp-stats .stat:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.cp-stats .stat:last-child {
+  padding-bottom: 0;
+}
+.cp-stats .stat > b {
+  grid-area: num;
+  white-space: nowrap;
+}
+.cp-stats .stat > span {
+  grid-area: label;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.cp-stats .stat > em {
+  grid-area: sub;
+}
+
+.cp-card__part {
+  display: grid;
+  gap: 9px;
+  align-content: start;
+  min-width: 0;
+}
+.cp-card h4 {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink-2);
+}
+.cp-short {
+  display: grid;
+  gap: 7px;
+  padding: 9px 11px;
+  border-left: 4px solid var(--bad);
+  border-radius: var(--radius-sm);
+  background: var(--bad-soft);
+}
+.cp-short li {
+  display: grid;
+  gap: 1px;
+}
+.cp-short b {
+  font-size: 13.5px;
+  color: var(--bad);
+}
+.cp-short span {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+/* 이미 들은 과목 좌우 나눔. 폰에서도 두 칸을 지킨다 */
+.cp-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.cp-split > div {
+  display: grid;
+  gap: 7px;
+  align-content: start;
+  min-width: 0;
+  padding-right: 10px;
+}
+.cp-split > div + div {
+  padding: 0 0 0 10px;
+  border-left: 1px solid var(--line-strong);
+}
+.cp-split h5 {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.cp-split ul {
+  display: grid;
+  gap: 7px;
+}
+.cp-split li {
+  display: grid;
+  gap: 1px;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.cp-split li b {
+  font-weight: 600;
+}
+.cp-split li small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.cp-note {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.cp-card__act {
+  display: grid;
+  gap: 8px;
+  align-content: end;
+  min-width: 0;
+}
+.cp-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 11px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--brand-soft);
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.cp-confirm__warn {
+  font-weight: 700;
+  color: var(--bad);
+}
+.cp-confirm__btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cp-confirm__btns .btn {
+  flex: 1 1 auto;
+}
+
+/* ───────── 학기 줄 맞춤 계획판 ───────── */
+.cp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.cp-tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.cp-tabs button {
+  display: grid;
+  gap: 1px;
+  justify-items: start;
+  align-content: center;
+  min-width: 0;
+  min-height: 56px;
+  padding: 7px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  text-align: left;
+}
+.cp-tabs button[aria-pressed="true"] {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  box-shadow: inset 0 -3px 0 var(--brand);
+}
+.cp-tabs small {
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.cp-tabs b {
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+.cp-tabs button > span {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.cp-board {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.cp-board__row {
+  display: grid;
+  grid-template-columns: repeat(var(--cp-n, 1), minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+}
+.cp-colhead {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  align-content: start;
+  min-width: 0;
+  padding: 2px 2px 8px;
+  border-bottom: 2px solid var(--line-strong);
+}
+.cp-colhead small {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.cp-colhead b {
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+.cp-cell {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.cp-cell--extra {
+  border-left: 4px solid var(--warn);
+}
+.cp-cell--none {
+  justify-items: center;
+  align-content: center;
+  min-height: 72px;
+  border: 1px dashed var(--line-strong);
+  background: var(--surface-2);
+  font-size: 13px;
+  color: var(--ink-3);
+  text-align: center;
+}
+.cp-cell--none > b {
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.cp-cell__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--line);
+}
+.cp-cell__head b {
+  font-size: 15px;
+}
+.cp-cell__head small {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.cp-cell__head .badge {
+  align-self: center;
+}
+.cp-cell__credits {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cp-cell__sum {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.cp-cell__hidden {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.cp-cell__list {
+  display: grid;
+  gap: 8px;
+}
+.cp-course {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 3px 7px;
+  align-items: baseline;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.cp-course__name {
+  min-width: 0;
+  font-weight: 600;
+}
+.cp-course__name .badge {
+  margin-left: 5px;
+}
+.cp-course--free .cp-course__name {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.cp-course__credits {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ink-3);
+}
+.cp-course__mark {
+  grid-column: 2 / -1;
+  justify-self: start;
+}
+/* 좁은 칸에서 「→ 초과 1학기에서 옮김」이 넘치지 않게 줄바꿈을 허용한다 */
+.cp-course .cp-course__mark {
+  max-width: 100%;
+  white-space: normal;
+}
+.cp-drop {
+  display: grid;
+  gap: 4px;
+  justify-self: stretch;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line-strong);
+  font-size: 13px;
+  color: var(--ink-2);
+  text-align: left;
+}
+.cp-drop > b {
+  font-size: 12.5px;
+  color: var(--bad);
+}
+.cp-drop ul {
+  display: grid;
+  gap: 3px;
+}
+.cp-drop small {
+  font-size: 12px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+/* ───────── 다른 트랙 찾기 ───────── */
+.cp-find__body {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.cp-find__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.cp-find .seg {
+  flex-wrap: wrap;
+}
+.cp-find__count {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.cp-find__list {
+  display: grid;
+}
+.cp-find__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px 118px 100px;
+  gap: 6px 14px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.cp-find__name {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.cp-find__name b {
+  font-size: 14.5px;
+}
+.cp-find__name small {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.cp-find__nums {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-width: 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.cp-find__nums b {
+  color: var(--ink);
+}
+.cp-find__verdict {
+  justify-self: start;
+}
+.cp-find__row .btn {
+  justify-self: end;
+}
+@media (max-width: 767px) {
+  .cp-find__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .cp-find__name,
+  .cp-find__nums {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ───────── 전제와 확인할 곳 ───────── */
+.cp-where {
+  display: grid;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.cp-where h3 {
+  font-size: 13.5px;
+}
+.cp-where ul {
+  display: grid;
+  gap: 4px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.cp-where li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.cp-where b {
+  color: var(--ink);
+}

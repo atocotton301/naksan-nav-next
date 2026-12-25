@@ -1,0 +1,318 @@
+/* 대시보드. 결론 카드 한 줄 아래에 2열(왼쪽 내 상태, 오른쪽 로드맵)을 둔다. 960px 아래는 1열. */
+
+/* 한글은 낱말 단위로 줄을 바꾼다. 너무 긴 낱말은 body의 overflow-wrap이 끊어 준다. */
+.hm__top,
+.hm__cols,
+.hm__foot {
+  word-break: keep-all;
+}
+
+/* ───────── 결론 카드 ───────── */
+/* 문장 칸이 320px보다 좁아지면 버튼 줄이 아래로 내려간다. 버튼 3개가 문장을 누르지 않게 한다. */
+.hm__lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 24px;
+}
+.hm__said {
+  flex: 1 1 320px;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.hm__headline {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.hm__headline b {
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+.hm__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.hm__actions {
+  flex: 0 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* ───────── 2열 ───────── */
+.hm__cols {
+  display: grid;
+  grid-template-columns: clamp(280px, 34%, 340px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+.hm__col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-content: start;
+  min-width: 0;
+}
+
+/* ───────── 내 상태 요약 ───────── */
+.hm__facts {
+  display: grid;
+  border-top: 1px solid var(--line);
+}
+.hm__facts > div {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 2px 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13.5px;
+}
+.hm__facts dt {
+  color: var(--ink-3);
+}
+.hm__facts dd {
+  font-weight: 700;
+}
+.hm__facts dd small {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+/* ───────── 교과 이수 내역 ───────── */
+.hm__group {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.hm__group h3,
+.hm__block h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-size: 13.5px;
+  letter-spacing: -0.01em;
+}
+.hm__group h3 small,
+.hm__block h3 small {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.hm__sub {
+  display: grid;
+  gap: 6px;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+}
+.hm__sub .bar {
+  font-size: 12.5px;
+}
+.hm__sub .bar__track {
+  height: 6px;
+}
+
+/* ───────── 나의 로드맵 현황 ───────── */
+.hm__block {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.hm__block + .hm__block {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.hm__courses {
+  display: grid;
+  border-top: 1px solid var(--line);
+}
+.hm__course {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr) auto;
+  gap: 1px 10px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.hm__course .cat {
+  justify-self: start;
+}
+.hm__cname {
+  font-weight: 600;
+}
+.hm__cname .badge {
+  margin-left: 2px;
+}
+.hm__ccredit {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hm__cmeta {
+  grid-column: 2 / -1;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.hm__gauges {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 1fr));
+  gap: 14px 12px;
+  padding-top: 4px;
+}
+/* 0%일 때 둥근 선 끝이 점으로 찍혀서 조금 찬 것처럼 보인다. 0이면 선 끝을 둥글리지 않는다. */
+.hm__gauges circle[stroke-dasharray^="0 "] {
+  stroke-linecap: butt;
+}
+
+/* ───────── 부족한 요건 ───────── */
+.hm__gaps {
+  display: grid;
+  border-top: 1px solid var(--line);
+}
+.hm__gap {
+  display: grid;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.hm__gap:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.hm__gaphead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+}
+.hm__gapsaid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: 14px;
+}
+.hm__gapnum {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.hm__gapsaid small {
+  flex-basis: 100%;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.hm__fill {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.hm__none {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.hm__none small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+
+/* ───────── 학기 한눈에 ───────── */
+.hm__sem th[scope="row"] {
+  font-weight: 700;
+}
+.hm__cal {
+  display: inline-block;
+  margin-left: 4px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.hm__sem tr[aria-current] > * {
+  background: var(--brand-soft);
+}
+/* 지금 학기 줄은 바탕이 이름표 색과 같아서 이름표를 흰 바탕과 테두리로 바꾼다 */
+.hm__sem tr[aria-current] .badge {
+  border-color: var(--brand);
+  background: var(--surface);
+}
+.hm__sem .hm__count {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.hm__count small {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.hm__sem tfoot th,
+.hm__sem tfoot td {
+  border-bottom: 0;
+  background: var(--surface-2);
+  font-weight: 700;
+}
+
+/* 칸이 좁으면 "자유 선택 4학점"을 "자유 4학점"으로 줄여 한 줄에 둔다 */
+@media (max-width: 1199px) {
+  .hm__wide {
+    display: none;
+  }
+}
+@media (max-width: 959px) {
+  .hm__cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hm__cols,
+  .hm__col {
+    gap: 12px;
+  }
+  .hm__actions {
+    flex: 1 1 100%;
+  }
+  .hm__actions .btn {
+    flex: 1 1 auto;
+  }
+}
+@media (max-width: 560px) {
+  .hm__headline {
+    font-size: 20px;
+  }
+  .hm__gaphead {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hm__gaphead .btn {
+    justify-self: start;
+  }
+  .hm__course {
+    grid-template-columns: 82px minmax(0, 1fr) auto;
+    gap: 1px 8px;
+  }
+  /* app.css의 .table 칸 여백과 무게가 같아서 클래스를 겹쳐 쓴다 */
+  .hm__sem.table th,
+  .hm__sem.table td {
+    padding: 8px 6px;
+  }
+  .hm__cal {
+    display: block;
+    margin-left: 0;
+  }
+}

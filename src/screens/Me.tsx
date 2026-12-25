@@ -1,0 +1,222 @@
+// 내 정보와 저장한 설계. 학사 DB가 없어서 학생이 직접 고친다.
+import { useState } from "react";
+import { go } from "../App";
+import { INTEREST_GROUPS, MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
+import { STUDY_LABELS } from "../lib/leave";
+import { requirementVersion } from "../lib/requirements";
+import { TRACK_GROUPS, trackOf, useApp, useRoot } from "../state/store";
+import { Card, CatTag, Empty, Notice } from "../ui/kit";
+import "./me.css";
+
+export function Me() {
+  const app = useApp();
+  const { reset } = useRoot();
+  const { saved, student } = app;
+  const [pick, setPick] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+
+  const current2 = saved.track2 ?? "";
+  const pending = pick !== null && pick !== current2;
+  const toggle = (tag: string) => {
+    const has = saved.interests.includes(tag);
+    if (has && saved.interests.length <= MIN_INTERESTS) return;
+    if (!has && saved.interests.length >= MAX_INTERESTS) return;
+    app.setInterests(has ? saved.interests.filter((t) => t !== tag) : [...saved.interests, tag]);
+  };
+  const credits = (plans: { courseIds: string[]; free: number }[]) =>
+    plans.reduce((acc, p) => acc + p.free + p.courseIds.reduce((a, id) => a + (app.byId.get(id)?.credits ?? 0), 0), 0);
+
+  return (
+    <>
+      <Card title="내 정보" sub="이 기기에만 저장돼요">
+        <dl className="me__facts">
+          <div>
+            <dt>학번</dt>
+            <dd>
+              {saved.studentId.slice(0, 2)}학번 · {requirementVersion(student.entryYear)} 졸업요건
+            </dd>
+          </div>
+          <div>
+            <dt>제1트랙</dt>
+            <dd>
+              {student.track1.track.name}
+              <small>
+                {student.track1.college} · {student.track1.unit}
+              </small>
+            </dd>
+          </div>
+        </dl>
+        <div className="me__grid">
+          <label className="field">
+            지금 학기
+            <select value={saved.current} onChange={(e) => app.setCurrent(Number(e.target.value))}>
+              {STUDY_LABELS.map((label, i) => (
+                <option key={label} value={i}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <small>이보다 앞 학기는 이미 들은 학기로 봐요.</small>
+          </label>
+          <label className="field">
+            제2트랙
+            <select value={pick ?? current2} onChange={(e) => setPick(e.target.value)}>
+              <option value="">아직 없음</option>
+              {TRACK_GROUPS.map((g) => (
+                <optgroup key={g.name} label={g.name}>
+                  {g.refs.map((r) => (
+                    <option key={r.track.id} value={r.track.id} disabled={r.track.id === saved.track1}>
+                      {r.track.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            <small>졸업 시기까지 견주려면 트랙 비교를 써요.</small>
+          </label>
+        </div>
+        {pending && (
+          <div className="me__confirm" role="group" aria-label="제2트랙 바꾸기 확인">
+            <p>
+              제2트랙을 {pick ? trackOf(pick)?.track.name : "없음"}(으)로 바꿔요. 담아 둔 계획은 그대로 둬요. 이전 제2트랙 과목은 새 트랙에 같은 과목이 있으면 인정되고 없으면
+              일반선택으로 남아요. 바꾸기 전 설계는 버전으로 저장해 둬요.
+            </p>
+            <div>
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => {
+                  app.changeTrack2(pick || null);
+                  setPick(null);
+                }}
+              >
+                제2트랙만 바꾸기
+              </button>
+              <button type="button" className="btn" onClick={() => go("compare")}>
+                트랙 비교에서 먼저 보기
+              </button>
+              <button type="button" className="btn btn--quiet" onClick={() => setPick(null)}>
+                취소
+              </button>
+            </div>
+          </div>
+        )}
+        <p className="muted">제1트랙이나 학번을 바꾸려면 아래에서 처음부터 다시 시작해요.</p>
+      </Card>
+
+      <Card title="관심사" sub={`${saved.interests.length}/${MAX_INTERESTS} · ${MIN_INTERESTS}개 이상`}>
+        <p className="muted">요건이 같은 과목 중에서는 관심사와 겹치는 과목을 자동 설계가 먼저 넣어요.</p>
+        <div className="tags">
+          {INTEREST_GROUPS.map((g) => (
+            <div key={g.label} className="tags__group">
+              <span>{g.label}</span>
+              <div className="tags__list">
+                {g.tags.map((tag) => (
+                  <button key={tag} type="button" className="tag-btn" aria-pressed={saved.interests.includes(tag)} onClick={() => toggle(tag)}>
+                    {tag}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card title="저장한 설계" sub="자동 설계를 넣거나 트랙을 바꾸기 전 설계가 여기 남아요">
+        <form
+          className="me__save"
+          onSubmit={(e) => {
+            e.preventDefault();
+            app.saveVersion(name.trim() || "직접 저장");
+            setName("");
+            setDone("지금 설계를 저장했어요.");
+          }}
+        >
+          <label className="field">
+            이름
+            <input value={name} maxLength={30} placeholder="예: 웹공학으로 가는 안" onChange={(e) => setName(e.target.value)} />
+          </label>
+          <button type="submit" className="btn">
+            지금 설계 저장
+          </button>
+        </form>
+        {done && (
+          <p className="muted" role="status">
+            {done}
+          </p>
+        )}
+        {saved.versions.length === 0 ? (
+          <Empty title="저장한 설계가 아직 없어요" />
+        ) : (
+          <ul className="me__versions">
+            {[...saved.versions].reverse().map((v) => (
+              <li key={v.id}>
+                <div>
+                  <b>{v.name}</b>
+                  <small>
+                    제2트랙 {v.data.track2 ? (trackOf(v.data.track2)?.track.name ?? v.data.track2) : "없음"} · {credits(v.data.plans)}학점
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn--sm"
+                  onClick={() => {
+                    app.restoreVersion(v.id);
+                    setDone(`「${v.name}」(으)로 되돌렸어요. 되돌리기 전 설계도 저장해 뒀어요.`);
+                  }}
+                >
+                  되돌리기
+                </button>
+                <button type="button" className="btn btn--sm btn--quiet" aria-label={`${v.name} 지우기`} onClick={() => app.deleteVersion(v.id)}>
+                  지우기
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      {saved.extraCourses.length > 0 && (
+        <Card title="일반선택으로 남은 과목" sub="트랙을 바꾸면서 전공으로 인정되지 않은 과목이에요">
+          <ul className="me__extras">
+            {saved.extraCourses.map((c) => (
+              <li key={c.id}>
+                <CatTag category={c.category} short />
+                <span>{c.name}</span>
+                <b>{c.credits}학점</b>
+              </li>
+            ))}
+          </ul>
+          <p className="muted">졸업학점에는 그대로 들어가요.</p>
+        </Card>
+      )}
+
+      <Card title="처음부터 다시">
+        <p className="muted">학번과 트랙을 다시 고르고 로드맵을 비워요. 저장한 설계도 모두 지워져요.</p>
+        {asking ? (
+          <div className="me__confirm" role="group" aria-label="처음부터 다시 확인">
+            <p>정말 모두 지우고 다시 시작할까요? 되돌릴 수 없어요.</p>
+            <div>
+              <button type="button" className="btn btn--primary" onClick={reset}>
+                모두 지우고 다시 시작
+              </button>
+              <button type="button" className="btn" onClick={() => setAsking(false)}>
+                취소
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <button type="button" className="btn" onClick={() => setAsking(true)}>
+              처음부터 다시 시작
+            </button>
+          </div>
+        )}
+      </Card>
+
+      <Notice>입력한 정보는 이 기기의 브라우저에만 저장돼요. 서버로 보내지 않아요.</Notice>
+    </>
+  );
+}
