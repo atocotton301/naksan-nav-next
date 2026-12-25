@@ -1,17 +1,20 @@
-// 학업계획. 학년 열 안에 학기 상자를 두고 과목을 담고 옮긴다.
-// 본보기: 중앙대 학업계획수립(학년 열, 학기 상자, 맨 위 한 문장, 과목 옮기기), 아주대 교육과정 로드맵(학기 칸 격자, 초과 칸, 아래 학점 띠).
+// 학업계획. 학과 홈페이지의 교육과정표처럼 학년 머리 아래에 학기 상자를 반듯하게 놓는다.
+// 과목 줄은 읽기 모양이 기본이다. 상자의 「고치기」를 켰을 때만 옮기기와 빼기가 줄에 나온다.
+// 본보기: 한성대 학과 홈페이지의 교육과정표, 중앙대 학업계획수립(학년 열, 학기 상자, 맨 위 한 문장), 아주대 교육과정 로드맵(초과 칸, 아래 학점 합계).
 // 숫자는 모두 store가 준 값이다. 여기서는 빼기와 더하기만 한다.
 import "./roadmap.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { go } from "../App";
 import { normName } from "../data/hansung";
-import { isMet, type Progress, type RequirementStatus, type TrackProgress } from "../lib/requirements";
+import { isMet, requirementVersion, type Progress, type RequirementStatus, type TrackProgress } from "../lib/requirements";
 import { MAX_EXTRA, REGULAR, useApp, type App } from "../state/store";
 import type { Category, Course } from "../types";
-import { Bar, BarLegend, Card, CatTag, countsAs, Empty, Notice, Seg, Stat } from "../ui/kit";
+import { Card, countsAs, CourseRow, Empty, graduationRows, Notice, ReqTable, SemBox, Stat } from "../ui/kit";
 
 const ORDER: Category[] = ["전공기초", "전공필수", "전공선택", "필수교양", "선택필수교양", "일반선택"];
 const rank = (category: Category) => ORDER.indexOf(category);
+/** 이수구분 줄임말. 과목 줄의 이름표(kit의 CatTag short)와 같은 글자다 */
+const SHORT: Record<Category, string> = { 전공기초: "전기", 전공필수: "전필", 전공선택: "전선", 필수교양: "필교", 선택필수교양: "선교", 일반선택: "일선" };
 /** 과목 고르기 창에 한 번에 보이는 과목 수 */
 const PAGE = 60;
 
@@ -25,7 +28,7 @@ type Row = [label: string, progress: Progress, unit: string];
 
 /**
  * 계획을 다 들어도 모자란 교과 졸업요건. 비교과 포인트는 세지 않는다.
- * 대시보드의 「부족한 요건」과 같은 묶음으로 센다 (필수교양은 한 줄, 제2트랙이 없으면 제2트랙 전공 한 줄). 그래야 두 화면의 개수가 같다.
+ * 학업 현황 화면의 「부족한 요건」과 같은 묶음으로 센다 (필수교양은 한 줄, 제2트랙이 없으면 제2트랙 전공 한 줄). 그래야 두 화면의 개수가 같다.
  */
 function lacking(s: RequirementStatus): Lack[] {
   const track = (name: string, t: TrackProgress): Row[] => [
@@ -52,7 +55,7 @@ const STAGE: Record<Stage, { label: string; badge: string }> = {
   plan: { label: "계획", badge: "" },
 };
 
-/** 학기 상자 하나 */
+/** 학기 상자 하나. 「고치기」를 켜면 과목 줄에 옮길 학기와 빼기가 나오고 자유 선택 학점을 늘리고 줄일 수 있다 */
 function Term({
   app,
   index,
@@ -67,6 +70,7 @@ function Term({
   onPick: (opener: HTMLElement) => void;
 }) {
   const { saved, labelOf } = app;
+  const [editing, setEditing] = useState(false);
   const label = labelOf(index);
   const cal = app.calOf(index);
   const list = app.coursesOf(index);
@@ -76,124 +80,139 @@ function Term({
   const stage: Stage = index < saved.current ? "done" : index === saved.current ? "now" : "plan";
   const counts = ORDER.map((category) => ({ category, n: list.filter((c) => c.category === category).length })).filter((x) => x.n > 0);
   const targets = saved.plans.map((_, i) => i).filter((i) => i !== index);
+  const showFree = free > 0 || editing;
   const titleId = `rm-term-${index}`;
 
+  // 묶음 이름은 학기 이름이다. 과목 줄의 「옮길 학기」와 「빼기」가 어느 학기 것인지 화면 낭독기가 알 수 있다.
   return (
-    <article className={`rm-term ${stage === "now" ? "is-now" : ""}`} aria-labelledby={titleId}>
-      <header className="rm-term__head">
-        <h4 id={titleId}>{label}</h4>
-        <span className={`badge ${STAGE[stage].badge}`}>{STAGE[stage].label}</span>
-        <b className={`rm-term__credits ${credits > cap ? "is-over" : ""}`}>
-          {credits}/{cap}학점{credits > cap && " · 한도 초과"}
-        </b>
-        <span className="rm-term__cal">
-          {cal.year}년 {cal.term}학기
-        </span>
-      </header>
-
-      {counts.length > 0 && (
-        <ul className="rm-term__cats" aria-label={`${label} 이수구분별 과목 수`}>
-          {counts.map((x) => (
-            <li key={x.category}>
-              <CatTag category={x.category} short />
-              <b>{x.n}</b>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {alert && (
-        <p className="rm-alert" role="alert">
-          {alert}
-        </p>
-      )}
-
-      {list.length === 0 ? (
-        <p className="rm-term__none">아직 담은 과목이 없어요.</p>
-      ) : (
-        <ul className="rm-term__list">
-          {list.map((c) => (
-            <li key={c.id} className="rm-course">
-              <span className="rm-course__main">
-                <CatTag category={c.category} short />
-                <span className="rm-course__name">
-                  {c.name}
-                  {c.source === "sample" && <span className="badge">예시</span>}
-                  {c.trackSlot === 2 && <small>제2트랙</small>}
-                </span>
-              </span>
-              <span className="rm-course__meta">{c.credits}학점</span>
-              <span className="rm-course__acts">
-                <select
-                  className="rm-move"
-                  aria-label={`${c.name} 옮기기`}
-                  value=""
-                  onChange={(e) => {
-                    if (e.target.value === "") return;
-                    onAlert(app.moveCourse(c.id, index, Number(e.target.value)));
-                  }}
-                >
-                  <option value="">옮기기</option>
-                  {targets.map((i) => (
-                    <option key={i} value={i}>
-                      {labelOf(i)}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className="rm-sq"
-                  aria-label={`${c.name} 빼기`}
-                  onClick={() => {
-                    app.removeCourse(index, c.id);
-                    onAlert(null);
-                  }}
-                >
-                  <span aria-hidden="true">×</span>
-                </button>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <div className="rm-free">
-        <p className="rm-free__text">
-          <b>자유 선택 {free}학점</b>
-          <small>과목을 정하지 않고 학점만 잡아 둬요</small>
-        </p>
-        <span className="rm-free__step">
-          <button
-            type="button"
-            className="rm-sq"
-            aria-label={`${label} 자유 선택 1학점 줄이기`}
-            disabled={free <= 0}
-            onClick={() => {
-              app.setFree(index, free - 1);
-              onAlert(null);
-            }}
-          >
-            <span aria-hidden="true">−</span>
+    <div className="rm-term" role="group" aria-labelledby={titleId}>
+      <SemBox
+        as="h4"
+        name={<span id={titleId}>{label}</span>}
+        badge={
+          <>
+            {/* 초과학기는 늘 지금 학기 뒤라서 「계획」 대신 자동 설계와 트랙 비교와 같은 「초과학기」 이름표를 단다 */}
+            {index >= REGULAR ? <span className="badge badge--warn">초과학기</span> : <span className={`badge ${STAGE[stage].badge}`}>{STAGE[stage].label}</span>}
+            {credits > cap && <span className="badge badge--bad">한도 초과</span>}
+          </>
+        }
+        credit={
+          <>
+            {credits}
+            <small>/{cap}학점</small>
+          </>
+        }
+        when={`${cal.year}년 ${cal.term}학기`}
+        tone={stage === "now" ? "now" : index >= REGULAR ? "extra" : undefined}
+        foot={
+          <button type="button" className="btn btn--sm btn--block" aria-label={`${label}에 과목 담기`} onClick={(e) => onPick(e.currentTarget)}>
+            과목 담기
           </button>
-          <button
-            type="button"
-            className="rm-sq"
-            aria-label={`${label} 자유 선택 1학점 늘리기`}
-            disabled={credits >= cap}
-            onClick={() => {
-              app.setFree(index, free + 1);
-              onAlert(null);
-            }}
-          >
-            <span aria-hidden="true">+</span>
-          </button>
-        </span>
-      </div>
+        }
+      >
+        {alert && (
+          <p className="error" role="alert">
+            {alert}
+          </p>
+        )}
 
-      <button type="button" className="btn btn--sm btn--block rm-term__add" aria-label={`${label}에 과목 담기`} onClick={(e) => onPick(e.currentTarget)}>
-        + 과목 담기
-      </button>
-    </article>
+        <div className="rm-bar">
+          <p>{counts.length > 0 ? counts.map((x) => `${SHORT[x.category]} ${x.n}과목`).join(" · ") : "아직 담은 과목이 없어요."}</p>
+          <button type="button" className="btn btn--sm rm-edit" aria-pressed={editing} aria-label={`${label} 고치기`} onClick={() => setEditing((on) => !on)}>
+            고치기
+          </button>
+        </div>
+
+        {(list.length > 0 || showFree) && (
+          <ul className="sem__list">
+            {list.map((c) => (
+              <CourseRow
+                key={c.id}
+                category={c.category}
+                name={c.name}
+                credits={c.credits}
+                badges={
+                  <>
+                    {c.source === "sample" && <span className="badge">예시</span>}
+                    {c.trackSlot === 2 && <small className="rm-t2">제2트랙</small>}
+                  </>
+                }
+                actions={
+                  editing && (
+                    <>
+                      <select
+                        className="rm-move"
+                        aria-label={`${c.name} 옮길 학기`}
+                        value=""
+                        onChange={(e) => {
+                          if (e.target.value === "") return;
+                          onAlert(app.moveCourse(c.id, index, Number(e.target.value)));
+                        }}
+                      >
+                        <option value="">옮길 학기</option>
+                        {targets.map((i) => (
+                          <option key={i} value={i}>
+                            {labelOf(i)}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        aria-label={`${c.name} 빼기`}
+                        onClick={() => {
+                          app.removeCourse(index, c.id);
+                          onAlert(null);
+                        }}
+                      >
+                        빼기
+                      </button>
+                    </>
+                  )
+                }
+              />
+            ))}
+            {showFree && (
+              <CourseRow
+                category="일반선택"
+                name="자유 선택"
+                credits={free}
+                actions={
+                  editing && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        aria-label={`${label} 자유 선택 1학점 줄이기`}
+                        disabled={free <= 0}
+                        onClick={() => {
+                          app.setFree(index, free - 1);
+                          onAlert(null);
+                        }}
+                      >
+                        1학점 줄이기
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        aria-label={`${label} 자유 선택 1학점 늘리기`}
+                        disabled={credits >= cap}
+                        onClick={() => {
+                          app.setFree(index, free + 1);
+                          onAlert(null);
+                        }}
+                      >
+                        1학점 늘리기
+                      </button>
+                    </>
+                  )
+                }
+              />
+            )}
+          </ul>
+        )}
+      </SemBox>
+    </div>
   );
 }
 
@@ -297,7 +316,7 @@ function Picker({ app, semester, onClose }: { app: App; semester: number; onClos
           <div>
             <h2>{label}에 과목 담기</h2>
             <p>
-              {cal.year}년 {cal.term}학기에 열리는 과목만 보여요
+              {cal.year}년 {cal.term}학기에 열리는 과목만 보여요.
             </p>
           </div>
           <button type="button" className="btn btn--sm" onClick={onClose}>
@@ -306,12 +325,16 @@ function Picker({ app, semester, onClose }: { app: App; semester: number; onClos
         </header>
 
         <div className="rm-pick__tools">
-          <label className="field">
+          <label className="field rm-pick__search">
             과목 이름
             <input ref={search} type="text" enterKeyHint="search" autoComplete="off" placeholder="과목 이름으로 찾기" value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
-          <div className="rm-pick__seg">
-            <Seg label="과목 거르기" value={scope} options={scopes} onChange={setScope} />
+          <div className="tabs" role="group" aria-label="과목 거르기">
+            {scopes.map((s) => (
+              <button key={s.value} type="button" aria-pressed={s.value === scope} onClick={() => setScope(s.value)}>
+                {s.label}
+              </button>
+            ))}
           </div>
           <p className="rm-pick__load">
             <span>
@@ -327,11 +350,11 @@ function Picker({ app, semester, onClose }: { app: App; semester: number; onClos
 
         <div className="rm-pick__said">
           {alert && (
-            <p className="rm-alert" role="alert">
+            <p className="error" role="alert">
               {alert}
             </p>
           )}
-          <p className="rm-said" role="status">
+          <p className="said" role="status">
             {said}
           </p>
         </div>
@@ -342,28 +365,25 @@ function Picker({ app, semester, onClose }: { app: App; semester: number; onClos
               <p>검색어를 줄이거나 다른 거르기 칸을 눌러 보세요.</p>
             </Empty>
           ) : (
-            <ul>
+            <ul className="sem__list">
               {shown.map((c) => (
-                <li key={c.id} className="rm-pick__row">
-                  <div>
-                    <span className="rm-pick__name">
-                      <CatTag category={c.category} short />
-                      <span>{c.name}</span>
-                    </span>
-                    <small>
-                      {c.credits}학점 · {countsAs(c)}
-                      {c.grade > 0 && ` · 권장 ${c.grade}학년`}
-                      {c.source === "sample" && " · 예시 과목"}
-                    </small>
-                  </div>
-                  <button type="button" className="btn btn--sm" aria-label={`${c.name} 담기`} onClick={() => add(c)}>
-                    담기
-                  </button>
-                </li>
+                <CourseRow
+                  key={c.id}
+                  category={c.category}
+                  name={c.name}
+                  credits={c.credits}
+                  badges={c.source === "sample" && <span className="badge">예시</span>}
+                  sub={`${countsAs(c)}${c.grade > 0 ? ` · 권장 ${c.grade}학년` : ""}`}
+                  actions={
+                    <button type="button" className="btn btn--sm" aria-label={`${c.name} 담기`} onClick={() => add(c)}>
+                      담기
+                    </button>
+                  }
+                />
               ))}
             </ul>
           )}
-          {more > 0 && <p className="muted rm-pick__more">{more}개 더 있어요. 검색으로 좁혀 주세요.</p>}
+          {more > 0 && <p className="rm-pick__more">{more}개 더 있어요. 검색으로 좁혀 주세요.</p>}
         </div>
       </div>
     </div>
@@ -390,7 +410,7 @@ export function Roadmap() {
   const left = Math.max(0, need - statusNow.totalCredits.have);
   const lack = lacking(statusPlan);
 
-  // 학점 띠. 들은 학점, 이번 학기, 계획, 합계
+  // 학점 합계. 들은 학점, 이번 학기, 계획, 합계
   const done = statusDone.totalCredits.have;
   const now = statusNow.totalCredits.have - done;
   const total = statusPlan.totalCredits.have;
@@ -411,44 +431,49 @@ export function Roadmap() {
   ];
   const picking = pick !== null && pick < count ? pick : null;
 
+  // 졸업요건 표. 줄의 순서와 이름은 학업 현황 화면의 표와 같다 (kit의 graduationRows). 취득은 statusNow, 계획 포함은 statusPlan이다.
+  const reqRows = graduationRows(student, statusNow, statusPlan);
+
   return (
     <>
       <Card accent>
-        <div className="rm-lead">
-          <h2>{left > 0 ? `졸업까지 ${left}학점 남았어요.` : "졸업학점을 다 채웠어요."}</h2>
-          <p>
-            지금 학기({labelOf(saved.current)})까지 {statusNow.totalCredits.have}학점을 들은 것으로 셌어요. 졸업학점은 {need}학점이에요.
-          </p>
-        </div>
+        <h2 className="rm-lead">
+          {left > 0 ? (
+            <>
+              졸업까지 <b>{left}학점</b> 남았어요.
+            </>
+          ) : (
+            "졸업학점을 다 채웠어요."
+          )}
+        </h2>
 
-        {lack.length === 0 ? (
-          <p className="rm-planline">
-            <span className="badge badge--ok">
-              <span aria-hidden="true">○</span> 계획 기준
-            </span>
-            {app.lastPlanned >= 0 ? `계획대로 들으면 ${app.gradOf(app.lastPlanned)}에 교과 졸업요건을 채워요.` : "교과 졸업요건을 채워요."}
-          </p>
-        ) : (
-          <>
-            <p className="rm-planline">
-              <span className="badge badge--warn">
-                <span aria-hidden="true">△</span> 계획 기준
-              </span>
-              계획대로 들어도 요건 {lack.length}개가 모자라요.
-            </p>
-            <ul className="rm-lack" aria-label="모자란 요건">
-              {lack.map((x) => (
-                <li key={x.label}>
-                  {x.label}{" "}
-                  <b>
-                    {x.short}
+        <ul className="notes">
+          <li>
+            <b>지금 기준</b> : 지금 학기({labelOf(saved.current)})까지 {statusNow.totalCredits.have}학점을 들은 것으로 셌어요. 졸업학점은 {need}학점이에요.
+          </li>
+          <li>
+            <b>계획 기준</b> :{" "}
+            {lack.length > 0
+              ? `계획대로 들어도 요건 ${lack.length}개가 모자라요.`
+              : app.lastPlanned >= 0
+                ? `계획대로 들으면 ${app.gradOf(app.lastPlanned)}에 교과 졸업요건을 채워요.`
+                : "교과 졸업요건을 채워요."}
+          </li>
+          {lack.length > 0 && (
+            <li>
+              <b>모자란 요건</b> :{" "}
+              {lack.map((x, i) => (
+                <Fragment key={x.label}>
+                  {i > 0 && " · "}
+                  <span className="rm-nb">
+                    {x.label} {x.short}
                     {x.unit}
-                  </b>
-                </li>
+                  </span>
+                </Fragment>
               ))}
-            </ul>
-          </>
-        )}
+            </li>
+          )}
+        </ul>
 
         <div className="rm-tools">
           <button type="button" className="btn btn--primary" onClick={() => go("auto")}>
@@ -474,17 +499,17 @@ export function Roadmap() {
         </div>
 
         {asking && (
-          <div id="rm-clear" className="rm-confirm" role="group" aria-label="지금 학기 뒤 비우기 확인">
+          <div id="rm-clear" className="confirm" role="group" aria-label="지금 학기 뒤 비우기 확인">
             {canClear ? (
               <>
                 <p>
                   {labelOf(saved.current + 1)}부터 담은 과목 {afterCourses}개와 자유 선택 {afterFree}학점을 비워요.
                   {extra > 0 && " 초과학기 칸도 함께 없어져요."} 비우기 전 설계는 버전으로 남아요.
                 </p>
-                <div>
+                <div className="confirm__btns">
                   <button
                     type="button"
-                    className="btn btn--primary"
+                    className="btn btn--danger"
                     onClick={() => {
                       app.clearFrom(saved.current + 1);
                       setSaid("cleared");
@@ -502,7 +527,7 @@ export function Roadmap() {
             ) : (
               <>
                 <p>지금 학기 뒤에는 비울 것이 없어요.</p>
-                <div>
+                <div className="confirm__btns">
                   <button type="button" className="btn" onClick={() => setAsking(false)}>
                     닫기
                   </button>
@@ -512,21 +537,37 @@ export function Roadmap() {
           </div>
         )}
 
-        <p className="rm-said" role="status">
+        <p className="said" role="status">
           {said === "saved" && `지금 설계를 저장했어요. 저장한 설계는 ${saved.versions.length}개예요. 내 정보에서 되돌릴 수 있어요.`}
           {said === "cleared" && "지금 학기 뒤를 비웠어요. 비우기 전 설계는 내 정보의 저장한 설계에 남아 있어요."}
         </p>
       </Card>
 
-      <section className="rm-board" aria-labelledby="rm-board-title">
-        <header className="rm-board__head">
-          <h2 id="rm-board-title">학기별 로드맵</h2>
-          <p>과목 줄의 옮기기로 다른 학기로 보내요. 한 학기에 {app.capOf(saved.current)}학점까지 담을 수 있어요.</p>
-        </header>
-        <div className={`rm-grid ${extra > 0 ? "has-extra" : ""}`}>
+      <Card title="이수 계획표" sub={`한 학기에 ${app.capOf(saved.current)}학점까지 담을 수 있어요`}>
+        <ul className="notes">
+          <li>
+            <b>고치기</b> : 학기 상자의 「고치기」를 켜면 과목을 다른 학기로 옮기거나 뺄 수 있어요.
+          </li>
+          <li>
+            <b>자유 선택</b> : 과목을 정하지 않고 학점만 잡아 두는 줄이에요. 「고치기」를 켜면 늘리고 줄일 수 있어요.
+          </li>
+          <li>
+            <b>이수구분</b> :{" "}
+            {ORDER.map((category, i) => (
+              <Fragment key={category}>
+                {i > 0 && " · "}
+                <span className="rm-nb">
+                  {SHORT[category]}({category})
+                </span>
+              </Fragment>
+            ))}
+          </li>
+        </ul>
+
+        <div className="rm-grid">
           {columns.map((col) => (
-            <section key={col.key} className="rm-year" aria-labelledby={`rm-year-${col.key}`}>
-              <h3 id={`rm-year-${col.key}`}>
+            <section key={col.key} className={`rm-year ${col.key === "extra" ? "rm-year--extra" : ""}`} aria-labelledby={`rm-year-${col.key}`}>
+              <h3 id={`rm-year-${col.key}`} className="rm-year__head">
                 {col.title} <small>{col.semesters.reduce((acc, i) => acc + app.creditsOf(i), 0)}학점</small>
               </h3>
               {col.semesters.map((i) => (
@@ -546,42 +587,51 @@ export function Roadmap() {
             </section>
           ))}
         </div>
-      </section>
 
-      <section className="rm-sum" aria-label="학점 합계">
-        <Stat label="들은 학점" value={done} unit="학점" sub="지금 학기 전까지" />
-        <Stat label="이번 학기" value={now} unit="학점" sub={`${labelOf(saved.current)} 수강 중`} />
-        <Stat label="계획 학점" value={planned} unit="학점" sub="지금 학기 뒤" />
-        <Stat label="합계" value={total} unit={`/ ${need}학점`} sub={total >= need ? "졸업학점을 채워요" : `${need - total}학점을 더 담아야 해요`} />
-      </section>
-
-      <div className="rm-extra">
-        <button type="button" className="btn" disabled={extra >= MAX_EXTRA} onClick={app.addSemester}>
-          + 초과학기 추가
-        </button>
-        <button type="button" className="btn" disabled={extra === 0 || !lastEmpty} onClick={app.removeLastSemester}>
-          마지막 초과학기 빼기
-        </button>
-        <p>
-          초과학기는 {MAX_EXTRA}개까지 추가할 수 있어요.{extra > 0 && ` 지금 ${extra}개예요.`}
-          {extra > 0 && !lastEmpty && " 마지막 초과학기를 비워야 뺄 수 있어요."}
-        </p>
-      </div>
-
-      <Card title="졸업요건 요약" sub="교과 요건만 셌어요. 비교과 포인트는 빠져 있어요.">
-        <div className="rm-req">
-          <Bar label={`제1트랙 합계 (${student.track1.track.name})`} now={statusNow.track1.total.have} plan={statusPlan.track1.total.have} need={statusPlan.track1.total.need} />
-          {statusNow.track2 && statusPlan.track2 && student.track2 && (
-            <Bar label={`제2트랙 합계 (${student.track2.track.name})`} now={statusNow.track2.total.have} plan={statusPlan.track2.total.have} need={statusPlan.track2.total.need} />
-          )}
-          <Bar label="필수교양" now={statusNow.liberalBasicTotal.have} plan={statusPlan.liberalBasicTotal.have} need={statusPlan.liberalBasicTotal.need} />
-          {statusPlan.areaCredits.need > 0 && (
-            <Bar label="선택필수교양 학점" now={statusNow.areaCredits.have} plan={statusPlan.areaCredits.have} need={statusPlan.areaCredits.need} />
-          )}
-          <Bar label="졸업학점" now={statusNow.totalCredits.have} plan={total} need={need} />
+        <div className="rm-extra">
+          <button type="button" className="btn" disabled={extra >= MAX_EXTRA} onClick={app.addSemester}>
+            초과학기 추가
+          </button>
+          <button type="button" className="btn" disabled={extra === 0 || !lastEmpty} onClick={app.removeLastSemester}>
+            마지막 초과학기 빼기
+          </button>
+          <p>
+            초과학기는 {MAX_EXTRA}개까지 추가할 수 있어요.{extra > 0 && ` 지금 ${extra}개예요.`}
+            {extra > 0 && !lastEmpty && " 마지막 초과학기를 비워야 뺄 수 있어요."}
+          </p>
         </div>
-        <BarLegend />
-        {!student.track2 && <p className="muted">제2트랙이 아직 없어요. 트랙 비교에서 후보를 견줘 볼 수 있어요.</p>}
+      </Card>
+
+      <Card title="학점 합계">
+        <div className="stats">
+          <Stat label="들은 학점" value={done} unit="학점" sub="지금 학기 전까지" />
+          <Stat label="이번 학기" value={now} unit="학점" sub={`${labelOf(saved.current)} 수강 중`} />
+          <Stat label="계획 학점" value={planned} unit="학점" sub="지금 학기 뒤" />
+          <Stat label="합계" value={total} unit={`/ ${need}학점`} sub={total >= need ? "졸업학점을 채워요" : `${need - total}학점을 더 담아야 해요`} />
+        </div>
+      </Card>
+
+      <Card title="졸업요건 충족 현황" sub={`${requirementVersion(student.entryYear)} 기준`}>
+        <ReqTable caption="졸업요건별 기준과 취득 학점과 계획 포함 학점과 판정" rows={reqRows} />
+        <ul className="notes">
+          <li>
+            <b>취득</b> : 지금 학기({labelOf(saved.current)})에 담은 과목과 자유 선택 학점까지 들었다고 보고 센 값이에요.
+          </li>
+          <li>
+            <b>계획 포함</b> : 학업계획에 담은 과목을 다 들었을 때 값이에요.
+          </li>
+          <li>
+            <b>판정</b> : 취득으로 이미 채웠으면 「충족」이에요. 계획을 다 들어야 채워지면 「계획 충족」이에요.
+          </li>
+          <li>
+            <b>비교과 포인트</b> : 이 표에서는 세지 않았어요.
+          </li>
+          {!student.track2 && (
+            <li>
+              <b>제2트랙</b> : 아직 없어서 표에 제2트랙 전공 줄이 없어요. 트랙 비교에서 후보를 견줘 볼 수 있어요.
+            </li>
+          )}
+        </ul>
       </Card>
 
       <Notice>앞으로도 2026학년도와 같은 학기에 과목이 열린다고 봤어요. 선수과목 자료가 없어서 권장 학년만 표시해요.</Notice>

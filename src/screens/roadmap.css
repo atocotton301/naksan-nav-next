@@ -1,365 +1,165 @@
-/* 학업계획(학기별 로드맵). 평평한 흰 상자와 얇은 선으로 짠다. 움직이는 효과는 없다.
+/* 학업계획. 학과 홈페이지의 교육과정표처럼 학년 머리 아래에 학기 상자를 반듯하게 놓는다.
+   학기 상자와 과목 줄의 모양은 공통 부품(SemBox, CourseRow)을 그대로 쓴다. 여기서는 놓는 자리와 고치기 도구와 과목 고르기 창만 정한다.
+   색과 선은 app.css의 토큰만 쓴다. 모서리는 각지고 그림자와 움직이는 효과는 없다.
    이 파일은 app.css보다 먼저 실린다. app.css의 공통 클래스를 고칠 때는 선택자를 한 단계 더 붙인다. */
 
-/* ───────── 맨 위 한 문장과 도구 ───────── */
+/* ───────── 맨 위 안내 띠 ───────── */
+/* 학업 현황 화면의 맨 위 문장과 같은 문장이라 크기도 같게 둔다 */
 .rm-lead {
-  display: grid;
-  gap: 4px;
-}
-.rm-lead h2 {
-  font-size: 22px;
-  letter-spacing: -0.02em;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.045em;
   line-height: 1.3;
 }
-.rm-lead p {
-  font-size: 13.5px;
-  color: var(--ink-2);
-}
-.rm-planline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  font-size: 15px;
-  font-weight: 700;
-}
-.rm-lack {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.rm-lack li {
-  padding: 2px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  font-size: 12.5px;
-  color: var(--ink-2);
-}
-.rm-lack b {
+.rm-lead b {
   font-variant-numeric: tabular-nums;
-  color: var(--warn);
+  color: var(--brand);
+}
+/* 줄 중간에서 끊지 않는 묶음: 모자란 요건 하나, 이수구분 풀이 하나 */
+.rm-nb {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .rm-tools {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
-.rm-confirm {
-  display: grid;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  font-size: 14px;
-}
-.rm-confirm div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.rm-said {
-  padding: 8px 12px;
-  border-left: 3px solid var(--ok);
-  border-radius: var(--radius-sm);
-  background: var(--ok-soft);
-  font-size: 13.5px;
-  font-weight: 600;
-}
-.rm-said:empty {
-  display: none;
-}
-.rm-alert {
-  padding: 8px 10px;
-  border-left: 3px solid var(--bad);
-  border-radius: var(--radius-sm);
-  background: var(--bad-soft);
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--bad);
-}
+/* 확인 상자(.confirm), 한 일을 알리는 줄(.said), 잘못을 알리는 줄(.error)은 app.css의 공통 모양을 쓴다 */
 
-/* ───────── 학기 격자 ───────── */
-.rm-board {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-.rm-board__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 12px;
-}
-.rm-board__head h2 {
-  font-size: 16.5px;
-  letter-spacing: -0.01em;
-}
-.rm-board__head p {
-  font-size: 13px;
-  color: var(--ink-3);
-}
+/* ───────── 학기 격자 ─────────
+   폰: 한 줄에 하나. 태블릿: 학년마다 한 줄이고 두 학기가 나란히. 노트북: 학년이 열이고 학기가 아래로. */
 .rm-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  align-items: start;
+  gap: 28px 16px;
+  min-width: 0;
 }
 .rm-year {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: 12px 16px;
   align-content: start;
   min-width: 0;
 }
-.rm-year h3 {
+/* 학년 머리: 표 머리처럼 위에 검은 줄, 굵은 글, 오른쪽에 그 학년 학점 */
+.rm-year__head {
+  grid-column: 1 / -1;
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0 8px;
-  padding: 7px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  font-size: 14.5px;
-  letter-spacing: -0.01em;
+  gap: 8px;
+  padding: 10px 2px 0;
+  border-top: 2px solid var(--rule);
+  font-size: 18px;
+  font-weight: 800;
 }
-.rm-year h3 small {
-  font-size: 12.5px;
+.rm-year__head small {
+  font-size: 14.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 @media (min-width: 640px) {
-  .rm-grid {
+  .rm-year {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (min-width: 1100px) {
   .rm-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+    row-gap: 12px;
   }
-}
-/* 초과학기 열은 칸이 너무 좁아지지 않는 너비부터 다섯째 열로 둔다. 그보다 좁으면 아랫줄로 내려간다. */
-@media (min-width: 1280px) {
-  .rm-grid.has-extra {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+  .rm-year {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* 초과학기는 아랫줄에 네 칸으로 놓는다 (초과학기는 네 개까지다) */
+  .rm-year.rm-year--extra {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-top: 16px;
+  }
+  /* 같은 줄의 학기 상자는 위아래 끝을 맞춘다. 1학기끼리 2학기끼리 한 줄에 선다. */
+  @supports (grid-template-rows: subgrid) {
+    .rm-year:not(.rm-year--extra) {
+      grid-row: span 3;
+      grid-template-rows: subgrid;
+    }
   }
 }
 
-/* ───────── 학기 상자 ───────── */
+/* ───────── 학기 상자 안: 과목 수 줄과 고치기 ───────── */
+/* 학기 상자를 감싼 묶음. 이름(aria-labelledby)만 주고 모양은 SemBox 그대로다. 상자가 칸 높이를 다 채운다. */
 .rm-term {
-  container: rm-term / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.rm-bar {
+  display: flex;
+  align-items: center;
   gap: 8px;
-  min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+  padding: 6px 8px 6px 14px;
 }
-.rm-term.is-now {
-  border-color: var(--brand);
-  box-shadow: inset 0 0 0 1px var(--brand);
-}
-.rm-term__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 8px;
-}
-.rm-term__head h4 {
-  font-size: 16px;
-  letter-spacing: -0.01em;
-}
-.rm-term__credits {
-  margin-left: auto;
-  font-size: 13.5px;
-  font-variant-numeric: tabular-nums;
-}
-.rm-term__credits.is-over {
-  color: var(--bad);
-}
-.rm-term__cal {
-  flex-basis: 100%;
-  font-size: 12.5px;
-  color: var(--ink-3);
-}
-.rm-term__cats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  font-size: 12.5px;
-  color: var(--ink-2);
-}
-.rm-term__cats li {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.rm-term__cats b {
-  font-variant-numeric: tabular-nums;
-}
-.rm-term__none {
-  padding: 8px 0;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  font-size: 13px;
-  color: var(--ink-3);
-}
-.rm-term__list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  border-top: 1px solid var(--line);
-}
-
-/* 과목 줄. 상자가 좁으면 두 줄(이름 / 학점과 버튼), 넓으면 한 줄 */
-.rm-course {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "main main"
-    "meta acts";
-  gap: 4px 8px;
-  align-items: center;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--line);
-}
-.rm-course__main {
-  grid-area: main;
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  min-width: 0;
-}
-.rm-course__name {
+.rm-bar p {
+  flex: 1;
   min-width: 0;
   font-size: 13.5px;
-  font-weight: 600;
-  line-height: 1.45;
-}
-.rm-course__name .badge {
-  margin-left: 5px;
-}
-.rm-course__name small {
-  margin-left: 5px;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--ink-3);
-  white-space: nowrap;
-}
-.rm-course__meta {
-  grid-area: meta;
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
   color: var(--ink-2);
+}
+.rm-bar + .sem__list {
+  border-top: 1px solid var(--line);
+}
+.sem .error {
+  border-bottom: 1px solid var(--line);
+}
+/* 켜진 고치기: 다른 화면의 눌린 단추와 같은 남색 */
+.rm-edit[aria-pressed="true"] {
+  border-color: var(--brand-ink);
+  background: var(--brand-ink);
+  color: var(--surface);
+}
+.btn.rm-edit[aria-pressed="true"]:hover {
+  border-color: var(--brand-ink);
+}
+.rm-t2 {
+  margin-left: 6px;
+  font-size: 13.5px;
+  font-weight: 500;
   white-space: nowrap;
+  color: var(--ink-3);
 }
-.rm-course__acts {
-  grid-area: acts;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  justify-self: end;
-}
-@container rm-term (min-width: 320px) {
-  .rm-course {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas: "main meta acts";
-  }
-}
+/* 고치기를 켰을 때 과목 줄에 나오는 옮길 학기 */
 .rm-move {
-  width: 80px;
-  min-height: 28px;
-  padding: 2px 4px;
+  flex: 1 1 110px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 8px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--surface);
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 600;
-  color: var(--ink-2);
-}
-.rm-sq {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 1;
-  color: var(--ink-2);
-}
-.rm-move:hover,
-.rm-sq:hover:not(:disabled) {
-  border-color: var(--ink-3);
-  background: var(--surface-2);
   color: var(--ink);
 }
-.rm-sq:disabled {
-  opacity: 0.45;
+.rm-move:hover {
+  border-color: var(--rule);
 }
 
-/* 자유 선택 줄 */
-.rm-free {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.rm-free__text {
-  flex: 1;
-  display: grid;
-  min-width: 0;
-}
-.rm-free__text b {
-  font-size: 13.5px;
-  font-variant-numeric: tabular-nums;
-}
-.rm-free__text small {
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.rm-free__step {
-  display: inline-flex;
-  flex: none;
-  gap: 4px;
-}
-.rm-term .rm-term__add {
-  border-style: dashed;
-  color: var(--brand);
-}
-
-/* ───────── 격자 아래 학점 띠와 초과학기 ───────── */
-.rm-sum {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  min-width: 0;
-}
+/* ───────── 격자 아래: 초과학기 (학점 합계의 숫자 칸 줄은 app.css의 .stats) ───────── */
 .rm-extra {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: 8px 14px;
   min-width: 0;
+  padding-top: 4px;
 }
 .rm-extra p {
-  flex: 1 1 240px;
+  flex: 1 1 260px;
   min-width: 0;
-  font-size: 13px;
-  color: var(--ink-3);
-}
-.rm-req {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 24px;
+  font-size: 15px;
+  color: var(--ink-2);
 }
 
 /* ───────── 과목 고르기 창 ───────── */
@@ -373,24 +173,26 @@
 .rm-pick__veil {
   position: absolute;
   inset: 0;
-  background: rgba(13, 22, 36, 0.52);
+  background: var(--rule);
+  opacity: 0.5;
 }
 .rm-pick__panel {
   position: relative;
   display: flex;
   flex-direction: column;
-  width: min(440px, 100%);
+  width: min(460px, 100%);
   height: 100%;
   min-width: 0;
   border-left: 1px solid var(--line-strong);
   background: var(--surface);
 }
+/* 머리띠: 남색 바탕에 흰 글 */
 .rm-pick__head {
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--line);
+  padding: 16px;
+  background: var(--brand-ink);
 }
 .rm-pick__head div {
   flex: 1;
@@ -399,36 +201,40 @@
   min-width: 0;
 }
 .rm-pick__head h2 {
-  font-size: 17px;
-  letter-spacing: -0.01em;
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--surface);
 }
 .rm-pick__head p {
-  font-size: 13px;
-  color: var(--ink-3);
+  font-size: 13.5px;
+  color: var(--surface);
+  opacity: 0.85;
+}
+.rm-pick__head .btn:focus-visible {
+  outline-color: var(--surface);
 }
 .rm-pick__tools {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
 }
-.rm-pick__seg .seg {
-  display: flex;
-  width: 100%;
+.rm-pick__tools .rm-pick__search {
+  padding: 14px 16px;
 }
-.rm-pick__seg .seg button {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding-inline: 4px;
+.rm-pick__tools .tabs {
+  border-top: 1px solid var(--line);
+}
+.rm-pick__tools .tabs button {
+  padding: 10px 4px;
+  font-size: 15px;
 }
 .rm-pick__load {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 2px 12px;
-  font-size: 13px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
   color: var(--ink-2);
 }
 .rm-pick__load b {
@@ -443,41 +249,35 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 4px 16px calc(16px + env(safe-area-inset-bottom));
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
 }
 .rm-pick__list:focus-visible {
   outline-offset: -2px;
 }
 .rm-pick__list .empty {
-  margin-top: 12px;
+  margin: 16px;
 }
-.rm-pick__row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: center;
-  padding: 9px 0;
+/* 과목 줄은 학기 상자와 같은 CourseRow다. 담기 단추만 줄 오른쪽에 세운다. */
+.rm-pick__list .crs {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  padding-inline: 16px;
+}
+.rm-pick__list .crs:last-child {
   border-bottom: 1px solid var(--line);
 }
-.rm-pick__name {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
+.rm-pick__list .crs__sub {
+  grid-column: 2 / 4;
+}
+.rm-pick__list .crs__actions {
+  grid-column: 4;
+  grid-row: 1 / span 2;
+  align-self: center;
+  padding: 0 0 0 4px;
+}
+.rm-pick__more {
+  padding: 14px 16px 0;
   font-size: 14px;
-  font-weight: 600;
-  line-height: 1.45;
-}
-.rm-pick__name .cat {
-  margin-top: 1px;
-}
-.rm-pick__row small {
-  display: block;
-  margin-top: 2px;
-  font-size: 12.5px;
   color: var(--ink-3);
-}
-.rm-pick__list .rm-pick__more {
-  padding: 12px 0 0;
 }
 
 /* ───────── 좁은 화면 ───────── */
@@ -486,30 +286,21 @@
   .rm-move {
     min-height: 40px;
   }
-  .rm-sq {
-    width: 40px;
-    height: 40px;
-  }
 }
-@media (max-width: 639px) {
-  .rm-lead h2 {
-    font-size: 19px;
+@media (max-width: 640px) {
+  .rm-lead {
+    font-size: 24px;
   }
   .rm-tools {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .rm-tools .btn {
+    padding-inline: 8px;
     white-space: normal;
   }
-  .rm-sum {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .rm-req {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .rm-extra .btn {
-    flex: 1 1 100%;
+    flex: 1 1 auto;
   }
   .rm-pick__panel {
     width: 100%;
