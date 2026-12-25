@@ -1,43 +1,16 @@
-.me__facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-.me__facts div {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-}
-.me__facts dt {
-  font-size: 12.5px;
-  color: var(--ink-3);
-}
-.me__facts dd {
-  display: grid;
-  font-weight: 700;
-}
-.me__facts dd small {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--ink-2);
-}
 .me__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 18px 24px;
 }
+/* 확인 상자: 누르기 전에 무엇이 바뀌는지 적는다 */
 .me__confirm {
   display: grid;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 12px;
+  padding: 18px 20px;
   border: 1px solid var(--brand);
-  border-radius: var(--radius-sm);
   background: var(--brand-soft);
-  font-size: 14px;
+  font-size: 15px;
 }
 .me__confirm div {
   display: flex;
@@ -50,59 +23,31 @@
   gap: 10px;
   align-items: end;
 }
-.me__versions,
-.me__extras {
-  display: grid;
-  gap: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+.me__save .btn {
+  min-height: 46px;
 }
-.me__versions li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 8px;
-  align-items: center;
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--line);
+.me__versions th:first-child {
+  min-width: 9em;
 }
-.me__versions li:last-child,
-.me__extras li:last-child {
-  border-bottom: 0;
-}
-.me__versions li div {
-  display: grid;
-  min-width: 0;
-}
-.me__versions small {
-  font-size: 12.5px;
-  color: var(--ink-3);
-}
-.me__extras li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: baseline;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
-  font-size: 14px;
-}
-.me__extras b {
-  font-variant-numeric: tabular-nums;
+.me__acts {
   white-space: nowrap;
+  text-align: right;
 }
 @media (max-width: 640px) {
-  .me__facts,
   .me__grid,
   .me__save {
     grid-template-columns: minmax(0, 1fr);
   }
-  .me__versions li {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .me__versions li div {
-    grid-column: 1 / -1;
+  .me__confirm {
+    padding: 16px;
   }
   .me__confirm .btn {
     flex: 1 1 100%;
+  }
+  .me__acts {
+    white-space: normal;
+  }
+  .me__acts .btn {
+    width: 100%;
   }
 }

@@ -7,10 +7,21 @@ import { autoPlan } from "../lib/autoPlan";
 import { loadSolver } from "../lib/highsSolver";
 import { STUDY_LABELS } from "../lib/leave";
 import { applyRequirementVersion, entryYearOf, REQ, requirementVersion } from "../lib/requirements";
-import { REGULAR, TRACK_GROUPS, trackOf, useRoot, type SemesterPlan, type SetupInput } from "../state/store";
+import { calFrom, calIndex, REGULAR, TRACK_GROUPS, trackOf, upcomingCalendar, useRoot, type Calendar, type SemesterPlan, type SetupInput } from "../state/store";
 import { Card, Notice } from "../ui/kit";
 
-const DEMO: SetupInput = { studentId: "2391234", track1: "빅데이터트랙", track2: "웹공학트랙", interests: ["인공지능", "데이터분석", "웹개발"], current: 4 };
+// 예시 학생은 지어낸 학번이다. 25학번이 휴학 없이 다니면 2027년 1학기가 3-1이다.
+const DEMO: SetupInput = {
+  studentId: "2591234",
+  track1: "빅데이터트랙",
+  track2: "웹공학트랙",
+  interests: ["인공지능", "데이터분석", "웹개발"],
+  current: 4,
+  anchor: { year: 2027, term: 1 },
+};
+
+/** 휴학 없이 다녔다면 그 달력 학기에 듣는 학기 (0 = 1-1) */
+const studyAt = (entryYear: number, cal: Calendar) => Math.max(0, Math.min(REGULAR - 1, calIndex(cal) - entryYear * 2));
 
 /** 예시 학생의 지난 학기와 이번 학기를 자동 설계로 채운다. 남은 학기는 비워 둔다. */
 async function demoPlans(input: SetupInput): Promise<SemesterPlan[]> {
@@ -42,6 +53,11 @@ export function Setup() {
   const [track1, setTrack1] = useState("");
   const [track2, setTrack2] = useState("");
   const [current, setCurrent] = useState(0);
+  // 지금 학기가 실제로 열리는 연도와 학기. 오늘 날짜로 미리 고른다.
+  const [anchor, setAnchor] = useState<Calendar>(upcomingCalendar);
+  const [around] = useState(() => calIndex(upcomingCalendar()));
+  // 지금 학기를 직접 고르기 전까지는 학번에 맞춰 미리 골라 둔다
+  const [picked, setPicked] = useState(false);
   const [interests, setInterests] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,7 +70,7 @@ export function Setup() {
     if (track1 === track2) return setError("제1트랙과 제2트랙은 서로 달라야 해요.");
     if (interests.length < MIN_INTERESTS) return setError(`관심사를 ${MIN_INTERESTS}개 이상 골라 주세요.`);
     setError(null);
-    setup({ studentId, track1, track2: track2 || null, interests, current });
+    setup({ studentId, track1, track2: track2 || null, interests, current, anchor });
   };
 
   const demo = () => {
@@ -68,7 +84,17 @@ export function Setup() {
       });
   };
 
-  const version = /^\d{2}/.test(studentId) ? requirementVersion(entryYearOf(studentId)) : null;
+  const entryYear = /^\d{2}/.test(studentId) ? entryYearOf(studentId) : null;
+  const version = entryYear === null ? null : requirementVersion(entryYear);
+  const typeId = (value: string) => {
+    const id = value.replace(/\D/g, "");
+    setStudentId(id);
+    if (!picked && /^\d{2}/.test(id)) setCurrent(studyAt(entryYearOf(id), anchor));
+  };
+  const pickAnchor = (cal: Calendar) => {
+    setAnchor(cal);
+    if (!picked && entryYear !== null) setCurrent(studyAt(entryYear, cal));
+  };
 
   return (
     <>
@@ -94,20 +120,39 @@ export function Setup() {
         <div className="setup__grid">
           <label className="field">
             학번
-            <input inputMode="numeric" maxLength={7} placeholder="예: 2391234" value={studentId} onChange={(e) => setStudentId(e.target.value.replace(/\D/g, ""))} />
+            <input inputMode="numeric" maxLength={7} placeholder="예: 2591234" value={studentId} onChange={(e) => typeId(e.target.value)} />
             <small>{version ? `${version} 졸업요건으로 계산해요.` : "앞 두 자리로 졸업요건 버전을 정해요."}</small>
           </label>
-          <label className="field">
+          <div className="field">
             지금 학기
-            <select value={current} onChange={(e) => setCurrent(Number(e.target.value))}>
-              {STUDY_LABELS.map((label, i) => (
-                <option key={label} value={i}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <small>이보다 앞 학기는 이미 들은 학기로 봐요.</small>
-          </label>
+            <div className="pair">
+              <select
+                aria-label="지금 학년과 학기"
+                value={current}
+                onChange={(e) => {
+                  setPicked(true);
+                  setCurrent(Number(e.target.value));
+                }}
+              >
+                {STUDY_LABELS.map((label, i) => (
+                  <option key={label} value={i}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <select aria-label="지금 학기의 연도와 학기" value={calIndex(anchor)} onChange={(e) => pickAnchor(calFrom(Number(e.target.value)))}>
+                {[-2, -1, 0, 1, 2].map((d) => {
+                  const cal = calFrom(around + d);
+                  return (
+                    <option key={d} value={around + d}>
+                      {cal.year}년 {cal.term}학기
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+            <small>{entryYear !== null && !picked ? "학번과 오늘 날짜로 미리 골랐어요. 휴학했다면 고쳐 주세요." : "이보다 앞 학기는 이미 들은 학기로 봐요."}</small>
+          </div>
           <label className="field">
             제1트랙 (입학한 학과·트랙)
             <select value={track1} onChange={(e) => setTrack1(e.target.value)}>
@@ -173,7 +218,7 @@ export function Setup() {
         </button>
       </div>
 
-      <Notice>예시 학생은 23학번 빅데이터트랙과 웹공학트랙 3학년 1학기예요. 지난 학기 과목은 실제 성적이 아니라 자동 설계로 채운 예시예요.</Notice>
+      <Notice>예시 학생은 25학번 빅데이터트랙과 웹공학트랙 3학년 1학기(2027년 1학기)예요. 지난 학기 과목은 실제 성적이 아니라 자동 설계로 채운 예시예요.</Notice>
     </>
   );
 }

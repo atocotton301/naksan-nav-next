@@ -4,8 +4,8 @@ import { go } from "../App";
 import { INTEREST_GROUPS, MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
 import { STUDY_LABELS } from "../lib/leave";
 import { requirementVersion } from "../lib/requirements";
-import { TRACK_GROUPS, trackOf, useApp, useRoot } from "../state/store";
-import { Card, CatTag, Empty, Notice } from "../ui/kit";
+import { calFrom, calIndex, TRACK_GROUPS, trackOf, useApp, useRoot } from "../state/store";
+import { Card, CatTag, Empty, InfoTable, Notice } from "../ui/kit";
 import "./me.css";
 
 export function Me() {
@@ -18,6 +18,7 @@ export function Me() {
   const [done, setDone] = useState<string | null>(null);
 
   const current2 = saved.track2 ?? "";
+  const nowCal = calIndex(app.calOf(saved.current));
   const pending = pick !== null && pick !== current2;
   const toggle = (tag: string) => {
     const has = saved.interests.includes(tag);
@@ -31,35 +32,48 @@ export function Me() {
   return (
     <>
       <Card title="내 정보" sub="이 기기에만 저장돼요">
-        <dl className="me__facts">
-          <div>
-            <dt>학번</dt>
-            <dd>
-              {saved.studentId.slice(0, 2)}학번 · {requirementVersion(student.entryYear)} 졸업요건
-            </dd>
-          </div>
-          <div>
-            <dt>제1트랙</dt>
-            <dd>
-              {student.track1.track.name}
-              <small>
-                {student.track1.college} · {student.track1.unit}
-              </small>
-            </dd>
-          </div>
-        </dl>
+        <InfoTable
+          caption="학번과 제1트랙"
+          rows={[
+            { label: "학번", value: `${saved.studentId.slice(0, 2)}학번` },
+            { label: "적용 졸업요건", value: `${requirementVersion(student.entryYear)} 기준` },
+            {
+              label: "제1트랙",
+              value: (
+                <>
+                  {student.track1.track.name}
+                  <small>
+                    {student.track1.college} · {student.track1.unit}
+                  </small>
+                </>
+              ),
+            },
+          ]}
+        />
         <div className="me__grid">
-          <label className="field">
+          <div className="field">
             지금 학기
-            <select value={saved.current} onChange={(e) => app.setCurrent(Number(e.target.value))}>
-              {STUDY_LABELS.map((label, i) => (
-                <option key={label} value={i}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <small>이보다 앞 학기는 이미 들은 학기로 봐요.</small>
-          </label>
+            <div className="pair">
+              <select aria-label="지금 학년과 학기" value={saved.current} onChange={(e) => app.setCurrent(Number(e.target.value))}>
+                {STUDY_LABELS.map((label, i) => (
+                  <option key={label} value={i}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <select aria-label="지금 학기의 연도와 학기" value={nowCal} onChange={(e) => app.setAnchor(calFrom(Number(e.target.value)))}>
+                {[-3, -2, -1, 0, 1, 2, 3].map((d) => {
+                  const cal = calFrom(nowCal + d);
+                  return (
+                    <option key={d} value={nowCal + d}>
+                      {cal.year}년 {cal.term}학기
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+            <small>이보다 앞 학기는 이미 들은 학기로 봐요. 휴학했다면 연도와 학기를 고쳐 주세요.</small>
+          </div>
           <label className="field">
             제2트랙
             <select value={pick ?? current2} onChange={(e) => setPick(e.target.value)}>
@@ -150,45 +164,76 @@ export function Me() {
         {saved.versions.length === 0 ? (
           <Empty title="저장한 설계가 아직 없어요" />
         ) : (
-          <ul className="me__versions">
-            {[...saved.versions].reverse().map((v) => (
-              <li key={v.id}>
-                <div>
-                  <b>{v.name}</b>
-                  <small>
-                    제2트랙 {v.data.track2 ? (trackOf(v.data.track2)?.track.name ?? v.data.track2) : "없음"} · {credits(v.data.plans)}학점
-                  </small>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn--sm"
-                  onClick={() => {
-                    app.restoreVersion(v.id);
-                    setDone(`「${v.name}」(으)로 되돌렸어요. 되돌리기 전 설계도 저장해 뒀어요.`);
-                  }}
-                >
-                  되돌리기
-                </button>
-                <button type="button" className="btn btn--sm btn--quiet" aria-label={`${v.name} 지우기`} onClick={() => app.deleteVersion(v.id)}>
-                  지우기
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="table-wrap">
+            <table className="table me__versions">
+              <caption className="sr">저장한 설계 목록</caption>
+              <thead>
+                <tr>
+                  <th scope="col">이름</th>
+                  <th scope="col">제2트랙</th>
+                  <th scope="col" className="num">
+                    학점
+                  </th>
+                  <th scope="col">
+                    <span className="sr">되돌리기와 지우기</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...saved.versions].reverse().map((v) => (
+                  <tr key={v.id}>
+                    <th scope="row">{v.name}</th>
+                    <td>{v.data.track2 ? (trackOf(v.data.track2)?.track.name ?? v.data.track2) : "없음"}</td>
+                    <td className="num">{credits(v.data.plans)}</td>
+                    <td className="me__acts">
+                      <button
+                        type="button"
+                        className="btn btn--sm"
+                        aria-label={`${v.name} 되돌리기`}
+                        onClick={() => {
+                          app.restoreVersion(v.id);
+                          setDone(`「${v.name}」(으)로 되돌렸어요. 되돌리기 전 설계도 저장해 뒀어요.`);
+                        }}
+                      >
+                        되돌리기
+                      </button>
+                      <button type="button" className="btn btn--sm btn--quiet" aria-label={`${v.name} 지우기`} onClick={() => app.deleteVersion(v.id)}>
+                        지우기
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
 
       {saved.extraCourses.length > 0 && (
         <Card title="일반선택으로 남은 과목" sub="트랙을 바꾸면서 전공으로 인정되지 않은 과목이에요">
-          <ul className="me__extras">
-            {saved.extraCourses.map((c) => (
-              <li key={c.id}>
-                <CatTag category={c.category} short />
-                <span>{c.name}</span>
-                <b>{c.credits}학점</b>
-              </li>
-            ))}
-          </ul>
+          <table className="table">
+            <caption className="sr">일반선택으로 남은 과목</caption>
+            <thead>
+              <tr>
+                <th scope="col">이수구분</th>
+                <th scope="col">과목명</th>
+                <th scope="col" className="num">
+                  학점
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {saved.extraCourses.map((c) => (
+                <tr key={c.id}>
+                  <td>
+                    <CatTag category={c.category} />
+                  </td>
+                  <th scope="row">{c.name}</th>
+                  <td className="num">{c.credits}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
           <p className="muted">졸업학점에는 그대로 들어가요.</p>
         </Card>
       )}

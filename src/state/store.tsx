@@ -50,6 +50,8 @@ export interface Saved extends Core {
   interests: string[];
   /** 지금 학기 (0 = 1-1). 이보다 앞 학기는 이미 들은 학기로 본다 */
   current: number;
+  /** 지금 학기가 실제로 열리는 연도와 학기. 휴학을 했으면 학번만으로는 알 수 없어서 따로 둔다. 없으면 휴학 없이 다닌 것으로 본다 */
+  anchor?: Calendar;
   versions: Version[];
   /** 예시 학생으로 채운 데이터인지 */
   demo?: boolean;
@@ -61,6 +63,7 @@ export interface SetupInput {
   track2: string | null;
   interests: string[];
   current: number;
+  anchor?: Calendar;
 }
 
 const emptyPlans = (n = REGULAR): SemesterPlan[] => Array.from({ length: n }, () => ({ courseIds: [], free: 0 }));
@@ -89,6 +92,17 @@ export interface Calendar {
   term: 1 | 2;
 }
 
+/** 달력 학기를 반 학기 단위 숫자로 바꾼다. 견주고 더하기 쉽다 */
+export const calIndex = (c: Calendar) => c.year * 2 + (c.term - 1);
+export const calFrom = (n: number): Calendar => ({ year: Math.floor(n / 2), term: ((n % 2) + 1) as 1 | 2 });
+/** 오늘 날짜에서 곧 들을 학기. 6월 21일부터는 2학기, 12월 21일부터는 다음 해 1학기로 본다 */
+export function upcomingCalendar(today = new Date()): Calendar {
+  const month = today.getMonth() + 1;
+  const late = today.getDate() >= 21;
+  if (month === 12 && late) return { year: today.getFullYear() + 1, term: 1 };
+  return { year: today.getFullYear(), term: month > 6 || (month === 6 && late) ? 2 : 1 };
+}
+
 export interface App {
   saved: Saved;
   student: Student;
@@ -97,7 +111,7 @@ export interface App {
   byId: Map<string, Course>;
   /** 학기 이름. 1-1 ~ 4-2, 그 뒤는 "초과 1학기" */
   labelOf: (semester: number) => string;
-  /** 그 학기의 실제 연도와 학기 */
+  /** 그 학기의 실제 연도와 학기. 지금 학기의 달력(anchor)에서 앞뒤로 센다 */
   calOf: (semester: number) => Calendar;
   /** 그 학기를 마치면 졸업하는 달. "2027년 2월" */
   gradOf: (semester: number) => string;
@@ -130,6 +144,8 @@ export interface App {
   moveCourse: (courseId: string, from: number, to: number) => string | null;
   setFree: (semester: number, credits: number) => void;
   setCurrent: (semester: number) => void;
+  /** 지금 학기가 실제로 열리는 연도와 학기를 고친다 (휴학했을 때) */
+  setAnchor: (cal: Calendar) => void;
   addSemester: () => void;
   removeLastSemester: () => void;
   clearFrom: (semester: number) => void;
@@ -188,7 +204,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const { student, courses, byId } = catalog;
     const { plans } = saved;
     const labelOf = (i: number) => STUDY_LABELS[i] ?? `초과 ${i - REGULAR + 1}학기`;
-    const calOf = (i: number): Calendar => ({ year: student.entryYear + Math.floor(i / 2), term: ((i % 2) + 1) as 1 | 2 });
+    // 지금 학기의 달력이 있으면 거기서 앞뒤로 세고 없으면 입학년도에서 휴학 없이 센다.
+    const firstCal = saved.anchor ? calIndex(saved.anchor) - saved.current : student.entryYear * 2;
+    const calOf = (i: number): Calendar => calFrom(firstCal + i);
     const gradOf = (i: number) => {
       const c = calOf(i);
       return c.term === 1 ? `${c.year}년 8월` : `${c.year + 1}년 2월`;
@@ -210,7 +228,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const name = normName(course.name);
       const dup = plans.some((p) => p.courseIds.some((id) => id !== ignore && normName(byId.get(id)?.name ?? "") === name));
       if (dup) return `${course.name}은(는) 이미 담은 과목이에요.`;
-      if (course.term && course.term !== calOf(semester).term) return `${course.name}은(는) ${course.term}학기에만 열려요.`;
+      // 지난 학기는 실제로 들은 기록이고 휴학이 끼면 달력을 알 수 없어서 개설 학기를 따지지 않는다.
+      if (semester >= saved.current && course.term && course.term !== calOf(semester).term) return `${course.name}은(는) ${course.term}학기에만 열려요.`;
       const load = creditsOf(semester) - (plans[semester]?.courseIds.includes(ignore ?? "") ? course.credits : 0);
       if (load + course.credits > capOf()) return `${labelOf(semester)}은 ${capOf()}학점까지 담을 수 있어요.`;
       return null;
@@ -304,6 +323,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           plans: prev.plans.map((p, i) => (i === semester ? { ...p, free: Math.max(0, Math.min(credits, capOf() - sum(coursesOf(i)))) } : p)),
         })),
       setCurrent: (semester) => update((prev) => ({ ...prev, current: Math.max(0, Math.min(semester, REGULAR - 1)) })),
+      setAnchor: (cal) => update((prev) => ({ ...prev, anchor: cal })),
       addSemester: () => update((prev) => (prev.plans.length >= REGULAR + MAX_EXTRA ? prev : { ...prev, plans: [...prev.plans, { courseIds: [], free: 0 }] })),
       removeLastSemester: () => update((prev) => (prev.plans.length <= REGULAR ? prev : { ...prev, plans: prev.plans.slice(0, -1) })),
       clearFrom: (semester) =>
@@ -370,6 +390,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           track2: input.track2,
           interests: input.interests,
           current: Math.max(0, Math.min(input.current, REGULAR - 1)),
+          anchor: input.anchor,
           plans: plans ?? emptyPlans(),
           extraCourses: [],
           versions: [],
