@@ -100,17 +100,17 @@ export function Setup() {
     <>
       <ol className="setup__steps">
         <li>
-          <i>STEP 01</i>
+          <i>1단계</i>
           <b>내 정보 고르기</b>
           학번과 트랙과 관심사를 골라요.
         </li>
         <li>
-          <i>STEP 02</i>
+          <i>2단계</i>
           <b>학기별로 과목 담기</b>
           직접 담거나 자동 설계를 써요.
         </li>
         <li>
-          <i>STEP 03</i>
+          <i>3단계</i>
           <b>트랙 비교하기</b>
           바꾸면 졸업이 어떻게 달라지는지 봐요.
         </li>
@@ -187,7 +187,7 @@ export function Setup() {
       </Card>
 
       <Card title="관심사" sub={`${interests.length}/${MAX_INTERESTS}개 골랐어요 · ${MIN_INTERESTS}개 이상`}>
-        <p className="muted">요건이 같은 과목 중에서는 관심사와 겹치는 과목을 자동 설계가 먼저 넣어요.</p>
+        <p className="text">요건이 같은 과목 중에서는 관심사와 겹치는 과목을 자동 설계가 먼저 넣어요.</p>
         <div className="tags">
           {INTEREST_GROUPS.map((g) => (
             <div key={g.label} className="tags__group">
@@ -210,10 +210,10 @@ export function Setup() {
         </p>
       )}
       <div className="setup__actions">
-        <button type="button" className="btn btn--primary" onClick={submit} disabled={busy}>
+        <button type="button" className="btn btn--primary btn--lg" onClick={submit} disabled={busy}>
           시작하기
         </button>
-        <button type="button" className="btn" onClick={demo} disabled={busy}>
+        <button type="button" className="btn btn--lg" onClick={demo} disabled={busy}>
           {busy ? "예시 데이터를 만들고 있어요…" : "예시 학생으로 둘러보기"}
         </button>
       </div>

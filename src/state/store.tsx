@@ -149,7 +149,7 @@ export interface App {
   addSemester: () => void;
   removeLastSemester: () => void;
   clearFrom: (semester: number) => void;
-  /** 자동 설계 결과를 로드맵에 넣는다. 넣기 전 설계는 버전으로 남긴다 */
+  /** 자동 설계 결과를 학업계획에 넣는다. 넣기 전 설계는 버전으로 남긴다 */
   applyPlan: (result: AutoPlanResult) => void;
   /** 제2트랙을 바꾸고 그 계획을 넣는다. 바꾸기 전 설계는 버전으로 남긴다 */
   applySwitch: (picked: TrackCase) => void;

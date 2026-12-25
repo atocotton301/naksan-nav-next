@@ -92,12 +92,12 @@ export function Me() {
           </label>
         </div>
         {pending && (
-          <div className="me__confirm" role="group" aria-label="제2트랙 바꾸기 확인">
+          <div className="confirm" role="group" aria-label="제2트랙 바꾸기 확인">
             <p>
               제2트랙을 {pick ? trackOf(pick)?.track.name : "없음"}(으)로 바꿔요. 담아 둔 계획은 그대로 둬요. 이전 제2트랙 과목은 새 트랙에 같은 과목이 있으면 인정되고 없으면
               일반선택으로 남아요. 바꾸기 전 설계는 버전으로 저장해 둬요.
             </p>
-            <div>
+            <div className="confirm__btns">
               <button
                 type="button"
                 className="btn btn--primary"
@@ -117,11 +117,11 @@ export function Me() {
             </div>
           </div>
         )}
-        <p className="muted">제1트랙이나 학번을 바꾸려면 아래에서 처음부터 다시 시작해요.</p>
+        <p className="text">제1트랙이나 학번을 바꾸려면 아래에서 처음부터 다시 시작해요.</p>
       </Card>
 
-      <Card title="관심사" sub={`${saved.interests.length}/${MAX_INTERESTS} · ${MIN_INTERESTS}개 이상`}>
-        <p className="muted">요건이 같은 과목 중에서는 관심사와 겹치는 과목을 자동 설계가 먼저 넣어요.</p>
+      <Card title="관심사" sub={`${saved.interests.length}/${MAX_INTERESTS}개 골랐어요 · ${MIN_INTERESTS}개 이상`}>
+        <p className="text">요건이 같은 과목 중에서는 관심사와 겹치는 과목을 자동 설계가 먼저 넣어요.</p>
         <div className="tags">
           {INTEREST_GROUPS.map((g) => (
             <div key={g.label} className="tags__group">
@@ -156,11 +156,10 @@ export function Me() {
             지금 설계 저장
           </button>
         </form>
-        {done && (
-          <p className="muted" role="status">
-            {done}
-          </p>
-        )}
+        {/* 한 일을 알리는 줄. 학업계획 화면과 같은 모양이고 비어 있으면 보이지 않는다 */}
+        <p className="said" role="status">
+          {done}
+        </p>
         {saved.versions.length === 0 ? (
           <Empty title="저장한 설계가 아직 없어요" />
         ) : (
@@ -234,17 +233,17 @@ export function Me() {
               ))}
             </tbody>
           </table>
-          <p className="muted">졸업학점에는 그대로 들어가요.</p>
+          <p className="text">졸업학점에는 그대로 들어가요.</p>
         </Card>
       )}
 
       <Card title="처음부터 다시">
-        <p className="muted">학번과 트랙을 다시 고르고 로드맵을 비워요. 저장한 설계도 모두 지워져요.</p>
+        <p className="text">학번과 트랙을 다시 고르고 학업계획을 비워요. 저장한 설계도 모두 지워져요.</p>
         {asking ? (
-          <div className="me__confirm" role="group" aria-label="처음부터 다시 확인">
+          <div className="confirm" role="group" aria-label="처음부터 다시 확인">
             <p>정말 모두 지우고 다시 시작할까요? 되돌릴 수 없어요.</p>
-            <div>
-              <button type="button" className="btn btn--primary" onClick={reset}>
+            <div className="confirm__btns">
+              <button type="button" className="btn btn--danger" onClick={reset}>
                 모두 지우고 다시 시작
               </button>
               <button type="button" className="btn" onClick={() => setAsking(false)}>

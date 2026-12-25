@@ -15,7 +15,7 @@ export type Route = "home" | "plan" | "auto" | "compare" | "me" | "basis";
 const ROUTES: { id: Route; label: string; title: string; lead: string; menu?: false }[] = [
   { id: "home", label: "학업 현황", title: "나의 학업 현황", lead: "졸업까지 남은 학점과 요건을 한눈에 봐요." },
   { id: "plan", label: "학업계획", title: "학기별 학업계획", lead: "학기마다 들을 과목을 담고 옮겨요." },
-  { id: "auto", label: "자동 설계", title: "로드맵 자동 설계", lead: "남은 학기에 졸업요건을 채우는 과목을 배치해요." },
+  { id: "auto", label: "자동 설계", title: "학업계획 자동 설계", lead: "남은 학기에 졸업요건을 채우는 과목을 배치해요." },
   { id: "compare", label: "트랙 비교", title: "제2트랙 비교", lead: "트랙을 바꾸면 졸업이 어떻게 달라지는지 견줘요." },
   { id: "me", label: "내 정보", title: "내 정보", lead: "학기와 트랙과 관심사를 고치고 저장한 설계를 봐요." },
   { id: "basis", label: "계산 근거", title: "계산 근거와 자료", lead: "어떤 규칙과 자료로 계산하는지 한곳에 모았어요.", menu: false },
@@ -210,7 +210,7 @@ export function App() {
       </Frame>
     );
   return (
-    <Frame crumb="시작하기" title="낙산 네비 시작하기" lead="학번과 트랙을 고르면 졸업까지의 학기별 로드맵을 설계해요.">
+    <Frame crumb="시작하기" title="낙산 네비 시작하기" lead="학번과 트랙을 고르면 졸업까지의 학기별 학업계획을 세워요.">
       <Setup />
     </Frame>
   );

@@ -5,7 +5,7 @@
 .basis__data td small {
   display: block;
   margin-top: 2px;
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--ink-3);
 }
 /* 칸이 많아서 좁은 화면에서는 표를 옆으로 밀어 본다 */
