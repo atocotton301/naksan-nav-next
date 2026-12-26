@@ -265,7 +265,10 @@
   .pr-both p {
     color: #fff;
   }
-  /* 커뮤니티: 지금 창구의 글만 찍는다 */
+  /* 커뮤니티: 지금 창구의 글만 찍는다. talk.css에만 두면 뒤에 오는 app.css가 이긴다 */
+  .tk-side {
+    display: none;
+  }
   .tk-post .tk-post__kind b {
     color: #000;
   }
