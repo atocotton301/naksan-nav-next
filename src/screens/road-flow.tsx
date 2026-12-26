@@ -2,13 +2,15 @@
 // 트랙은 그 트랙의 첫 전공 과목을 듣는 학기 바로 앞에서 갈라진다. 트랙이 하나면 가지도 하나다.
 // 넓은 화면은 왼쪽에서 오른쪽으로, 좁은 화면은 위에서 아래로 흐른다. 선은 놓인 상자의 자리를 재서 그리고, 같은 내용이 상자에 글자로 있다.
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import type { AreaKey, Road, RoadBar, RoadStop } from "../lib/roadmapData";
+import { AREA_LABEL, type AreaKey, type Road, type RoadBar, type RoadStop } from "../lib/roadmapData";
 import { TERM_STATE_LABEL } from "../lib/chartData";
 import { Icon } from "../ui/icons";
 import { CourseName } from "../ui/words";
 
 /** 이 폭부터 왼쪽에서 오른쪽으로 놓는다 (그림이 놓인 칸의 폭) */
 const WIDE = 1000;
+/** 갈라지고 만나는 모서리의 둥글기 */
+const TURN = 10;
 
 type LaneKey = "t1" | "trunk" | "t2";
 interface Box {
@@ -27,6 +29,32 @@ interface Lane {
   cells: Box[][];
   /** 이 줄의 요건이 채워지는 학기와 그때 붙이는 말 */
   met: Map<number, string>;
+}
+
+/** 상자 색과 모양의 뜻. 이수체계도와 영역별 표가 같이 쓴다 */
+export function RoadKey({ road, marks }: { road: Road; marks?: boolean }) {
+  return (
+    <ul className="rd-key" aria-label="상자 색과 모양">
+      {road.areas.map((a) => (
+        <li key={a.key} className={`rd-g--${a.key}`}>
+          <i aria-hidden="true" />
+          {AREA_LABEL[a.key]}
+        </li>
+      ))}
+      {road.stops.some((s) => s.state === "plan") && (
+        <li>
+          <i className="is-dash" aria-hidden="true" />
+          계획
+        </li>
+      )}
+      {marks && (
+        <li>
+          <i className="is-mark" aria-hidden="true" />
+          졸업요건 충족
+        </li>
+      )}
+    </ul>
+  );
 }
 
 function lanesOf(road: Road): Lane[] {
@@ -89,12 +117,15 @@ interface Places {
   end: number;
 }
 
-function Lines({ lanes, places, now, across }: { lanes: Lane[]; places: Places; now: number; across: boolean }) {
+/** over: 모든 학기를 마쳤다. 졸업까지 지나온 선으로 긋는다 */
+function Lines({ lanes, places, now, over, across }: { lanes: Lane[]; places: Places; now: number; over: boolean; across: boolean }) {
   const { gaps, start, end } = places;
   const n = gaps.length - 1;
   const at = (main: number, cross: number): Pt => (across ? { x: main, y: cross } : { x: cross, y: main });
   const mid = places.lanes[lanes.findIndex((l) => l.key === "trunk")]!;
   const forks = new Set<number>();
+  // 지나온 가지가 끝나는 곳. 마지막 학기까지 왔으면 둥근 모서리가 시작되는 앞에서 멈춘다
+  const edge = gaps[now + 1]! - (now + 1 === n ? TURN : 0);
   const branch = lanes.flatMap((l, i) => {
     if (l.key === "trunk") return [];
     const first = l.cells.findIndex((c) => c.length > 0);
@@ -103,8 +134,9 @@ function Lines({ lanes, places, now, across }: { lanes: Lane[]; places: Places; 
     forks.add(from);
     const c = places.lanes[i]!;
     const [a, z] = [gaps[from]!, gaps[n]!];
-    const past = from <= now ? poly([at(a, mid), at(a, c), at(gaps[now + 1]!, c)], 10) : null;
-    return [{ key: l.key, all: poly([at(a, mid), at(a, c), at(z, c), at(z, mid)], 10), past }];
+    const all = poly([at(a, mid), at(a, c), at(z, c), at(z, mid)], TURN);
+    const past = over ? all : from <= now ? poly([at(a, mid), at(a, c), at(edge, c)], TURN) : null;
+    return [{ key: l.key, all, past }];
   });
   return (
     <svg className="rf-svg" width={places.w} height={places.h} viewBox={`0 0 ${places.w} ${places.h}`} aria-hidden="true" focusable="false">
@@ -112,11 +144,11 @@ function Lines({ lanes, places, now, across }: { lanes: Lane[]; places: Places; 
       {branch.map((b) => (
         <path key={b.key} className={`rf-line rf-line--${b.key} is-left`} d={b.all} />
       ))}
-      <path className="rf-line rf-line--trunk" d={poly([at(start, mid), at(gaps[now + 1]!, mid)], 0)} />
+      <path className="rf-line rf-line--trunk" d={poly([at(start, mid), at(over ? end : gaps[now + 1]!, mid)], 0)} />
       {branch.map((b) => b.past && <path key={b.key} className={`rf-line rf-line--${b.key}`} d={b.past} />)}
       {[...forks, n].map((i) => {
         const p = at(gaps[i]!, mid);
-        return <circle key={i} className={`rf-fork ${i <= now ? "" : "is-left"}`} cx={p.x} cy={p.y} r="6" />;
+        return <circle key={i} className={`rf-fork ${over || i <= now ? "" : "is-left"}`} cx={p.x} cy={p.y} r="6" />;
       })}
     </svg>
   );
@@ -170,7 +202,7 @@ function LaneName({ lane }: { lane: Lane }) {
 }
 
 export function RoadFlow({ road }: { road: Road }) {
-  const { stops, grad, split } = road;
+  const { stops, grad, split, lackCount } = road;
   const lanes = lanesOf(road);
   const n = stops.length;
   const box = useRef<HTMLDivElement>(null);
@@ -215,30 +247,35 @@ export function RoadFlow({ road }: { road: Road }) {
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
+    // 글꼴이 늦게 뜨면 그림 크기는 그대로여도 상자의 자리가 달라질 수 있다
+    void document.fonts?.ready.then(measure);
     return () => observer.disconnect();
   }, [road, across]);
 
   // 지나온 곳의 끝. 졸업한 로드맵은 「지금」이 없어서 마지막 학기까지 지나온 것이다
   const now = stops.reduce((acc, s) => (s.state === "plan" ? acc : s.index), 0);
+  const over = stops.every((s) => s.state === "done");
   const none = (l: Lane, s: RoadStop) => l.key === "trunk" && s.total === 0;
+  // 첫 학기부터 갈라지는 가지가 이 줄의 이름 자리를 지나는가. 위로 가는 가지는 줄기의 이름을, 아래로 가는 가지는 제 이름을 지난다
+  const crossed = (key: LaneKey) => lanes.some((l) => l.key === (key === "trunk" ? "t1" : key === "t2" ? "t2" : null) && l.cells[0]!.length > 0);
   const start = (
     <p className="rf-end is-on" data-start>
       입학
     </p>
   );
   const end = (
-    <div className={`rf-end ${grad ? "is-on" : ""}`} data-end>
+    <div className={`rf-end ${lackCount === 0 ? "is-on" : ""}`} data-end>
       졸업
-      <span className={`rf-goal ${grad ? "" : "is-lack"}`}>{grad ?? (split.lack > 0 ? `${split.lack}학점 부족` : `미충족 ${road.lackCount}건`)}</span>
+      <span className={`rf-goal ${lackCount === 0 ? "" : "is-lack"}`}>{lackCount === 0 ? (grad ?? "요건 충족") : split.lack > 0 ? `${split.lack}학점 부족` : `미충족 ${lackCount}건`}</span>
     </div>
   );
-  const lines = places && places.gaps.length === n + 1 && places.lanes.length === lanes.length && <Lines lanes={lanes} places={places} now={now} across={across} />;
+  const lines = places && places.gaps.length === n + 1 && places.lanes.length === lanes.length && <Lines lanes={lanes} places={places} now={now} over={over} across={across} />;
 
   if (across) {
     const years = Array.from({ length: Math.ceil(n / 2) }, (_, c) => stops.slice(c * 2, c * 2 + 2));
     return (
       <div ref={box} className="rf rf--wide" style={{ gridTemplateColumns: `46px repeat(${n}, minmax(0, 1fr)) 72px`, "--rf-w": width, "--rf-h": places?.h } as CSSProperties}>
-        <i className="rf-now" style={{ gridColumn: now + 2, gridRow: `2 / ${lanes.length * 2 + 4}` }} aria-hidden="true" />
+        {!over && <i className="rf-now" style={{ gridColumn: now + 2, gridRow: `2 / ${lanes.length * 2 + 4}` }} aria-hidden="true" />}
         {lines}
         {years.map((two, c) => (
           <p key={c} className={`rf-year rd-year--${Math.min(c, 4)}`} style={{ gridColumn: `${c * 2 + 2} / span ${two.length}`, gridRow: 1 }}>
@@ -252,7 +289,7 @@ export function RoadFlow({ road }: { road: Road }) {
         ))}
         {lanes.map((l, i) => (
           <section key={l.key} className="rf-lane" aria-label={l.name}>
-            <p className={`rf-name${l.key === "t2" ? " is-low" : ""}`} style={{ gridRow: i * 2 + 3 }}>
+            <p className={`rf-name${l.key === "t2" ? " is-low" : ""}${crossed(l.key) ? " is-first" : ""}`} style={{ gridRow: i * 2 + 3 }}>
               <LaneName lane={l} />
             </p>
             {l.key === "trunk" && (

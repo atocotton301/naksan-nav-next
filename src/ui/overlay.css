@@ -213,7 +213,8 @@
 }
 .terms li > button {
   position: absolute;
-  inset: 0;
+  /* 칸의 테두리까지 누를 수 있게 한다 */
+  inset: -1px;
   padding: 0;
   border: 0;
   border-radius: inherit;

@@ -256,6 +256,10 @@
   grid-template-columns: auto 1fr;
   justify-items: start;
 }
+/* 첫 학기부터 갈라지면 가지가 이름 자리를 지나므로 이름을 가지 오른쪽에 둔다 (입학 칸 46px, 틈 16px) */
+.rf--wide .rf-name.is-first {
+  padding-left: 66px;
+}
 .rf--wide .is-low .rf-cr {
   grid-area: 1 / 2;
 }

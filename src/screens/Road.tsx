@@ -2,38 +2,14 @@
 // 보기만 하는 화면이다. 과목을 담고 옮기는 일은 학업계획에서, 남은 학기를 채우는 일은 자동 설계에서 한다.
 import "./road.css";
 import { useMemo } from "react";
-import { AREA_LABEL, roadData, type Road as RoadData } from "../lib/roadmapData";
+import { roadData } from "../lib/roadmapData";
 import { useHashParts } from "../lib/route";
 import { useApp } from "../state/store";
 import { Button, Notes, PageTools, Panel } from "../ui/kit";
 import { Peers } from "./Peers";
-import { RoadFlow } from "./road-flow";
+import { RoadFlow, RoadKey } from "./road-flow";
 import { RoadLanes } from "./road-lanes";
 import { ShareButton } from "./ShareDialog";
-
-/** 상자 색과 모양의 뜻. 이수체계도와 영역별 표가 같이 쓴다 */
-export function RoadKey({ road, marks }: { road: RoadData; marks?: boolean }) {
-  return (
-    <ul className="rd-key" aria-label="상자 색과 모양">
-      {road.areas.map((a) => (
-        <li key={a.key} className={`rd-g--${a.key}`}>
-          <i aria-hidden="true" />
-          {AREA_LABEL[a.key]}
-        </li>
-      ))}
-      <li>
-        <i className="is-dash" aria-hidden="true" />
-        계획
-      </li>
-      {marks && (
-        <li>
-          <i className="is-mark" aria-hidden="true" />
-          졸업요건 충족
-        </li>
-      )}
-    </ul>
-  );
-}
 
 export function Road() {
   const [head, sub] = useHashParts();
@@ -64,7 +40,7 @@ function MyRoad() {
       <PageTools>
         <p className="pg__fact">
           배정 <b>{split.total}</b> / {split.need}학점
-          <span>{grad ? `졸업 예정 ${grad}` : split.lack > 0 ? `미배정 ${split.lack}학점` : `미충족 ${road.lackCount}건`}</span>
+          <span>{grad ? `졸업 예정 ${grad}` : split.lack > 0 ? `미배정 ${split.lack}학점` : road.lackCount > 0 ? `미충족 ${road.lackCount}건` : "졸업요건 충족"}</span>
         </p>
         <div className="pg__acts">
           <Button variant={left || road.lackCount > 0 ? "pri" : "line"} icon="route" href="#/auto">
