@@ -1,5 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { OFFICIAL_LINKS } from "./data/hansung";
+import { studentFacts, TERM_STATE_LABEL } from "./lib/chartData";
 import { AutoPlan } from "./screens/AutoPlan";
 import { Basis } from "./screens/Basis";
 import { Compare } from "./screens/Compare";
@@ -8,21 +9,23 @@ import { Me } from "./screens/Me";
 import { Roadmap } from "./screens/Roadmap";
 import { Setup } from "./screens/Setup";
 import { useApp, useRoot } from "./state/store";
+import { Icon, Mark } from "./ui/icons";
+import { PAGE_SLOT } from "./ui/kit";
 
 export type Route = "home" | "plan" | "auto" | "compare" | "me" | "basis";
 
-/** menu가 false인 쪽은 가로 메뉴에 넣지 않고 위 띠와 바닥 띠의 링크로만 간다 */
-const ROUTES: { id: Route; label: string; title: string; lead: string; menu?: false }[] = [
-  { id: "home", label: "학업 현황", title: "나의 학업 현황", lead: "졸업까지 남은 학점과 요건을 한눈에 봐요." },
-  { id: "plan", label: "학업계획", title: "학기별 학업계획", lead: "학기마다 들을 과목을 담고 옮겨요." },
-  { id: "auto", label: "자동 설계", title: "학업계획 자동 설계", lead: "남은 학기에 졸업요건을 채우는 과목을 배치해요." },
-  { id: "compare", label: "트랙 비교", title: "제2트랙 비교", lead: "트랙을 바꾸면 졸업이 어떻게 달라지는지 견줘요." },
-  { id: "me", label: "내 정보", title: "내 정보", lead: "학기와 트랙과 관심사를 고치고 저장한 설계를 봐요." },
-  { id: "basis", label: "계산 근거", title: "계산 근거와 자료", lead: "어떤 규칙과 자료로 계산하는지 한곳에 모았어요.", menu: false },
+/** menu가 false인 쪽은 가로 메뉴에 넣지 않는다. 내 정보는 머리의 사람 칩으로, 계산 근거는 바닥의 링크로 간다 */
+const ROUTES: { id: Route; label: string; menu?: false }[] = [
+  { id: "home", label: "학업 현황" },
+  { id: "plan", label: "학업계획" },
+  { id: "auto", label: "자동 설계" },
+  { id: "compare", label: "트랙 비교" },
+  { id: "me", label: "내 정보", menu: false },
+  { id: "basis", label: "계산 근거", menu: false },
 ];
-const BASIS = ROUTES.find((r) => r.id === "basis")!;
+const labelOfRoute = (route: Route) => ROUTES.find((r) => r.id === route)!.label;
 
-/** 바닥 띠에 두는 한성대 홈페이지 안내 쪽. 2026-12-26에 열리는 것을 확인했다 */
+/** 바닥에 두는 한성대 홈페이지 안내 쪽. 2026-12-26에 열리는 것을 확인했다 */
 const SCHOOL_LINKS: [label: string, href: string][] = [
   ["공지사항", OFFICIAL_LINKS.notices],
   ["수강신청", OFFICIAL_LINKS.registration],
@@ -54,57 +57,49 @@ export const go = (route: Route) => {
   window.location.hash = `/${route}`;
 };
 
-/** 대학 홈페이지처럼 위 띠, 이름과 가로 메뉴, 쪽 제목, 본문, 바닥 띠 순서로 놓는다. */
+/** 머리(심벌과 메뉴), 학생 띠, 쪽 제목 줄, 본문, 바닥 순서로 놓는다. */
 function Frame({
   route,
   setup,
   who,
+  band,
   whoText,
-  crumb,
   title,
-  lead,
   children,
 }: {
   route?: Route;
   /** 학생 정보를 넣기 전. 가로 메뉴 대신 시작하기 링크만 둔다 */
   setup?: boolean;
+  /** 머리 오른쪽의 사람 칩 */
   who?: ReactNode;
+  /** 학생 띠 */
+  band?: ReactNode;
   /** 인쇄할 때 쪽 제목 위에 찍는 한 줄 (누구의 계획인지) */
   whoText?: string;
-  crumb: string;
   title: string;
-  lead: string;
   children: ReactNode;
 }) {
+  useEffect(() => {
+    document.title = `${title} · 낙산 네비`;
+  }, [title]);
   return (
     <div className="site">
       <button type="button" className="skip" onClick={() => document.getElementById("main")?.focus()}>
         본문 바로가기
       </button>
-      <div className="util">
-        <div className="wrap util__in">
-          <span className={who ? "util__note" : "util__note util__note--keep"}>한성대 e-Advisor 공모전 출품작</span>
-          <div className="util__right">
-            {who}
-            <a className="util__link" href="#/basis" aria-current={route === "basis" ? "page" : undefined}>
-              계산 근거
-            </a>
-          </div>
-        </div>
-      </div>
-      <header className="head">
-        <div className="wrap head__in">
-          <a className="logo" href="#/home" aria-label="낙산 네비 첫 화면">
-            <b>낙산 네비</b>
-            <span>한성대 학업 설계</span>
+      <header className="hd">
+        <div className="wrap hd__in">
+          <a className="brand" href="#/home" aria-label="낙산 네비 첫 화면">
+            <Mark className="brand__mark" />
+            <span className="brand__name">낙산 네비</span>
           </a>
           {setup && (
-            <nav className="gnb gnb--one" aria-label="메뉴">
+            <nav className="gnb" aria-label="주 메뉴">
               <a href="#/home">시작하기</a>
             </nav>
           )}
           {route && !setup && (
-            <nav className="gnb" aria-label="메뉴">
+            <nav className="gnb" aria-label="주 메뉴">
               {ROUTES.filter((r) => r.menu !== false).map((r) => (
                 <a key={r.id} href={`#/${r.id}`} aria-current={r.id === route ? "page" : undefined}>
                   {r.label}
@@ -112,82 +107,153 @@ function Frame({
               ))}
             </nav>
           )}
-        </div>
-      </header>
-      <div className="pagehead">
-        <div className="wrap">
-          <p className="crumb" aria-label="현재 위치">
-            <a href="#/home">홈</a>
-            <span aria-hidden="true">›</span>
-            <b>{crumb}</b>
-            {route && (
-              <button type="button" className="crumb__print" onClick={() => window.print()}>
-                인쇄
-              </button>
-            )}
-          </p>
-          <p className="printonly">
-            낙산 네비{whoText ? ` · ${whoText}` : ""} · {new Date().toLocaleDateString("ko-KR")} 인쇄
-          </p>
-          <div className="pagehead__row">
-            <h1>{title}</h1>
-            <p>{lead}</p>
+          <div className="hd__side">
+            <span className="univ">한성대학교</span>
+            {who}
           </div>
         </div>
-      </div>
-      <main id="main" className="wrap page" tabIndex={-1}>
-        {children}
+      </header>
+      <main id="main" className="wrap main" tabIndex={-1}>
+        <p className="printonly">
+          낙산 네비{whoText ? ` · ${whoText}` : ""} · {new Date().toLocaleDateString("ko-KR")} 인쇄
+        </p>
+        {band}
+        <div className="pg">
+          <h1>{title}</h1>
+          {/* 화면이 ui/kit의 PageTools로 숫자와 버튼을 놓는 자리 */}
+          <div id={PAGE_SLOT} className="pg__slot" />
+          {route && (
+            <button type="button" className="btn btn--icon pg__print" aria-label="인쇄" onClick={() => window.print()}>
+              <Icon name="printer" />
+            </button>
+          )}
+        </div>
+        <div className="page">{children}</div>
       </main>
-      <footer className="foot">
-        <div className="wrap foot__in">
-          <b>낙산 네비</b>
-          <p>학칙과 2026학년도 개설 과목으로 계산해요. 결과는 참고용이에요. 확정은 학사운영팀(760-4219)에 확인해요.</p>
-          <p>입력한 정보는 이 기기의 브라우저에만 저장돼요.</p>
-          <nav className="foot__links" aria-label="바로가기">
-            <a href="#/basis">계산 근거와 자료</a>
+      <footer className="ft">
+        <div className="wrap ft__in">
+          <div className="ft__brand">
+            <Mark />
+            <b>낙산 네비</b>
+            <span>한성대 e-Advisor 공모전 출품작</span>
+          </div>
+          <dl className="ft__facts">
+            <div>
+              <dt>자료 기준</dt>
+              <dd>학칙과 2026학년도 개설 과목</dd>
+            </div>
+          </dl>
+          <a className="ft__link" href="#/basis" aria-current={route === "basis" ? "page" : undefined}>
+            계산 근거
+          </a>
+          <p className="ft__note">입력한 정보는 이 기기의 브라우저에만 저장됩니다.</p>
+          <nav className="ft__links" aria-label="한성대학교 홈페이지 안내">
+            <b>한성대학교 홈페이지</b>
             {SCHOOL_LINKS.map(([label, href]) => (
               <a key={href} href={href} target="_blank" rel="noreferrer">
                 {label}
+                <Icon name="external" />
+                <span className="sr">새 창</span>
               </a>
             ))}
           </nav>
-          <p className="foot__src">공지사항부터는 한성대 홈페이지로 이어져요. 새 창으로 열려요.</p>
         </div>
       </footer>
     </div>
   );
 }
 
+/** 남색 학생 띠. 칸 수와 상태는 저장된 학기 자료에서 센다 (lib/chartData의 studentFacts) */
+function StudentBand() {
+  const app = useApp();
+  const f = studentFacts(app);
+  const nowAt = app.saved.current + 1;
+  return (
+    <section className="stu" aria-label="학생 정보">
+      <div className="stu__main">
+        {f.demo && <span className="stu__state">예시 학생</span>}
+        <strong className="stu__sem">{f.nowLong}</strong>
+        {f.nowCal && <span className="stu__cal">({f.nowCal})</span>}
+      </div>
+      <dl className="stu__facts">
+        <div>
+          <dt>학번</dt>
+          <dd>{f.idText}</dd>
+        </div>
+        <div>
+          <dt>제1트랙</dt>
+          <dd>{f.track1}</dd>
+        </div>
+        <div>
+          <dt>제2트랙</dt>
+          <dd>{f.track2 ?? "미선택"}</dd>
+        </div>
+      </dl>
+      <div className="stu__terms">
+        <div className="stu__terms-hd">
+          <b>전체 학기</b>
+          <span className="stu__terms-key">
+            <span>
+              <i className="is-done" />
+              이수 {f.doneCount}
+            </span>
+            <span>
+              <i className="is-now" />
+              수강 중 1
+            </span>
+            <span>
+              <i className="is-left" />
+              남은 학기 {f.leftCount - f.extraCount}
+            </span>
+            {f.extraCount > 0 && (
+              <span>
+                <i className="is-extra" />
+                초과학기 {f.extraCount}
+              </span>
+            )}
+          </span>
+        </div>
+        <ol className="terms" aria-label={`전체 ${f.terms.length}개 학기 가운데 ${nowAt}번째 학기 수강 중`}>
+          {f.terms.map((t) => {
+            // 지난 학기에는 달력을 적지 않는다. 휴학이 끼면 지난 학기가 몇 년 몇 학기였는지 알 수 없다.
+            const name = t.state === "done" ? t.label : `${t.label} ${t.calText}`;
+            const state = t.extra ? "초과학기" : TERM_STATE_LABEL[t.state];
+            return (
+              <li
+                key={t.index}
+                className={t.extra ? "is-extra" : t.state === "done" ? "is-done" : t.state === "now" ? "is-now" : "is-left"}
+                aria-current={t.state === "now" ? "step" : undefined}
+                title={`${name} ${state}`}
+              >
+                <span aria-hidden="true">{t.index + 1}</span>
+                <span className="sr">
+                  {name} {state}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
 function Shell() {
   const app = useApp();
   const route = useRoute();
-  const meta = ROUTES.find((r) => r.id === route)!;
   const { student, saved, labelOf } = app;
-  const whoText = [
-    `${saved.studentId.slice(0, 2)}학번`,
-    `지금 ${labelOf(saved.current)}`,
-    `제1트랙 ${student.track1.track.name}`,
-    `제2트랙 ${student.track2?.track.name ?? "없음"}`,
-  ].join(" · ");
+  const f = studentFacts(app);
+  const whoText = [f.idText, `지금 ${labelOf(saved.current)}`, `제1트랙 ${student.track1.track.name}`, `제2트랙 ${student.track2?.track.name ?? "미선택"}`].join(" · ");
   const who = (
-    <ul className="util__who" aria-label="학생 정보">
-      <li>
-        <b>{saved.studentId.slice(0, 2)}학번</b>
-      </li>
-      <li>
-        지금 <b>{labelOf(saved.current)}</b>
-      </li>
-      <li className="util__track">
-        제1트랙 <b>{student.track1.track.name}</b>
-      </li>
-      <li className="util__track">
-        제2트랙 <b>{student.track2?.track.name ?? "아직 없음"}</b>
-      </li>
-      {saved.demo && <li>예시 학생</li>}
-    </ul>
+    <a className="who" href="#/me" aria-label={`내 정보. ${f.idText} ${f.nowLong}`} aria-current={route === "me" ? "page" : undefined}>
+      <Icon name="user" />
+      <span>
+        {f.idText} · {f.nowLong}
+      </span>
+    </a>
   );
   return (
-    <Frame route={route} who={who} whoText={whoText} crumb={meta.label} title={meta.title} lead={meta.lead}>
+    <Frame route={route} who={who} band={<StudentBand />} whoText={whoText} title={labelOfRoute(route)}>
       {route === "home" && <Home />}
       {route === "plan" && <Roadmap />}
       {route === "auto" && <AutoPlan />}
@@ -201,16 +267,34 @@ function Shell() {
 export function App() {
   const { app } = useRoot();
   const route = useRoute();
+  const ready = !!app;
+  // 시작 화면을 거쳐 들어왔는지. 저장된 자료로 바로 열렸으면 false다 (새로 고친 자리를 그대로 둔다).
+  const fromSetup = useRef(!ready);
+  // 시작 화면에서 막 들어왔으면 맨 위에서 시작한다. 주소의 #이 바뀌지 않아서 useRoute의 scrollTo가 돌지 않는다.
+  useLayoutEffect(() => {
+    if (!ready) {
+      fromSetup.current = true;
+      return;
+    }
+    if (!fromSetup.current) return;
+    fromSetup.current = false;
+    window.scrollTo(0, 0);
+    document.getElementById("main")?.focus({ preventScroll: true });
+  }, [ready]);
+  // 학생 정보가 없으면 주소를 첫 화면으로 맞춘다 (내 정보에서 모두 지운 뒤 다시 시작하면 학업 현황으로 들어온다). 뒤로 가기에 남지 않게 바꿔 끼운다.
+  useEffect(() => {
+    if (!ready && route !== "home" && route !== "basis") window.location.replace("#/home");
+  }, [ready, route]);
   if (app) return <Shell />;
   // 계산 근거는 학생 정보를 넣기 전에도 볼 수 있다.
   if (route === "basis")
     return (
-      <Frame route="basis" setup crumb={BASIS.label} title={BASIS.title} lead={BASIS.lead}>
+      <Frame route="basis" setup title={labelOfRoute("basis")}>
         <Basis />
       </Frame>
     );
   return (
-    <Frame crumb="시작하기" title="낙산 네비 시작하기" lead="학번과 트랙을 고르면 졸업까지의 학기별 학업계획을 세워요.">
+    <Frame title="시작하기">
       <Setup />
     </Frame>
   );
