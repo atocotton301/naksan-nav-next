@@ -1,7 +1,7 @@
 // 로드맵 화면의 이수체계도. 입학에서 나온 줄기(교양과 일반선택)에서 제1트랙과 제2트랙이 갈라지고 졸업에서 다시 만난다.
 // 트랙은 그 트랙의 첫 전공 과목을 듣는 학기 바로 앞에서 갈라진다. 트랙이 하나면 가지도 하나다.
 // 넓은 화면은 왼쪽에서 오른쪽으로, 좁은 화면은 위에서 아래로 흐른다. 선은 놓인 상자의 자리를 재서 그리고, 같은 내용이 상자에 글자로 있다.
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { AreaKey, Road, RoadBar, RoadStop } from "../lib/roadmapData";
 import { TERM_STATE_LABEL } from "../lib/chartData";
 import { Icon } from "../ui/icons";
@@ -181,6 +181,8 @@ export function RoadFlow({ road }: { road: Road }) {
     const el = box.current;
     if (!el) return;
     const measure = () => {
+      // 인쇄는 화면에서 잰 그림을 그대로 줄여 찍는다 (road.css)
+      if (window.matchMedia("print").matches) return;
       const w = Math.floor(el.getBoundingClientRect().width);
       setWidth(w);
       const wide = w >= WIDE;
@@ -235,7 +237,7 @@ export function RoadFlow({ road }: { road: Road }) {
   if (across) {
     const years = Array.from({ length: Math.ceil(n / 2) }, (_, c) => stops.slice(c * 2, c * 2 + 2));
     return (
-      <div ref={box} className="rf rf--wide" style={{ gridTemplateColumns: `46px repeat(${n}, minmax(0, 1fr)) 72px` }}>
+      <div ref={box} className="rf rf--wide" style={{ gridTemplateColumns: `46px repeat(${n}, minmax(0, 1fr)) 72px`, "--rf-w": width, "--rf-h": places?.h } as CSSProperties}>
         <i className="rf-now" style={{ gridColumn: now + 2, gridRow: `2 / ${lanes.length * 2 + 4}` }} aria-hidden="true" />
         {lines}
         {years.map((two, c) => (

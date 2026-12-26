@@ -7,6 +7,10 @@
   @page {
     margin: 14mm 12mm;
   }
+  @page wide {
+    size: A4 landscape;
+    margin: 10mm 12mm;
+  }
   /* 색 이름을 회색 단계로 바꾼다. 흑백 프린터에서 색이 뭉개지지 않고 색 프린터에서도 같은 모양으로 나온다.
      이수는 검정, 수강 중은 회색, 계획은 빗금, 빈 자리는 옅은 회색이다. 이수구분은 쌓는 순서대로 진한 회색과 옅은 회색이 번갈아 온다. */
   :root {
@@ -182,6 +186,24 @@
   }
   .charts__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* 격자 안의 긴 표가 쪽을 넘으면 뒤에 오는 글이 표 위에 겹친다. 판을 쌓는 틀은 블록으로 찍는다 */
+  .page,
+  .stack,
+  .cols,
+  .hm-cols {
+    display: block;
+  }
+  .page > * + *,
+  .stack > * + *,
+  .cols > * + *,
+  .hm-cols > * + * {
+    margin-top: var(--gap);
+  }
+  /* 합계 줄은 쪽마다 되풀이하지 않고 표의 끝에 한 번만 */
+  tfoot {
+    display: table-row-group;
   }
 
   /* 표의 한 줄, 판의 제목, 학기 상자, 그래프가 쪽 사이에서 잘리지 않게 */

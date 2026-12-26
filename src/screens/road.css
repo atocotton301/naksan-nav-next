@@ -650,9 +650,35 @@
 }
 
 @media print {
-  /* 이수체계도는 화면 폭에 맞춰 잰 그림이라 종이에는 표만 찍는다 */
-  .rd-panel {
+  /* 가로 종이에 찍는다. 이수체계도는 화면에서 잰 그림이라 크기를 다시 재지 않고 종이 폭으로 줄인다 */
+  .site:has(.rd-panel) {
+    page: wide;
+  }
+  .rd-panel .rf--wide {
+    width: calc(var(--rf-w) * 1px);
+    margin: 0 auto;
+    zoom: min(1000 / var(--rf-w), 480 / var(--rf-h, 480));
+    /* 줄이면 글자 폭이 반올림되어 줄이 하나 더 생기고 선이 상자 가운데를 벗어난다. 글자 사이를 조금 좁혀 화면과 같은 줄로 둔다 */
+    letter-spacing: -0.03em;
+  }
+  /* 그림은 첫 쪽에, 표는 다음 쪽부터. 학생 정보는 맨 위 한 줄에 이미 있다 */
+  .site:has(.rd-panel) .stu {
     display: none;
+  }
+  .rd-panel {
+    break-inside: avoid;
+  }
+  .rd-panel + .panel:has(.rl-box) {
+    break-before: page;
+  }
+  /* 핸드폰에서는 그림이 세로로 길어서 표만 찍는다 */
+  .rd-panel:has(.rf:not(.rf--wide)),
+  .rd-tabs,
+  .rl-box ~ .rd-key {
+    display: none !important;
+  }
+  .site:has(.rd-panel) .pg {
+    margin: 4pt 0 6pt;
   }
   .rl-box {
     overflow: visible;
