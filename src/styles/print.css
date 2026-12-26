@@ -230,6 +230,51 @@
   .sem__foot:not(:has(> :not(button):not(.btn))) {
     display: none;
   }
+  /* 로드맵 비교: 나는 검정, 상대는 회색. 그래프 둘과 학기 상자는 두 줄로 놓고 쪽 사이에서 자르지 않는다 */
+  .pr-cmp,
+  .pr-row {
+    --you: #6e6e6e;
+    --you-3: #f2f2f2;
+  }
+  .pr-shut {
+    display: none;
+  }
+  .cols.pr-charts,
+  .pr-terms {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gap);
+  }
+  .pr-charts,
+  .pr-duo,
+  .pr-term,
+  .pr-picks > li {
+    break-inside: avoid;
+  }
+  .cols.pr-charts > * + * {
+    margin-top: 0;
+  }
+  .pr-cmp:has(.pr-terms) {
+    break-before: page;
+  }
+  .pr-venn svg,
+  .pr-charts svg[viewBox] {
+    max-width: 100%;
+    height: auto;
+  }
+  .pr-both p {
+    color: #fff;
+  }
+  /* 커뮤니티: 지금 창구의 글만 찍는다 */
+  .tk-side {
+    display: none;
+  }
+  .tk-post {
+    break-inside: avoid;
+  }
+  .tk-post .tk-post__kind b {
+    color: #000;
+  }
   /* 고르기 칸은 고른 값만 글자로 보이게 */
   select,
   .field select,
