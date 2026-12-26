@@ -82,7 +82,7 @@ export function Guide({ steps, at, onMove, onClose }: { steps: GuideStep[]; at: 
     const below = spot.y + spot.h + 14;
     const fits = below + cardH <= spot.vh - 12;
     const left = Math.max(16, Math.min(spot.x + spot.w / 2 - w / 2, spot.vw - w - 16));
-    return { width: w, left, top: fits ? below : Math.max(12, spot.y - cardH - 14), tip: Math.max(20, Math.min(spot.x + spot.w / 2 - left, w - 20)), up: fits };
+    return { width: w, left, top: fits ? below : Math.max(12, spot.y - cardH - 14), tip: Math.max(34, Math.min(spot.x + spot.w / 2 - left, w - 34)), up: fits };
   };
   const p = place();
 

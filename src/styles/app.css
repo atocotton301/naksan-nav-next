@@ -2224,8 +2224,18 @@ svg {
     padding: 18px;
     gap: 16px;
   }
+  /* 이름표를 윗줄에 두어 학기와 「변경」이 한 줄에 놓이게 한다 */
   .stu__main {
     width: 100%;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .stu__state {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .stu__edit {
+    grid-column: 3;
   }
   .stu__facts {
     width: 100%;
