@@ -311,24 +311,15 @@ type Done = { id: string } | { why: string };
 const writerArgs = (w: Writer) => ({ p_nick: w.nick, p_entry: w.entry, p_track1: w.tracks[0], p_track2: w.tracks[1] });
 const atOf = (value: unknown) => (isObj(value) && typeof value.at === "number" ? value.at : Date.now());
 
-/** 서버로 보내는 중인 일. 자료를 지울 때 끝나기를 기다린다. 지운 뒤에 도착한 글은 아무도 지울 수 없다 */
-const sending = new Set<Promise<unknown>>();
-function keep<T>(job: Promise<T>): Promise<T> {
-  sending.add(job);
-  return job.finally(() => sending.delete(job));
-}
-
 /**
  * 답을 받지 못한 글은 이미 올라갔을 수 있다. 그대로 다시 올리면 같은 id로 보내 두 번 올라가지 않게 하고,
- * 고쳐서 올리면 새 id로 보낸다. 서버는 같은 id를 다시 받으면 내용을 보지 않기 때문이다.
+ * 고치거나 창구를 옮겨 올리면 새 id로 보낸다. 서버는 같은 id를 다시 받으면 내용을 보지 않기 때문이다.
  */
-const tried = new Map<string, { id: string; what: string }>();
+const ids = new Map<string, string>();
 function idFor(id: string, input: unknown): string {
-  const what = JSON.stringify(input);
-  const last = tried.get(id);
-  const use = !last ? id : last.what === what ? last.id : newId();
-  tried.set(id, { id: use, what });
-  return use;
+  const key = id + JSON.stringify(input);
+  if (!ids.has(key)) ids.set(key, newId());
+  return ids.get(key)!;
 }
 
 /* 화면이 부르는 동작. 글과 답글을 올리는 둘은 id나 이유를, 나머지는 이유만 돌려준다. id는 화면이 만들어 준다 */
@@ -337,7 +328,7 @@ export async function addPost(id: string, input: PostInput): Promise<Done> {
   const now = read();
   const post = readPost({ ...input, id, at: Date.now() });
   if (!post) return { why: "글의 모양이 맞지 않아 올리지 못했습니다." };
-  if (HAS_SERVER) return keep(sendPost({ ...post, id: idFor(id, input) }));
+  if (HAS_SERVER) return sendPost({ ...post, id: idFor(id, input) });
   if (now.posts.length >= MAX_POSTS) return { why: `한 기기에 글을 ${MAX_POSTS}개까지 저장합니다.` };
   const why = commit({ ...now, nick: post.nick, posts: [post, ...now.posts] });
   return why ? { why } : { id };
@@ -364,8 +355,7 @@ async function sendPost(post: Post): Promise<Done> {
   return { id: post.id };
 }
 /** 이 기기에만 있던 글과 거기 달아 둔 내 답글을 서버에 올린다. 글이 이미 올라가 있으면 남은 답글만 올린다 */
-export const publishPost = (postId: string) => keep(sendAll(postId));
-async function sendAll(postId: string): Promise<string | null> {
+export async function publishPost(postId: string): Promise<string | null> {
   const { posts, replies } = read();
   const post = posts.find((p) => p.id === postId);
   const got = post && (await sendPost(post));
@@ -382,7 +372,7 @@ export async function addReply(id: string, postId: string, input: Writer & { bod
   const base = readReply({ ...input, id, at: Date.now() }, LIMIT.reply);
   if (!base) return { why: "답글의 모양이 맞지 않아 올리지 못했습니다." };
   const reply = { ...base, post: postId };
-  if (HAS_SERVER) return keep(sendReply({ ...reply, id: idFor(id, [postId, input]) }));
+  if (HAS_SERVER) return sendReply({ ...reply, id: idFor(id, [postId, input]) });
   if (now.replies.length >= MAX_REPLIES) return { why: `한 기기에 답글을 ${MAX_REPLIES}개까지 저장합니다.` };
   const why = commit({ ...now, nick: reply.nick, replies: [...now.replies, reply] });
   return why ? { why } : { id };
@@ -402,10 +392,7 @@ async function sendReply(reply: Reply & { post: string }): Promise<Done> {
 /** 공감. 한 글에 한 번이고 다시 누르면 거둔다 */
 export async function toggleLike(postId: string): Promise<string | null> {
   const now = read();
-  if (HAS_SERVER) return keep(sendLike(postId));
-  return commit({ ...now, likes: now.likes.includes(postId) ? now.likes.filter((id) => id !== postId) : [...now.likes, postId] });
-}
-async function sendLike(postId: string): Promise<string | null> {
+  if (!HAS_SERVER) return commit({ ...now, likes: now.likes.includes(postId) ? now.likes.filter((id) => id !== postId) : [...now.likes, postId] });
   const me = myKey();
   if (!me) return NO_ROOM;
   const on = !feed.likes[postId]?.mine;
@@ -425,7 +412,6 @@ export async function removePost(postId: string): Promise<string | null> {
   const why = HAS_SERVER && (feed.posts.some(isIt) || !read().posts.some(isIt)) ? await removeSent(postId) : null;
   if (why) return why;
   const now = read();
-  if (HAS_SERVER && !now.posts.some(isIt)) return null;
   return commit({ ...now, posts: now.posts.filter((p) => !isIt(p)), replies: now.replies.filter((r) => r.post !== postId), likes: now.likes.filter((id) => id !== postId) });
 }
 export async function removeReply(replyId: string): Promise<string | null> {
@@ -433,7 +419,7 @@ export async function removeReply(replyId: string): Promise<string | null> {
   const why = HAS_SERVER && (feed.replies.some(isIt) || !read().replies.some(isIt)) ? await removeSent(replyId) : null;
   if (why) return why;
   const now = read();
-  return now.replies.some(isIt) ? commit({ ...now, replies: now.replies.filter((r) => !isIt(r)) }) : null;
+  return commit({ ...now, replies: now.replies.filter((r) => !isIt(r)) });
 }
 async function removeSent(id: string): Promise<string | null> {
   const got = await call("talk_remove", { p_me: read().me, p_id: id });
@@ -445,7 +431,6 @@ async function removeSent(id: string): Promise<string | null> {
 
 /** 이 기기의 커뮤니티 자료를 지운다. 서버에 올린 것이 있으면 그것부터 지우고, 지우지 못하면 이유를 돌려주고 멈춘다 */
 export async function clearTalk(): Promise<string | null> {
-  while (sending.size) await Promise.allSettled([...sending]);
   const { me } = read();
   if (HAS_SERVER && me) {
     const got = await call("talk_wipe", { p_me: me });
