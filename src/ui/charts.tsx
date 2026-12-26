@@ -50,14 +50,14 @@ export function StateKey({ split, rest = "부족", label = "막대 색" }: { spl
   );
 }
 
-/** 이수구분 범례: 이름표, 이름, 학점. 쌓은 막대 아래에 둔다. hatch면 「빗금 계획」 한 칸을 덧붙인다 */
+/** 이수구분 범례: 막대와 같은 색의 점, 이름, 학점. 쌓은 막대 아래에 둔다. hatch면 「빗금 계획」 한 칸을 덧붙인다 */
 export function CatLegend({ totals, hatch }: { totals: Record<CatKey, number>; hatch?: boolean }) {
   const sum = CATS.reduce((acc, c) => acc + totals[c.key], 0);
   return (
     <ul className="legend" aria-label="이수구분별 학점">
       {CATS.map((c) => (
         <li key={c.key}>
-          <span className={`tag tag--${c.key}`}>{c.short}</span>
+          <span className={`dot dot--${c.key}`} />
           {c.category} <b>{totals[c.key]}</b>
         </li>
       ))}
@@ -426,7 +426,7 @@ function BarsSvg({ terms, width }: { terms: TermDatum[]; width: number }) {
           const top = y(acc) + (k === segs.length - 1 ? 0 : 1);
           const h = Math.max(1, y0 - (k === 0 ? 0 : 1) - top);
           const plan = t.state === "plan";
-          const paint = plan ? { fill: `url(#${uid}-${c.key})`, className: `cs-${c.key}`, strokeWidth: 1 } : { className: `cf-${c.key}` };
+          const paint = plan ? { fill: `url(#${uid}-${c.key})` } : { className: `cf-${c.key}` };
           const tip = `${t.label} ${c.category} ${v}학점 ${TERM_STATE_LABEL[t.state]}`;
           return k === segs.length - 1 ? (
             <path key={`${t.index}-${c.key}`} d={roundTop(x, top, bw, h)} {...paint}>

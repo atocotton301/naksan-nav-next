@@ -147,7 +147,7 @@ function Frame({
           {/* 화면이 ui/kit의 PageTools로 숫자와 버튼을 놓는 자리 */}
           <div id={PAGE_SLOT} className="pg__slot" />
           {route && (
-            <button type="button" className="btn btn--icon pg__print" aria-label="인쇄" onClick={() => window.print()}>
+            <button type="button" className={`btn btn--icon pg__print ${route === "talk" || route === "me" ? "only-w" : ""}`} aria-label="인쇄" onClick={() => window.print()}>
               <Icon name="printer" />
             </button>
           )}
@@ -187,13 +187,13 @@ function Frame({
   );
 }
 
-/** 학생 카드. 칸 수와 상태는 저장된 학기 자료에서 센다 (lib/chartData의 studentFacts) */
-function StudentBand({ onTerm }: { onTerm: (semester: number) => void }) {
+/** 학생 카드. 칸 수와 상태는 저장된 학기 자료에서 센다 (lib/chartData의 studentFacts). brief면 핸드폰에서 학기와 트랙만 보인다 */
+function StudentBand({ brief, onTerm }: { brief: boolean; onTerm: (semester: number) => void }) {
   const app = useApp();
   const f = studentFacts(app);
   const nowAt = app.saved.current + 1;
   return (
-    <section className="stu" aria-label="학생 정보">
+    <section className={brief ? "stu stu--brief" : "stu"} aria-label="학생 정보">
       <div className="stu__main">
         {f.demo && <span className="stu__state">예시 학생</span>}
         <strong className="stu__sem">{f.nowLong}</strong>
@@ -309,7 +309,7 @@ function Shell() {
     </>
   );
   return (
-    <Frame route={route} who={who} band={<StudentBand onTerm={setTerm} />} whoText={whoText} title={labelOfRoute(route)}>
+    <Frame route={route} who={who} band={<StudentBand brief={route !== "home"} onTerm={setTerm} />} whoText={whoText} title={labelOfRoute(route)}>
       {route === "home" && <Home />}
       {route === "road" && <Road />}
       {route === "plan" && <Roadmap />}

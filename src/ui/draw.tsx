@@ -30,8 +30,8 @@ export function Hatch({ id, cls }: { id: string; cls: string }) {
   return (
     <pattern id={id} patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(45)">
       <rect className="st-paper" width="9" height="9" />
-      <rect className={cls} width="9" height="9" opacity="0.28" />
-      <rect className={cls} width="4.5" height="9" opacity="0.72" />
+      <rect className={cls} width="9" height="9" opacity="0.2" />
+      <rect className={cls} width="4.5" height="9" opacity="0.42" />
     </pattern>
   );
 }

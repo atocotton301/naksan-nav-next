@@ -52,10 +52,17 @@
 .dlg__x:hover {
   background: #e4e4e9;
 }
+/* 내용이 창보다 길어도 단추 줄은 창 바닥에 붙어 늘 보인다 */
 .dlg__btns {
+  position: sticky;
+  bottom: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+  margin: -8px -26px -26px;
+  padding: 12px 26px 26px;
+  border-radius: 0 0 28px 28px;
+  background: var(--white);
 }
 
 /* 지금 학기 변경 */
@@ -256,6 +263,16 @@
 @media (max-width: 719px) {
   .stu__edit {
     margin-left: auto;
+  }
+  .dlg {
+    width: 100%;
+    max-height: calc(100dvh - 24px);
+    margin: auto 0 0;
+    border-radius: 28px 28px 0 0;
+  }
+  .dlg__btns {
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
+    border-radius: 0;
   }
 }
 /* 학기 이름과 한 줄에 들어가게 줄인다 */

@@ -28,52 +28,6 @@
   min-height: 46px;
   border-radius: 23px;
 }
-/* 켜고 끄기. 체크 상자를 아이폰 설정 앱의 스위치 모양으로 그린다 (눌러 고르는 것과 읽어 주는 것은 체크 상자 그대로다) */
-.check.au-switch {
-  gap: 10px;
-  min-height: 46px;
-  font-weight: 400;
-  color: var(--ink);
-}
-.check.au-switch input {
-  position: relative;
-  width: 50px;
-  height: 30px;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 15px;
-  -webkit-appearance: none;
-  appearance: none;
-  background: var(--c-is);
-  cursor: inherit;
-  transition: background-color 0.15s;
-}
-.check.au-switch input::before {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: var(--white);
-  box-shadow: var(--lift);
-}
-.check.au-switch input:checked {
-  background: var(--accent);
-}
-.check.au-switch input:checked::before {
-  left: 22px;
-}
-.check.au-switch.is-off {
-  color: var(--ink-3);
-  cursor: default;
-}
-.check.au-switch input:disabled {
-  background: var(--track);
-}
 /* 핸드폰에서 접어 둔 조건과 인쇄: 설계에 쓴 조건 한 줄 */
 .au-cond__used,
 .au-judge__text .au-used {
@@ -614,7 +568,7 @@ h3 + div > .au-row:first-child {
 
 @media (min-width: 900px) {
   /* 누르는 높이는 두고 판 머리의 제목 줄은 높아지지 않게 한다 */
-  .check.au-whycheck {
+  .au-whycheck {
     margin: -10px 0;
   }
 }
@@ -676,7 +630,7 @@ h3 + div > .au-row:first-child {
   .au-whycheck {
     width: 100%;
   }
-  .check.au-switch {
+  .au-switch {
     flex-direction: row-reverse;
     justify-content: space-between;
     padding: 0 12px 0 14px;

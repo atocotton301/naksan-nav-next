@@ -51,20 +51,24 @@
 
   /* 이수구분. 그래프를 채우는 색이다. 쌓는 순서대로 이웃한 색이 갈린다 (README의 「그래프 색」) */
   --c-pg: #007a70; /* 필교 */
-  --c-sg: #3cc7b7; /* 선교 */
-  --c-jg: #7c5cf0; /* 전기 */
-  --c-jp: #0050a8; /* 전필 */
-  --c-js: #3b9bff; /* 전선 */
+  --c-sg: #45c9a4; /* 선교 */
+  --c-jg: #0050a8; /* 전기 */
+  --c-jp: #1f7df0; /* 전필 */
+  --c-js: #74baff; /* 전선 */
   --c-is: #8e8e93; /* 일선 */
+  /* 보라. 제2트랙과 비교 상대에만 쓴다: 채움 / 진한 글 / 옅은 바탕 */
+  --vio: #7c5cf0;
+  --vio-1: #5b3fd1;
+  --vio-3: #efebff;
   /* 이수구분 이름표. 옅은 바탕과 진한 글자 (대비 4.5 이상) */
   --l-pg: #dcf2ef;
   --d-pg: #006159;
-  --l-sg: #e4f8f5;
-  --d-sg: #0a7267;
-  --l-jg: #efebff;
-  --d-jg: #5b3fd1;
-  --l-jp: #dbeafc;
-  --d-jp: #004a9c;
+  --l-sg: #e3f8f0;
+  --d-sg: #0b6e53;
+  --l-jg: #cfe1fa;
+  --d-jg: #003f87;
+  --l-jp: #dcebfe;
+  --d-jp: #0055b0;
   --l-js: #e8f3ff;
   --d-js: #0061c2;
   --l-is: #efeff2;
@@ -384,9 +388,9 @@ svg {
   color: var(--on-navy);
   font-variant-numeric: tabular-nums;
 }
-/* 남는 자리를 이 묶음이 차지해서 전체 학기가 오른쪽 끝에 놓인다. 전체 학기가 다음 줄로 내려가면 왼쪽부터 놓인다 */
+/* 남는 자리를 거의 다 이 묶음이 차지해서 전체 학기가 오른쪽 끝에 놓인다. 전체 학기가 다음 줄로 내려가면 그 줄의 폭을 다 쓴다 */
 .stu__facts {
-  flex: 1 1 auto;
+  flex: 1000 1 auto;
   display: flex;
   flex-wrap: wrap;
   gap: 8px 32px;
@@ -400,6 +404,7 @@ svg {
   font-weight: 700;
 }
 .stu__terms {
+  flex: 1 1 auto;
   min-width: 0;
 }
 .stu__terms-hd {
@@ -439,8 +444,9 @@ svg {
 .terms li {
   display: grid;
   place-items: center;
-  flex: none;
+  flex: 1 1 auto;
   width: 36px;
+  min-width: 0;
   height: 36px;
   border-radius: 11px;
   font-size: var(--fs-2);
@@ -580,6 +586,12 @@ svg {
 }
 .ft__note {
   margin-left: auto;
+}
+@media (max-width: 1099px) {
+  .ft__note {
+    width: 100%;
+    margin-left: 0;
+  }
 }
 /* 한성대학교 홈페이지 안내 쪽으로 가는 링크 줄 */
 .ft__links {
@@ -755,7 +767,8 @@ svg {
 }
 .btn:disabled {
   background: var(--fill);
-  color: #a3a3a9;
+  color: var(--ink-3);
+  font-weight: 400;
 }
 .btn--pri,
 .btn--primary {
@@ -766,6 +779,12 @@ svg {
 .btn--primary:hover:not(:disabled) {
   background: #0064cc;
   color: var(--white);
+}
+/* 누를 수 없는 주 단추. 「취소」와 같은 회색이 되지 않게 옅은 파랑으로 남긴다 */
+.btn--pri:disabled,
+.btn--primary:disabled {
+  background: #d6e8fd;
+  color: #45668f;
 }
 .btn--soft {
   background: var(--soft);
@@ -1326,20 +1345,54 @@ svg {
   grid-template-columns: repeat(auto-fit, minmax(min(146px, 100%), 1fr));
   gap: 8px;
 }
+/* 켜고 끄기. 체크 상자를 설정 앱의 스위치 모양으로 그린다 (눌러 고르는 것과 읽어 주는 것은 체크 상자 그대로다) */
 .check {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 40px;
+  gap: 10px;
+  min-height: 46px;
   font-size: var(--fs-2);
-  color: var(--ink-2);
+  color: var(--ink);
   cursor: pointer;
 }
 .check input {
-  width: 20px;
-  height: 20px;
+  position: relative;
   flex: none;
-  accent-color: var(--accent);
+  width: 50px;
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 15px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: #c4c4cb;
+  cursor: inherit;
+  transition: background-color 0.15s;
+}
+.check input::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--white);
+  box-shadow: var(--lift);
+}
+.check input:checked {
+  background: var(--accent);
+}
+.check input:checked::before {
+  left: 22px;
+}
+.check:has(input:disabled) {
+  color: var(--ink-3);
+  cursor: default;
+}
+.check input:disabled {
+  background: var(--track);
 }
 /* 둘 중 하나 고르기 (Seg)와 탭 (Tabs). 회색 홈 안에서 고른 칸만 흰 판으로 떠오른다 */
 .seg {
@@ -1415,9 +1468,6 @@ svg {
 .query > .query__fit {
   flex: 0 1 auto;
   justify-items: start;
-}
-.query > .check {
-  min-height: 44px;
 }
 .query .seg button {
   flex: 1 1 auto;
@@ -1495,7 +1545,7 @@ svg {
   min-width: 0;
 }
 .yr__hd {
-  padding: 4px 4px 6px;
+  padding: 0 0 4px;
 }
 .yr__top {
   display: flex;
@@ -1539,8 +1589,8 @@ svg {
   align-items: center;
   flex-wrap: wrap;
   gap: 2px 8px;
-  font-size: var(--fs-2);
-  font-weight: 700;
+  font-size: var(--fs-3);
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 .sem__name small {
@@ -1606,7 +1656,7 @@ svg {
 }
 /* 칸의 바탕과 색이 비슷한 이름표와 버튼은 흰 바탕에 놓는다 */
 .sem .tag--is,
-.sem--now .tag--js,
+.sem .tag--js,
 .sem .btn:not(.btn--pri, .btn--quiet, .btn--danger),
 .sem .field select {
   background-color: var(--white);
@@ -1643,13 +1693,11 @@ svg {
   min-width: 0;
 }
 .crs__name small {
-  margin-left: 4px;
   font-size: var(--fs-1);
   color: var(--ink-3);
   white-space: nowrap;
 }
 .crs__name .badge {
-  margin-left: 6px;
   vertical-align: 1px;
 }
 .crs__credit {
@@ -1715,24 +1763,6 @@ svg {
 }
 .cf-is {
   fill: var(--c-is);
-}
-.cs-pg {
-  stroke: var(--c-pg);
-}
-.cs-sg {
-  stroke: var(--c-sg);
-}
-.cs-jg {
-  stroke: var(--c-jg);
-}
-.cs-jp {
-  stroke: var(--c-jp);
-}
-.cs-js {
-  stroke: var(--c-js);
-}
-.cs-is {
-  stroke: var(--c-is);
 }
 /* 범례의 색 칸 */
 .sw {
@@ -1824,7 +1854,6 @@ svg {
   font-weight: 700;
 }
 .meter__name small {
-  margin-left: 4px;
   font-size: var(--fs-1);
   font-weight: 400;
   color: var(--ink-3);
@@ -1998,7 +2027,7 @@ svg {
   stroke: var(--blue);
   stroke-width: 2;
 }
-/* 이수구분 범례: 이름표, 이름, 학점 */
+/* 이수구분 범례: 막대와 같은 색의 점, 이름, 학점 */
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -2018,9 +2047,6 @@ svg {
   font-weight: 700;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
-}
-.legend .legend__sum {
-  margin-left: auto;
 }
 /* 표로 보기 */
 .tv__btn {
@@ -2123,15 +2149,8 @@ svg {
   }
 }
 
-/* 학생 띠: 세 묶음이 한 줄에 들어가지 않는 폭부터 전체 학기를 한 줄로 내려 폭을 다 쓴다 */
 @media (max-width: 1139px) {
-  .stu__terms {
-    width: 100%;
-  }
   .terms li {
-    flex: 1 1 0;
-    width: auto;
-    min-width: 0;
     height: 40px;
   }
   /* 초과학기까지 열 칸이 넘으면 두 자리 숫자가 쪼개지지 않게 틈을 줄인다 */
@@ -2147,6 +2166,10 @@ svg {
   /* 메뉴는 화면 아래의 탭 막대가 된다. 고른 칸은 채운 아이콘과 파란 글이다 */
   :root {
     --tab-h: calc(62px + env(safe-area-inset-bottom));
+  }
+  /* Tab으로 옮긴 초점이 머리와 탭 막대 뒤에 숨지 않게 한다 */
+  html {
+    scroll-padding: 70px 0 calc(var(--tab-h) + 16px);
   }
   .hd__in {
     grid-template-columns: 1fr auto;
@@ -2168,7 +2191,7 @@ svg {
     height: var(--tab-h);
     padding: 5px max(6px, env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
     border-top: 1px solid rgba(0, 0, 0, 0.08);
-    background: rgba(255, 255, 255, 0.86);
+    background: rgba(255, 255, 255, 0.94);
     -webkit-backdrop-filter: saturate(180%) blur(22px);
     backdrop-filter: saturate(180%) blur(22px);
   }
@@ -2202,6 +2225,10 @@ svg {
   .site--bare {
     padding-bottom: 0;
   }
+  .pg__slot {
+    order: 3;
+    width: 100%;
+  }
   .cols--7-5 {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2218,6 +2245,9 @@ svg {
   .field select,
   .field textarea {
     font-size: var(--fs-3);
+  }
+  .field textarea {
+    resize: none;
   }
   .tv__btn {
     min-height: 44px;
@@ -2276,16 +2306,52 @@ svg {
   .stu__terms-key {
     gap: 2px 8px;
   }
+  /* 학업 현황이 아닌 화면은 학기와 「변경」, 학번과 트랙만 두 줄로 */
+  .stu--brief {
+    gap: 6px;
+    padding: 12px 12px 14px 18px;
+  }
+  .stu--brief .stu__main {
+    display: flex;
+    flex-wrap: nowrap;
+  }
+  .stu--brief .stu__state {
+    order: 1;
+  }
+  .stu--brief .stu__edit {
+    order: 2;
+  }
+  .stu--brief .stu__sem {
+    font-size: 20px;
+    white-space: nowrap;
+  }
+  .stu--brief .stu__facts {
+    display: flex;
+    gap: 0 10px;
+    font-size: var(--fs-1);
+    color: var(--ink-2);
+  }
+  .stu--brief .stu__facts dt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .stu--brief .stu__facts dd {
+    font-size: var(--fs-1);
+    font-weight: 400;
+  }
+  .stu--brief .stu__cal,
+  .stu--brief .stu__terms {
+    display: none;
+  }
 
   .pg {
     margin: 28px 0 14px;
   }
   .pg h1 {
     font-size: 32px;
-  }
-  .pg__slot {
-    order: 3;
-    width: 100%;
   }
   .pg__fact {
     width: 100%;
@@ -2390,19 +2456,12 @@ svg {
   .legend {
     gap: 8px 14px;
   }
-  .legend .legend__sum {
-    margin-left: 0;
-  }
 
   .board {
     grid-template-columns: minmax(0, 1fr);
   }
   .ft {
     margin-top: 40px;
-  }
-  .ft__note {
-    margin-left: 0;
-    width: 100%;
   }
 
   .confirm__btns .btn {

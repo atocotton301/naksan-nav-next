@@ -32,12 +32,15 @@
     --red: #000;
     --red-soft: #e9e9e9;
     --on-navy: #444;
-    --c-pg: #1a1a1a;
-    --c-sg: #a6a6a6;
-    --c-jg: #595959;
-    --c-jp: #c9c9c9;
-    --c-js: #333;
-    --c-is: #8c8c8c;
+    --c-pg: #111;
+    --c-sg: #bcbcbc;
+    --c-jg: #454545;
+    --c-jp: #dedede;
+    --c-js: #757575;
+    --c-is: #9b9b9b;
+    --vio: #595959;
+    --vio-1: #333;
+    --vio-3: #ececec;
     --fs-5: 20px;
     --fs-6: 30px;
     --gap: 10pt;
@@ -217,15 +220,6 @@
     background: #fff;
     color: #000;
   }
-  /* 계획 막대의 테두리는 이수구분과 상관없이 검게 긋는다 (옅은 회색 빗금이 흐려지지 않게) */
-  .cs-pg,
-  .cs-sg,
-  .cs-jg,
-  .cs-jp,
-  .cs-js,
-  .cs-is {
-    stroke: #1a1a1a;
-  }
   /* 「표로 보기」와 접어 둔 학기는 펼쳐서 찍는다 */
   .tv__body[hidden],
   .sem > div[hidden] {
@@ -272,6 +266,12 @@
   .h3,
   figcaption {
     break-after: avoid;
+  }
+  /* 표의 마지막 줄이나 맨 끝 안내 글만 다음 쪽에 혼자 남지 않게 앞 줄과 붙인다 */
+  tbody tr:nth-last-child(-n + 2),
+  tfoot tr,
+  .page > .note:last-child {
+    break-before: avoid;
   }
   /* 버튼만 들어 있던 학기 상자 바닥 줄은 빈 줄로 남지 않게 */
   .sem__foot:not(:has(> :not(button):not(.btn))) {

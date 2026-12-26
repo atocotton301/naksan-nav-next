@@ -425,7 +425,7 @@ function Designer() {
 
           <div className="field">
             <span>시작 학기 과목</span>
-            <label className={`check au-switch ${startCount > 0 ? "" : "is-off"}`}>
+            <label className="check au-switch">
               <input type="checkbox" checked={draft.keepStart} disabled={startCount === 0} onChange={(e) => setKeep(e.target.checked)} />
               담은 과목 유지
             </label>

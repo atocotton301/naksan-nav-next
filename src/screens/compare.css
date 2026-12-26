@@ -12,13 +12,13 @@
 }
 .cp-s1,
 .cp-s2 {
-  --cp: var(--c-jg);
-  --cp-soft: var(--l-jg);
-  --cp-ink: var(--d-jg);
+  --cp: var(--vio);
+  --cp-soft: var(--vio-3);
+  --cp-ink: var(--vio-1);
 }
 /* 후보가 둘이면 둘째는 한 단계 진한 보라. 그래프에서 겹친 두 선이 갈린다 */
 .cp-s2 {
-  --cp: var(--d-jg);
+  --cp: var(--vio-1);
 }
 .cp-f {
   fill: var(--cp);
@@ -984,7 +984,7 @@
 
 /* 인쇄: 비교표와 인정 변화 표는 넓은 화면의 꼴로 찍는다 */
 @media print {
-  /* 인쇄 색에서는 지금 트랙이 검정이다. 후보는 한 단계 옅은 회색으로 가른다 (--c-jg는 print.css가 회색으로 바꾼다) */
+  /* 인쇄 색에서는 지금 트랙이 검정이다. 후보는 한 단계 옅은 회색으로 가른다 (--vio는 print.css가 회색으로 바꾼다) */
   .cp-s1,
   .cp-s2 {
     --cp-soft: #fff;

@@ -304,9 +304,6 @@
 .rm-plan .panel__aside {
   gap: 8px 10px;
 }
-.rm-plan .yr__hd {
-  padding: 0 0 4px;
-}
 /* 학기 칸. 지난 학기는 옅은 회색, 지금 학기는 옅은 파랑, 앞으로의 학기는 흰 바탕에 점선이다 */
 .rm-plan .rm-todo {
   border: 1.5px dashed #c9c9d0;
@@ -316,21 +313,12 @@
   position: relative;
   padding: 12px 14px;
 }
-.rm-plan .sem__name {
-  font-size: var(--fs-3);
-  font-weight: 800;
-}
 .rm-plan .crs {
   padding-left: 14px;
   padding-right: 14px;
 }
 .rm-plan .sem__empty {
   padding: 2px 14px 14px;
-}
-/* 이름표와 단추의 옅은 색이 칸의 바탕과 겹치는 자리는 흰색으로 띄운다 */
-.rm-plan .sem .tag--is,
-.rm-plan .sem--now .tag--js {
-  background: var(--white);
 }
 .rm-plan .rm-todo .tag--is {
   background: var(--l-is);

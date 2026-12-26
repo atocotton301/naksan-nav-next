@@ -4,9 +4,9 @@
   --me-1: #0050a8;
   --me: var(--accent);
   --me-3: #e6f2ff;
-  --you-1: var(--d-jg);
-  --you: var(--c-jg);
-  --you-3: var(--l-jg);
+  --you-1: var(--vio-1);
+  --you: var(--vio);
+  --you-3: var(--vio-3);
   --both: #c8d1fa;
   --none: #c9c9d0;
 }
@@ -27,7 +27,7 @@
   --g: var(--accent);
 }
 .pr-g--t2 {
-  --g: var(--c-jg);
+  --g: var(--vio);
 }
 .pr-g--gen {
   --g: #75757b;

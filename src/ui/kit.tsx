@@ -5,6 +5,7 @@ import { catOf, type RequirementItem } from "../lib/chartData";
 import type { Progress, RequirementStatus, TrackProgress } from "../lib/requirements";
 import type { Category, Course, Student } from "../types";
 import { Icon, type IconName } from "./icons";
+import { CourseName } from "./words";
 
 /* ───────── 이름표 ───────── */
 
@@ -606,8 +607,7 @@ export function CourseRow({
     <li className="crs">
       <CatTag category={category} short />
       <span className="crs__name">
-        {name}
-        {badges}
+        {typeof name === "string" ? <CourseName name={name} /> : name} {badges}
       </span>
       <span className="crs__credit">{credits}학점</span>
       {sub && <span className="crs__sub">{sub}</span>}
