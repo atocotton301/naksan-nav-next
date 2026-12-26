@@ -1,617 +1,624 @@
-/* 제2트랙 비교. 대학 홈페이지의 비교표 문법을 쓴다.
-   색과 선은 app.css 토큰만 쓴다. 그림자와 둥근 모서리와 움직이는 효과는 넣지 않는다.
-   main.tsx에서 app.css가 이 파일보다 뒤에 실린다. 공통 클래스의 값을 고칠 때는 클래스를 겹쳐 써서 무게를 올린다. */
+/* 트랙 비교. 조건 띠, 묶음 막대와 표, 인정 변화 표, 누적 학점 선, 계획 보드, 다른 트랙 찾기.
+   판, 표, 탭, 학기 칸, 과목 줄, 그래프 글자의 모양은 공용(app.css)이다. 여기서는 놓는 자리와 이 화면에만 있는 것만 정한다.
+   색과 글자 크기는 app.css의 변수만 쓴다. 이 파일은 app.css보다 먼저 실려서 공용 부품을 고칠 때는 부모를 붙인다. */
 
-/* ───────── 비교 조건: 조회 띠는 app.css의 .query (자동 설계와 같은 모양). 아래는 계산 기준 한 줄 ───────── */
-.cp-basis {
-  overflow: hidden;
-  font-size: 15px;
+/* ───────── 트랙의 색: 한 파랑 계열의 명도 단계. 0 지금, 1 후보, 2 둘째 후보 ───────── */
+.cp-b0 {
+  background: var(--navy);
+}
+.cp-b1 {
+  background: var(--blue);
+}
+.cp-b2 {
+  background: var(--sky);
+}
+.cp-f0 {
+  fill: var(--navy);
+}
+.cp-f1 {
+  fill: var(--blue);
+}
+.cp-f2 {
+  fill: var(--sky);
+}
+.cp-fneed {
+  fill: var(--track);
+}
+.cp-k0 {
+  stroke: var(--navy);
+}
+.cp-k1 {
+  stroke: var(--blue);
+}
+.cp-k2 {
+  stroke: var(--sky);
+}
+/* 색 칸. 글 옆에 놓는다 */
+.cp-dot {
+  display: inline-block;
+  flex: none;
+  align-self: center;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+/* 판정의 글자색. 뜻은 글이 말한다 */
+.cp-v--ok {
+  font-weight: 500;
+  color: var(--blue);
+}
+.cp-v--bad {
+  font-weight: 500;
+  color: var(--red);
+}
+.cp-v--hold {
+  font-weight: 500;
   color: var(--ink-2);
 }
-/* 칸마다 왼쪽에 세로줄을 둔다. 줄의 첫 칸은 세로줄이 바깥으로 나가서 잘린다 */
-.cp-basis dl {
+.cp-z {
+  color: var(--ink-3);
+}
+.cp-warn {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+/* ───────── 비교 조건: 조건 띠는 공용 .query. 아래는 계산 기준 한 줄 ───────── */
+.cp-facts {
   display: flex;
   flex-wrap: wrap;
-  row-gap: 6px;
-  margin-left: -15px;
+  gap: 2px 24px;
+  font-size: var(--fs-2);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
 }
-.cp-basis dl > div {
+.cp-facts > div {
   display: flex;
   gap: 6px;
-  padding: 0 14px;
-  border-left: 1px solid var(--line-strong);
-  line-height: 1.3;
 }
-.cp-basis dd {
+.cp-facts dd {
   font-weight: 700;
   color: var(--ink);
 }
 
-/* ───────── 공통: 구역 자리, 글, 판정 이름표, 트랙 탭 ───────── */
+/* ───────── 비교 결과 ───────── */
+/* 「비교에 추가」를 누르면 이 자리로 올라온다 */
 .cp-anchor {
   min-width: 0;
-  scroll-margin-top: 16px;
+  scroll-margin-top: 12px;
 }
-/* 판정 이름표: 색을 채운 작은 네모. 뜻은 안의 글이 말한다 */
-.cp-tag {
-  display: inline-block;
-  padding: 1px 8px;
-  border-radius: 2px;
-  background: var(--ok);
-  font-size: 13.5px;
+.cp-wait {
+  display: grid;
+  gap: 2px;
+  padding: 4px 0 8px;
+}
+.cp-wait b {
+  font-size: var(--fs-5);
   font-weight: 700;
-  line-height: 1.6;
-  color: var(--on-brand);
+  line-height: 1.3;
+  color: var(--ink-2);
 }
-.cp-tag--warn {
-  background: var(--warn);
+.cp-wait span {
+  font-size: var(--fs-2);
+  color: var(--ink-2);
 }
-.cp-tag--bad {
-  background: var(--bad);
+/* 트랙 이름 줄: 색 칸, 지금·후보, 이름, 소속 */
+.cp-series {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 28px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-2);
 }
-.cp-tabs button {
+.cp-series li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  min-width: 0;
+}
+.cp-series b {
+  font-weight: 700;
+}
+.cp-series small {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+/* 왼쪽 묶음 막대, 오른쪽 같은 숫자의 표 */
+.cp-result {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: start;
+  gap: 20px 36px;
+  min-width: 0;
+}
+/* 트랙이 셋이면 표에 폭을 더 준다 */
+.cp-result--3 {
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+}
+.cp-bars .chart__plot {
+  max-width: 640px;
+}
+.cp-bars svg {
+  display: block;
+  max-width: 100%;
+}
+/* 요건 이름 */
+.cp-bars .cp-gt {
+  font-weight: 700;
+}
+.cp-bars .key {
+  margin-top: 10px;
+}
+/* 공용 .chart svg는 그림을 칸 폭에 맞춘다. 색 칸은 제 크기로 둔다 */
+.cp-bars .key svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* 비교표: 트랙이 열이다. 칸마다 값 아래에 작은 글 한 줄 */
+.cp-cmp {
+  table-layout: fixed;
+}
+.cp-cmp th:first-child {
+  width: 27%;
+  word-break: keep-all;
+}
+.tbl.cp-cmp thead th {
+  vertical-align: bottom;
+  white-space: normal;
+}
+.cp-vs__role {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-2);
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.cp-cmp thead th small {
+  display: block;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.cp-cmp td.n {
+  white-space: normal;
+  word-break: keep-all;
+}
+.cp-cmp td b {
+  font-weight: 700;
+}
+.cp-nb {
+  white-space: nowrap;
+}
+.cp-cmp td small,
+.cp-cmp td em {
+  display: block;
+  font-style: normal;
+  font-size: var(--fs-1);
+}
+/* 구분 / 기준 / 지금 / 후보 */
+.cp-vs thead th:nth-child(2) {
+  width: 13%;
+}
+/* 기준에 못 미치는 칸 */
+.cp-vs td.cp-lack {
+  background: var(--red-soft);
+}
+/* 맨 아래 판정 줄: 칸 바탕색과 글자가 판정을 말한다 */
+.cp-vs tfoot th,
+.cp-vs tfoot td {
+  border-top: 1px solid var(--ink);
+  border-bottom-color: var(--ink);
+}
+.cp-vs tfoot td b {
+  font-size: var(--fs-3);
+  line-height: 1.3;
+}
+/* 트랙이 셋이면 칸이 좁아서 「정규 학기 내」를 판정 위에 한 줄로 적는다 */
+.cp-result--3 .cp-j__lead {
+  display: block;
+  font-size: var(--fs-1);
+  font-weight: 500;
+}
+.cp-vs tfoot .cp-j--ok {
+  background: var(--soft);
+  color: var(--blue);
+}
+.cp-vs tfoot .cp-j--bad {
+  background: var(--red-soft);
+  color: var(--red);
+}
+.cp-vs tfoot .cp-j--hold {
+  color: var(--ink);
+}
+.cp-vs tfoot td small {
+  color: var(--ink-2);
+}
+/* 트랙 바꾸기 버튼 줄 */
+.cp-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 후보 고르는 탭: 「후보 1」 아래에 트랙 이름 */
+.tabs.cp-tabs button {
   display: grid;
   justify-items: center;
   align-content: center;
-  line-height: 1.35;
+  padding: 6px 8px;
+  line-height: 1.3;
 }
-.cp-tabs b {
-  font-weight: inherit;
-}
-.cp-tabs small {
-  font-size: 13.5px;
-  font-weight: 500;
+.cp-tabs button small {
+  font-size: var(--fs-1);
+  font-weight: 400;
   color: var(--ink-3);
-}
-@media (max-width: 639px) {
-  /* 폰에서는 한 줄에 둘씩 놓는다. 셋을 한 줄에 두면 트랙 이름이 낱말 중간에서 끊긴다 */
-  .tabs.cp-tabs {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .tabs.cp-tabs button {
-    padding-inline: 8px;
-    font-size: 15px;
-  }
+  word-break: keep-all;
 }
 
-/* ───────── 트랙별 결론: 트랙이 열이고 항목이 줄인 비교표 ───────── */
-.table.cp-vs {
-  table-layout: fixed;
+/* ───────── 이수 과목 인정 변화 ───────── */
+.cp-mv th small.only-n {
+  display: none;
 }
-.table.cp-vs th,
-.table.cp-vs td {
-  padding: 14px 16px;
-  vertical-align: top;
-}
-.table.cp-vs thead th {
-  white-space: normal;
-}
-/* 가장 긴 항목 이름(일반선택으로 바뀌는 학점)이 한 줄에 들어가는 폭 */
-.cp-vs__corner {
-  width: 184px;
-}
-.table.cp-vs tbody th,
-.table.cp-vs tfoot th {
-  background: var(--th);
-  font-weight: 700;
-}
-.cp-vs__role,
-.cp-vs__name,
-.cp-vs__unit {
-  display: block;
-}
-.cp-vs__role {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--ink-3);
-}
-.cp-vs__role.is-now {
-  color: var(--brand);
-}
-.cp-vs__name {
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.35;
-}
-.cp-vs__unit {
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--ink-3);
-}
-/* 칸 안의 글: 값 한 줄과 그 아래 덧붙이는 줄 */
-.cp-val,
-.cp-lead,
-.cp-more {
-  display: block;
-}
-.cp-val {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--ink);
-}
-/* 칸의 값은 숫자든 날짜든 같은 크기로 쓴다 */
-.cp-val b,
-b.cp-val {
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.4;
-}
-.cp-val b {
-  margin-right: 1px;
-  font-variant-numeric: tabular-nums;
-}
-.cp-lead {
-  margin-top: 8px;
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.4;
-  color: var(--ink);
-}
-.cp-more {
-  font-size: 15px;
-  color: var(--ink-2);
-}
-.cp-val .req__ok,
-.cp-val .req__short {
-  margin-left: 6px;
-  font-size: 15px;
-  white-space: nowrap;
-}
-/* 묶음 이름 줄: 제2트랙 요건. 이름은 왼쪽 머리 칸에 두고 읽는 법은 오른쪽 칸에 적는다 */
-.table.cp-vs .cp-vs__group th,
-.table.cp-vs .cp-vs__group td {
-  padding-top: 10px;
-  padding-bottom: 10px;
-  vertical-align: middle;
-}
-.table.cp-vs .cp-vs__group td {
-  color: var(--ink-2);
-}
-/* 묶음에 딸린 줄은 한 칸 들여 쓰고 이름을 보통 굵기로 둔다 */
-.table.cp-vs .cp-vs__sub th {
-  padding-left: 28px;
-  font-weight: 500;
-  color: var(--ink-2);
-}
-.cp-short {
-  display: grid;
-  gap: 8px;
-}
-.cp-short li {
-  display: grid;
-  gap: 1px;
-}
-.cp-short b {
-  font-size: 15px;
-  color: var(--bad);
-}
-.cp-short span {
-  font-size: 15px;
-  color: var(--ink-2);
-}
-.table.cp-vs tfoot th,
-.table.cp-vs tfoot td {
-  vertical-align: middle;
-}
-.cp-vs .btn {
-  white-space: normal;
-}
-/* 확인 상자는 app.css의 .confirm (학업계획의 비우기 확인과 같은 모양). 채우지 못하는 트랙이면 한 줄을 더 적는다 */
-.confirm .cp-warn {
-  font-weight: 700;
-  color: var(--bad);
-}
-
-/* ───────── 이미 들은 제2트랙 과목 ───────── */
-.cp-moves {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-}
-.cp-moves .h3 small {
-  margin-left: 4px;
-  font-size: 13.5px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  color: var(--ink-3);
+.cp-mv thead th small {
+  font-weight: 400;
 }
 .cp-fate {
-  font-weight: 600;
-  color: var(--ink-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
-.cp-fate--ok {
+.cp-fate b {
   font-weight: 700;
-  color: var(--ok);
-}
-.cp-moves__credit {
-  width: 6em;
-}
-.cp-moves__fate {
-  width: 46%;
-}
-.cp-moves__table .cat {
-  margin-left: 4px;
-  vertical-align: 1px;
 }
 
-/* ───────── 학기 줄 맞춤 계획판 ───────── */
-.cp-legend {
+/* ───────── 누적 학점 ───────── */
+.cp-line {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.cp-line--plan {
+  stroke-linecap: butt;
+  stroke-dasharray: 6 5;
+}
+.cp-pt--done {
+  stroke: var(--white);
+  stroke-width: 1.5;
+}
+.cp-pt--plan {
+  fill: var(--white);
+  stroke-width: 2;
+}
+.cp-cum .tv .tbl small {
+  margin-left: 2px;
+}
+
+/* ───────── 학기별 계획: 트랙마다 학년 열 보드 하나 ───────── */
+.cp-marks {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 20px;
-  font-size: 14.5px;
-  color: var(--ink-2);
+  gap: 2px 20px;
+  font-size: var(--fs-1);
+  color: var(--ink-3);
 }
-.cp-legend li {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
+.cp-marks > div {
+  display: flex;
   gap: 6px;
 }
-.cp-legend b {
-  font-size: 13.5px;
-  color: var(--bad);
-}
-/* 과목 줄의 이름을 풀이할 때는 본문 색으로 쓴다 */
-.cp-legend b.is-plain {
+.cp-marks dt {
+  font-weight: 500;
   color: var(--ink);
 }
-.cp-board {
+.cp-marks dt.cp-mark {
+  color: var(--blue);
+}
+.cp-boards {
   display: grid;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
   min-width: 0;
 }
-.cp-board__row {
-  display: grid;
-  grid-template-columns: repeat(var(--cp-n, 1), minmax(0, 1fr));
-  gap: 12px;
-  align-items: stretch;
+.cp-boards--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.cp-colhead {
+.cp-boards--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* 머리 줄과 보드 두 칸. 줄 높이를 옆 계획과 맞춰서 보드가 같은 높이에서 시작한다 */
+.cp-plan {
   display: grid;
-  gap: 2px;
-  justify-items: start;
-  align-content: start;
+  grid-row: span 2;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+  gap: 8px;
   min-width: 0;
-  padding: 12px 14px;
-  border-top: 2px solid var(--rule);
-  border-bottom: 1px solid var(--line);
 }
-.cp-colhead small {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--ink-3);
-}
-.cp-colhead b {
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.35;
-}
-.cp-colhead .cp-tag {
-  margin-top: 4px;
-}
-/* 같은 줄의 학기 상자를 같은 높이로 맞춘다 */
-.cp-cell {
+.cp-plan__hd {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
 }
-.cp-cell > .sem {
-  flex: 1 1 auto;
+.cp-plan__who {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  font-size: var(--fs-3);
+  font-weight: 500;
 }
-.sem.cp-sem--none {
-  background: var(--surface-2);
+.cp-plan__who b {
+  font-weight: 700;
 }
-.cp-sum,
-.cp-hidden {
-  padding: 8px 14px;
-  font-size: 13.5px;
-  color: var(--ink-2);
+.cp-plan__v {
+  font-size: var(--fs-1);
 }
-.cp-sum {
-  border-bottom: 1px solid var(--line);
-  font-weight: 600;
+/* 학년 열의 수는 계획 칸의 폭이 정한다. 열 사이 줄은 틈으로 비치는 바탕색이다 */
+.cp-plan .board {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--line);
 }
-.cp-hidden {
-  border-top: 1px solid var(--line);
-  color: var(--ink-3);
+.cp-plan .board .yr {
+  flex: 1 1 250px;
+  border: 0;
+  background: var(--white);
 }
-/* 과목 줄이 하나도 없으면 위의 요약 줄과 선이 겹친다 */
-.cp-sum + .cp-hidden {
-  border-top: 0;
+/* 지금 계획에 없는 과목 */
+.cp-plan .crs:has(.cp-mark) {
+  background: var(--soft);
 }
+.cp-plan .crs__name .cp-mark,
+.cp-plan .sem__agg .cp-n--new {
+  font-weight: 500;
+  color: var(--blue);
+}
+/* 지금 계획에만 있는 과목 */
 .cp-drop {
-  display: grid;
-  gap: 4px;
-  font-size: 14.5px;
+  font-size: var(--fs-1);
   color: var(--ink-2);
 }
-.cp-drop > b {
-  font-size: 13.5px;
-  color: var(--bad);
+.cp-drop b {
+  font-weight: 700;
+  color: var(--ink);
 }
-.cp-drop ul {
-  display: grid;
-  gap: 2px;
+.cp-drop li {
+  padding-left: 10px;
 }
 .cp-drop small {
-  font-size: 13.5px;
   color: var(--ink-3);
-  white-space: nowrap;
+}
+.cp-hidden {
+  padding: 6px 16px 12px;
+  font-size: var(--fs-1);
+  color: var(--ink-3);
 }
 
 /* ───────── 다른 트랙 찾기 ───────── */
+.cp-find--closed .panel__hd {
+  margin-bottom: 0;
+}
 .cp-find__body {
   display: grid;
-  gap: 14px;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
-/* 거르기 탭은 글 길이만큼 폭을 나눠서 좁은 폭에서도 한 줄에 놓는다 */
-.tabs.cp-find__filter button {
-  flex: 1 1 auto;
-  white-space: nowrap;
-}
-.cp-find__count {
-  font-size: 14.5px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  color: var(--ink-2);
-}
-.cp-find__name .badge {
-  margin-left: 6px;
-  vertical-align: 1px;
-}
-.cp-find__unit {
-  color: var(--ink-2);
-}
-.cp-find__lab {
+.cp-find__body[hidden] {
   display: none;
 }
-.table.cp-find__table .cp-find__act {
+.cp-find__bar {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.cp-find__bar .tabs {
+  flex: 0 1 420px;
+  border-bottom: 0;
+}
+.cp-find__count {
+  align-self: center;
+  margin-left: auto;
+  font-size: var(--fs-1);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cp-find__count b {
+  font-weight: 700;
+  color: var(--ink);
+}
+.cp-find__name small {
+  margin-left: 6px;
+}
+.cp-find__tbl .cp-find__unit {
+  font-size: var(--fs-1);
+  color: var(--ink-2);
+}
+.cp-find__tbl .cp-find__act {
   width: 1%;
   text-align: right;
   white-space: nowrap;
 }
-.cp-v {
-  font-weight: 700;
-  white-space: nowrap;
-  color: var(--ink-3);
-}
-.cp-v--ok {
-  color: var(--ok);
-}
-.cp-v--warn {
-  color: var(--warn);
-}
-.cp-v--bad {
-  color: var(--bad);
-}
-
-/* ───────── 전제와 확인할 곳 ───────── */
-.cp-where {
-  display: grid;
-  gap: 10px;
-  padding-top: 8px;
-}
-.cp-where .table--info tbody th {
-  width: 17em;
-}
-/* 전화번호는 숫자 중간에서 줄이 바뀌지 않게 한다 */
-.cp-tel {
+.cp-find__verdict {
   white-space: nowrap;
 }
-.cp-tel i {
-  font-style: normal;
-  white-space: pre;
+/* 좁은 화면에서만 숫자 앞뒤에 붙는 이름 */
+.cp-lab {
+  display: none;
 }
 
-/* ───────── 좁은 폭 ───────── */
-@media (max-width: 959px) {
-  /* 위에 붙어 있는 메뉴 줄에 제목이 가리지 않게 한다 */
-  .cp-anchor {
-    scroll-margin-top: 62px;
-  }
-  .cp-vs__corner {
-    width: 140px;
-  }
-  .table.cp-vs th,
-  .table.cp-vs td {
-    padding: 12px;
-  }
-  .table.cp-vs .cp-vs__sub th {
-    padding-left: 20px;
+/* ───────── 비교 전제, 확인처 ───────── */
+.cp-info tbody th {
+  width: 9.5em;
+  word-break: keep-all;
+}
+.cp-info td {
+  color: var(--ink-2);
+}
+.cp-info .cp-tel {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 899px) {
+  .cp-result {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
-/* 다른 트랙 찾기: 959px 아래에서는 표의 줄을 격자로 그린다 */
-@media (max-width: 959px) {
-  .table.cp-find__table,
-  .cp-find__table thead,
-  .cp-find__table tbody {
+
+@media (max-width: 719px) {
+  .cp-series {
+    gap: 4px 20px;
+    padding-bottom: 12px;
+  }
+  /* 표의 칸이 좁아서 머리에는 「지금」「후보」만 적는다. 색과 이름은 위의 트랙 이름 줄에 있다 */
+  .cp-vs thead .cp-dot {
+    display: none;
+  }
+  .cp-cmp th:first-child {
+    width: 30%;
+  }
+  .cp-vs thead th:nth-child(2) {
+    width: 12%;
+  }
+  .cp-cmp thead th small.only-w {
+    display: none;
+  }
+  .cp-vs tfoot td b {
+    font-size: var(--fs-2);
+  }
+  /* 「정규 학기 내」는 판정 줄의 머리에 한 번만 적는다 */
+  .cp-vs .cp-j__lead {
+    display: none;
+  }
+  /* 트랙이 셋이면 이름 칸을 줄이고 칸 사이를 좁힌다 */
+  .cp-cmp--3 th:first-child {
+    width: 24%;
+  }
+  .cp-vs.cp-cmp--3 thead th:nth-child(2) {
+    width: 10%;
+  }
+  .tbl.cp-cmp--3 th,
+  .tbl.cp-cmp--3 td {
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+  /* 졸업 시점 표는 기준 칸이 없어서 이름 칸을 더 줄인다 (「2029년 2월」이 한 줄에 들어가게) */
+  .cp-cum .cp-cmp--3 th:first-child {
+    width: 22%;
+  }
+  .cp-cum .tbl.cp-cmp--3 td {
+    padding-right: 2px;
+    padding-left: 2px;
+  }
+  .cp-acts .btn {
+    flex: 1 1 100%;
+    min-width: 0;
+    white-space: normal;
+  }
+  .cp-mv th small.only-n {
     display: block;
   }
-  .cp-find__table tr {
-    display: grid;
-    align-items: center;
-    border-bottom: 1px solid var(--line);
-  }
-  .table.cp-find__table th,
-  .table.cp-find__table td {
-    padding: 0;
+  .cp-find__bar {
+    flex-wrap: wrap;
+    gap: 0;
     border-bottom: 0;
   }
-  .table.cp-find__table .cp-find__act {
-    width: auto;
+  .cp-find__bar .tabs {
+    flex: 1 1 100%;
+    border-bottom: 1px solid var(--line);
   }
-  .cp-find__table tbody .cp-find__unit {
-    font-size: 13.5px;
-    color: var(--ink-3);
+  .cp-find__count {
+    padding-top: 10px;
   }
-}
-@media (min-width: 640px) and (max-width: 959px) {
-  /* 소속은 트랙 이름 아래로 내리고 나머지 열은 폭을 정해서 줄을 맞춘다 */
-  .cp-find__table tr {
-    grid-template-columns: minmax(0, 1fr) 5.5em 7.5em 6.5em 6.75em;
-    column-gap: 12px;
-    padding: 10px 12px;
-  }
-  .cp-find__table thead tr {
-    background: var(--th);
-  }
-  .cp-find__table thead .cp-find__unit {
-    display: none;
-  }
-  .cp-find__table tbody .cp-find__name {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .cp-find__table tbody .cp-find__unit {
-    grid-column: 1;
-    grid-row: 2;
-  }
-  .cp-find__table tbody .cp-find__rec {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-  }
-  .cp-find__table tbody .cp-find__gen {
-    grid-column: 3;
-    grid-row: 1 / span 2;
-  }
-  .cp-find__table tbody .cp-find__verdict {
-    grid-column: 4;
-    grid-row: 1 / span 2;
-  }
-  .cp-find__table tbody .cp-find__act {
-    grid-column: 5;
-    grid-row: 1 / span 2;
-  }
-}
-@media (max-width: 639px) {
-  /* 비교표: 항목 이름이 한 줄을 다 쓰고 그 아래에 트랙 칸이 나란히 온다 */
-  .table.cp-vs,
-  .cp-vs thead,
-  .cp-vs tbody,
-  .cp-vs tfoot {
-    display: block;
-  }
-  .cp-vs tr {
-    display: grid;
-    grid-template-columns: repeat(var(--cp-n, 2), minmax(0, 1fr));
-  }
-  .cp-vs .cp-vs__corner {
-    display: none;
-  }
-  .table.cp-vs th,
-  .table.cp-vs td {
-    padding: 10px;
-  }
-  .table.cp-vs tbody th,
-  .table.cp-vs tfoot th {
-    grid-column: 1 / -1;
-    padding: 6px 10px;
-    font-size: 14px;
-  }
-  .table.cp-vs .cp-vs__group td {
-    grid-column: 1 / -1;
-    padding: 8px 10px;
-    font-size: 14px;
-  }
-  .table.cp-vs .cp-vs__sub th {
-    padding-left: 22px;
-  }
-  .cp-vs__name {
-    font-size: 16px;
-  }
-  .cp-val b,
-  b.cp-val {
-    font-size: 17px;
-  }
-  .cp-lead {
-    font-size: 15.5px;
-  }
-  .cp-more,
-  .cp-short b,
-  .cp-short span {
-    font-size: 14px;
-  }
-  .cp-val .req__ok,
-  .cp-val .req__short {
-    display: block;
-    margin-left: 0;
-    font-size: 14px;
-  }
-  .cp-vs .btn {
-    width: 100%;
-    padding-inline: 8px;
-  }
-  .cp-moves__credit {
-    width: 3.4em;
-  }
-  .cp-moves__fate {
-    width: 43%;
-  }
-  .cp-colhead {
-    padding: 10px 12px;
-  }
-
-  /* 다른 트랙 찾기: 한 트랙을 세 줄로 접는다 (이름과 버튼, 소속, 학점과 판정). 표 머리는 읽어 주는 글로만 남긴다 */
-  .cp-find__table thead {
+  /* 다른 트랙 표: 줄마다 이름과 버튼, 소속, 숫자 세 개로 접는다 */
+  .cp-find__tbl thead {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .cp-find__table tbody tr {
-    grid-template-columns: auto auto minmax(0, 1fr) auto;
-    gap: 2px 12px;
-    padding: 12px 0;
-  }
-  .table.cp-find__table tbody th,
-  .table.cp-find__table tbody td {
-    text-align: left;
-  }
-  .cp-find__table tbody .cp-find__name {
-    grid-column: 1 / 4;
-    font-size: 15.5px;
-    font-weight: 700;
-  }
-  .cp-find__table tbody .cp-find__unit {
-    grid-column: 1 / 4;
-    grid-row: 2;
-  }
-  .cp-find__table tbody .cp-find__act {
-    grid-column: 4;
-    grid-row: 1 / span 2;
-  }
-  .cp-find__table tbody .cp-find__rec {
-    grid-column: 1;
-    grid-row: 3;
-  }
-  .cp-find__table tbody .cp-find__gen {
-    grid-column: 2;
-    grid-row: 3;
-  }
-  .cp-find__table tbody .cp-find__verdict {
-    grid-column: 3 / 5;
-    grid-row: 3;
-  }
-  .cp-find__lab {
-    display: inline;
-  }
-  .cp-where .table--info tbody th {
-    width: 46%;
-  }
-  /* 호실과 전화번호를 두 줄로 나눈다. 가운뎃점은 줄 끝에 남지 않게 감춘다 */
-  .cp-tel {
+  .cp-find__tbl,
+  .cp-find__tbl tbody {
     display: block;
   }
-  .cp-tel i {
+  .cp-find__tbl tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name name name act"
+      "unit unit unit act"
+      "rec gen verdict verdict";
+    align-items: center;
+    gap: 2px 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .tbl.cp-find__tbl tbody th,
+  .tbl.cp-find__tbl tbody td {
+    width: auto;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .cp-find__tbl .cp-find__name {
+    grid-area: name;
+  }
+  .cp-find__tbl td.cp-find__unit {
+    grid-area: unit;
+  }
+  .cp-find__tbl td.cp-find__act {
+    grid-area: act;
+  }
+  .cp-find__rec {
+    grid-area: rec;
+  }
+  .cp-find__gen {
+    grid-area: gen;
+  }
+  .cp-find__verdict {
+    grid-area: verdict;
+  }
+  .cp-find__rec,
+  .cp-find__gen,
+  .cp-find__verdict {
+    padding-top: 2px;
+    font-size: var(--fs-1);
+  }
+  .cp-lab {
+    display: inline;
+    color: var(--ink-3);
+  }
+  .cp-info tbody th {
+    width: 7em;
+  }
+}
+
+/* 인쇄: 비교표와 인정 변화 표는 넓은 화면의 꼴로 찍는다 */
+@media print {
+  .cp-vs thead .cp-dot {
+    display: inline-block;
+  }
+  .cp-cmp thead th small.only-w {
+    display: block;
+  }
+  .cp-vs .cp-j__lead {
+    display: inline;
+  }
+  .cp-mv th small.only-n {
+    display: none;
+  }
+  .cp-find--closed {
     display: none;
   }
 }

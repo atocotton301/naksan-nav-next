@@ -1,0 +1,341 @@
+// 학기별 계획. 트랙마다 학년 열 보드(YearCol, SemBox, CourseRow)를 하나씩 그려 나란히 둔다.
+// 넓은 화면은 세 계획까지, 중간은 둘, 핸드폰은 하나를 보이고 나머지는 탭으로 바꿔 본다.
+// 후보 계획에는 지금 트랙 계획과 견준 표시가 붙는다: 신규(지금 계획에 없는 과목), 이동(학기가 바뀐 과목), 제외(지금 계획에만 있는 과목).
+import { useMemo } from "react";
+import { normName } from "../data/hansung";
+import type { PlannedSemester } from "../lib/autoPlan";
+import { CATS, catOf, type CatKey, type YearDatum } from "../lib/chartData";
+import { anchorOf, type TrackCase } from "../lib/trackSwitch";
+import { REGULAR, useApp } from "../state/store";
+import type { Course } from "../types";
+import { YearBar } from "../ui/charts";
+import { Board, CourseRow, Empty, Panel, SemBox, Tabs, useNarrow, YearCol } from "../ui/kit";
+import { broken, fullTitle, pickShown, useMedia, viewOf, type Series } from "./compare-data";
+
+const zeroCats = (): Record<CatKey, number> => Object.fromEntries(CATS.map((c) => [c.key, 0])) as Record<CatKey, number>;
+
+/** 한 학기의 과목 한 줄 */
+interface Item {
+  course: Course;
+  /** new: 지금 계획에 없는 과목. moved: 지금 계획과 학기가 다른 과목 */
+  kind: "new" | "moved" | null;
+  /** 지금 계획에서 놓였던 학기 */
+  from: number | undefined;
+  /** 「달라지는 과목만」에서 남길 과목인지 */
+  changed: boolean;
+}
+
+interface Cell {
+  semester: number;
+  /** 이 계획에 없는 학기면 undefined (지금 계획에만 있는 학기) */
+  s: PlannedSemester | undefined;
+  items: Item[];
+  /** 지금 계획의 이 학기 과목 가운데 이 계획 어디에도 없는 과목 */
+  dropped: Course[];
+  /** 지금 계획의 이 학기 학점. 지금 계획에 없는 학기면 null, 견주지 않으면 undefined */
+  theirs: number | null | undefined;
+}
+
+export function PlanBoards({
+  cases,
+  series,
+  tab,
+  onTab,
+  onlyDiff,
+  onOnlyDiff,
+}: {
+  cases: TrackCase[];
+  series: Series[];
+  tab: string | null;
+  onTab: (trackId: string) => void;
+  onlyDiff: boolean;
+  onOnlyDiff: (on: boolean) => void;
+}) {
+  const { saved, labelOf, calOf } = useApp();
+  const start = saved.current;
+  const narrow = useNarrow();
+  const wide = useMedia("(min-width: 1200px)");
+  const cols = narrow ? 1 : wide ? 3 : 2;
+
+  /** 트랙마다 과목 찾기 표와 과목이 놓인 학기 (과목 이름 → 학기 번호). 두 트랙에 걸친 과목은 id가 달라서 이름으로 견준다 */
+  const info = useMemo(() => new Map(cases.map((c) => [c.ref.track.id, { at: anchorOf(c), byId: new Map(c.courses.map((x) => [x.id, x])) }])), [cases]);
+  const seriesById = new Map(series.map((s) => [s.id, s]));
+
+  const base = cases.find((c) => c.current);
+  const { shown, tabs } = pickShown(cases, cols, tab);
+  /** 견줄 기준. 지금 제2트랙 계획이 있어야 표시를 붙인다 */
+  const basis = base && !broken(base) ? base : undefined;
+  const seen = shown.filter((c) => !c.current && !broken(c));
+  /** 지금 트랙 열에서 견줄 후보. 지금 트랙만 보일 때는 비교 중인 모든 후보와 견준다 */
+  const others = seen.length ? seen : cases.filter((c) => !c.current && !broken(c));
+  const hiding = onlyDiff && !!basis;
+
+  const coursesAt = (c: TrackCase, semester: number): Course[] => {
+    const byId = info.get(c.ref.track.id)?.byId;
+    const s = c.final.semesters.find((x) => x.semester === semester);
+    return s && byId ? s.courseIds.flatMap((id) => byId.get(id) ?? []) : [];
+  };
+  /** 그 트랙 계획에서 이 과목이 놓인 학기. 없으면 undefined */
+  const whereIn = (c: TrackCase, course: Course) => info.get(c.ref.track.id)?.at[normName(course.name)];
+
+  const cellOf = (c: TrackCase, semester: number): Cell => {
+    const s = c.final.semesters.find((x) => x.semester === semester);
+    const compared = basis && !c.current ? basis : undefined;
+    const dropped = compared ? coursesAt(compared, semester).filter((x) => whereIn(c, x) === undefined) : [];
+    const items = coursesAt(c, semester).map((course): Item => {
+      if (compared) {
+        const was = whereIn(compared, course);
+        const kind = was === undefined ? "new" : was !== semester ? "moved" : null;
+        return { course, kind, from: was, changed: kind !== null };
+      }
+      // 지금 트랙 열: 보이는 후보 가운데 하나라도 이 과목이 빠지거나 옮겨졌는지
+      return { course, kind: null, from: undefined, changed: !c.current || others.some((o) => whereIn(o, course) !== semester) };
+    });
+    const their = compared?.final.semesters.find((x) => x.semester === semester);
+    return { semester, s, items, dropped, theirs: compared ? (their ? their.credits + their.free : null) : undefined };
+  };
+
+  /** 한 계획의 학기들. 지금 계획에만 있는 학기도 빠지는 과목이 있으면 넣는다 */
+  const cellsOf = (c: TrackCase): Cell[] => {
+    const own = c.final.semesters.map((s) => s.semester);
+    const extra = basis && !c.current ? basis.final.semesters.map((s) => s.semester).filter((i) => !own.includes(i)) : [];
+    return [...own, ...extra]
+      .sort((a, b) => a - b)
+      .map((i) => cellOf(c, i))
+      .filter((cell) => cell.s || cell.dropped.length > 0);
+  };
+
+  /** 학년 묶음. 초과학기는 맨 뒤에 한 묶음이다 (공용 보드와 같은 약속) */
+  const yearsOf = (cells: Cell[]) => {
+    const groups = new Map<string, { title: string; extra: boolean; cells: Cell[] }>();
+    for (const cell of cells) {
+      const extra = cell.semester >= REGULAR;
+      const key = extra ? "extra" : `y${Math.floor(cell.semester / 2) + 1}`;
+      const g = groups.get(key) ?? { title: extra ? "초과학기" : `${Math.floor(cell.semester / 2) + 1}학년`, extra, cells: [] };
+      g.cells.push(cell);
+      groups.set(key, g);
+    }
+    return [...groups.entries()].map(([key, g]) => {
+      const credits = zeroCats();
+      const planned = zeroCats();
+      for (const cell of g.cells) {
+        if (!cell.s) continue;
+        // 지금 학기는 수강 중이라 채운 막대, 그 뒤 학기는 계획이라 빗금이다.
+        const later = cell.semester > start;
+        for (const { course } of cell.items) {
+          const k = catOf(course.category).key;
+          credits[k] += course.credits;
+          if (later) planned[k] += course.credits;
+        }
+        credits.is += cell.s.free;
+        if (later) planned.is += cell.s.free;
+      }
+      const total = g.cells.reduce((acc, cell) => acc + (cell.s ? cell.s.credits + cell.s.free : 0), 0);
+      const cap = g.cells.reduce((acc, cell) => acc + (cell.s?.cap ?? 0), 0);
+      const datum: YearDatum = { key, title: g.title, terms: [], credits, planned, total, cap, extra: g.extra };
+      return { ...g, key, datum };
+    });
+  };
+
+  const sem = (c: TrackCase, cell: Cell) => {
+    const { semester, s, items, dropped, theirs } = cell;
+    const compared = theirs !== undefined;
+    // 같은 학기 이름이 트랙마다 되풀이되어서 제목에 트랙 이름을 읽어 주는 글을 붙인다.
+    const name = (
+      <>
+        {labelOf(semester)}
+        <span className="sr"> {c.ref.track.name}</span>
+      </>
+    );
+    const drop = dropped.length > 0 && (
+      <div className="cp-drop">
+        <b>제외 {dropped.length}과목</b>
+        <ul>
+          {dropped.map((x) => (
+            <li key={x.id}>
+              {x.name} <small>{x.credits}학점</small>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+    if (!s)
+      return (
+        <SemBox key={semester} as="h4" name={name} foot={drop} foldable={narrow}>
+          <p className="sem__empty">이 계획에 없는 학기</p>
+        </SemBox>
+      );
+
+    const visible = hiding ? items.filter((i) => i.changed) : items;
+    const hidden = items.length - visible.length;
+    const showFree = s.free > 0 && !hiding;
+    const cal = calOf(semester);
+    const credits = s.credits + s.free;
+    const fresh = items.filter((i) => i.kind === "new").length;
+    const moved = items.filter((i) => i.kind === "moved").length;
+    const same = fresh === 0 && moved === 0 && dropped.length === 0 && theirs === credits;
+
+    return (
+      <SemBox
+        key={semester}
+        as="h4"
+        name={name}
+        badge={
+          <>
+            <small>
+              {cal.year}년 {cal.term}학기
+            </small>
+            {semester === start && <span className="chip-now">수강 중</span>}
+          </>
+        }
+        credit={
+          <>
+            <b>{credits}</b> / {s.cap}
+            <span className="sr">학점</span>
+          </>
+        }
+        agg={
+          compared ? (
+            same ? (
+              <span>지금 계획과 같음</span>
+            ) : (
+              <>
+                {fresh > 0 && <span className="cp-n--new">신규 {fresh}</span>}
+                {moved > 0 && <span>이동 {moved}</span>}
+                {dropped.length > 0 && <span>제외 {dropped.length}</span>}
+                {theirs === null ? <span>지금 계획에 없는 학기</span> : theirs !== credits ? <span>지금 {theirs}학점</span> : null}
+              </>
+            )
+          ) : undefined
+        }
+        tone={semester === start ? "now" : semester >= REGULAR ? "extra" : undefined}
+        foldable={narrow}
+        foot={drop}
+      >
+        {(visible.length > 0 || showFree) && (
+          <ul className="sem__list">
+            {visible.map(({ course, kind, from }) => (
+              <CourseRow
+                key={course.id}
+                category={course.category}
+                name={course.name}
+                credits={course.credits}
+                badges={
+                  <>
+                    {kind === "new" && <small className="cp-mark">신규</small>}
+                    {course.source === "sample" && <small>예시</small>}
+                  </>
+                }
+                sub={kind === "moved" && from !== undefined ? `${labelOf(from)}에서 이동` : undefined}
+              />
+            ))}
+            {showFree && <CourseRow category="일반선택" name="자유 선택" credits={s.free} badges={<small>과목 미지정</small>} />}
+          </ul>
+        )}
+        {visible.length === 0 && !showFree && !drop && <p className="sem__empty">{hiding ? "달라지는 과목 없음" : "배정 과목 없음"}</p>}
+        {hidden > 0 && <p className="cp-hidden">같은 과목 {hidden}개 숨김</p>}
+      </SemBox>
+    );
+  };
+
+  const anyPlan = shown.some((c) => !broken(c) && c.final.semesters.length > 0);
+
+  return (
+    <Panel
+      title="학기별 계획"
+      icon="columns"
+      className="cp-plans"
+      aside={
+        basis && (
+          <label className="check">
+            <input type="checkbox" checked={onlyDiff} onChange={(e) => onOnlyDiff(e.target.checked)} />
+            달라지는 과목만
+          </label>
+        )
+      }
+    >
+      <dl className="cp-marks" aria-label="표시 설명">
+        {basis && (
+          <>
+            <div>
+              <dt className="cp-mark">신규</dt>
+              <dd>지금 계획에 없는 과목</dd>
+            </div>
+            <div>
+              <dt>이동</dt>
+              <dd>학기가 바뀐 과목</dd>
+            </div>
+            <div>
+              <dt>제외</dt>
+              <dd>지금 계획에만 있는 과목</dd>
+            </div>
+          </>
+        )}
+        <div>
+          <dt>예시</dt>
+          <dd>개설 자료가 없는 예시 과목</dd>
+        </div>
+        <div>
+          <dt>자유 선택</dt>
+          <dd>직접 고를 학점</dd>
+        </div>
+      </dl>
+
+      {tabs.length > 0 && (
+        <Tabs
+          label={cols === 1 ? "볼 계획" : "지금 트랙 옆에 놓을 후보"}
+          className="cp-tabs"
+          value={(cols === 1 ? shown[0] : shown[shown.length - 1])?.ref.track.id ?? ""}
+          options={tabs.map((c) => {
+            const s = seriesById.get(c.ref.track.id);
+            return {
+              value: c.ref.track.id,
+              label: (
+                <>
+                  <b>{s?.role}</b>
+                  <small>{c.ref.track.name}</small>
+                </>
+              ),
+            };
+          })}
+          onChange={onTab}
+        />
+      )}
+
+      {anyPlan ? (
+        <div className={`cp-boards cp-boards--${shown.length}`}>
+          {shown.map((c) => {
+            const s = seriesById.get(c.ref.track.id);
+            const view = viewOf(c);
+            const years = broken(c) ? [] : yearsOf(cellsOf(c));
+            return (
+              <section key={c.ref.track.id} className="cp-plan" aria-label={`${s?.role ?? ""} ${c.ref.track.name} 학기별 계획`}>
+                <div className="cp-plan__hd">
+                  <span className="cp-plan__who">
+                    <i className={`cp-dot cp-b${s?.slot ?? 1}`} aria-hidden="true" />
+                    <b>{s?.role}</b>
+                    {c.ref.track.name}
+                  </span>
+                  <span className={`cp-plan__v cp-v--${view.tone}`}>{fullTitle(view)}</span>
+                </div>
+                {years.length === 0 ? (
+                  <Empty title={broken(c) ? "계산 실패" : "표시할 계획 없음"} />
+                ) : (
+                  <Board>
+                    {years.map((y) => (
+                      <YearCol key={y.key} title={y.title} credits={y.datum.total} cap={y.datum.cap} bar={<YearBar year={y.datum} />}>
+                        {y.cells.map((cell) => sem(c, cell))}
+                      </YearCol>
+                    ))}
+                  </Board>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      ) : (
+        <Empty title="표시할 계획 없음" />
+      )}
+    </Panel>
+  );
+}
