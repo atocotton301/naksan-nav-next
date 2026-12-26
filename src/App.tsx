@@ -279,9 +279,10 @@ function Shell() {
       text: `지금 ${f.nowLong}로 되어 있습니다. 다르면 여기를 눌러 바꿉니다.`,
       action: { label: "지금 바꾸기", run: () => setTerm(saved.current) },
     },
-    { target: "road", title: "로드맵", text: "입학부터 졸업까지 들은 과목과 들을 과목을 한눈에 봅니다." },
+    { target: "road", title: "로드맵", text: "입학부터 졸업까지 한눈에 봅니다. 다른 로드맵과 비교하고 내 로드맵을 링크로 공유합니다." },
     { target: "auto", title: "자동 설계", text: "졸업요건에 맞춰 남은 학기의 과목을 자동으로 채웁니다." },
     { target: "plan", title: "학업계획", text: "과목을 직접 담고 다른 학기로 옮깁니다." },
+    { target: "talk", title: "커뮤니티", text: "제1트랙, 제2트랙, 두 트랙 함께. 창구 셋에서 후기와 질문을 봅니다." },
     { target: "me", title: "내 정보", text: "트랙과 관심 분야를 바꿉니다. 이 안내는 옆의 ? 버튼으로 다시 엽니다." },
   ];
   const who = (

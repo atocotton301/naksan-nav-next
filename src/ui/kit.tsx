@@ -566,7 +566,7 @@ export function SemBox({
   return (
     <section className={`sem ${tone ? `sem--${tone}` : ""} ${className}`}>
       <header className="sem__head">
-        <Tag className="sem__name">
+        <Tag className="sem__name" id={`${id}-name`}>
           {name}
           {badge && <span className="sr">, </span>}
           {badge}
@@ -574,7 +574,7 @@ export function SemBox({
         {foldable ? (
           <span className="sem__right">
             {credit && <span className="sem__credit">{credit}</span>}
-            <button type="button" className="sem__fold" aria-expanded={open} aria-controls={id} aria-label={open ? "과목 접기" : "과목 펼치기"} onClick={() => setOpen(!open)}>
+            <button type="button" className="sem__fold" id={`${id}-fold`} aria-expanded={open} aria-controls={id} aria-label={open ? "과목 접기" : "과목 펼치기"} aria-labelledby={`${id}-name ${id}-fold`} onClick={() => setOpen(!open)}>
               <Icon name="down" />
             </button>
           </span>
