@@ -516,11 +516,6 @@
   font-weight: 400;
   color: var(--ink);
 }
-.tk-field textarea {
-  padding: 12px 14px;
-  line-height: 1.6;
-  resize: vertical;
-}
 .tk-dlg textarea {
   background: var(--fill);
 }

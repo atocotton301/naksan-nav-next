@@ -442,7 +442,7 @@ function BarsSvg({ terms, width }: { terms: TermDatum[]; width: number }) {
       <TermAxis terms={terms} g={g} />
       <line x1={g.left} y1={r1(y(cap))} x2={g.right} y2={r1(y(cap))} className="c-refline" />
       <text x={g.right - 2} y={r1(y(cap) - 7)} textAnchor="end" className="c-ref c-num c-halo">
-        한도 {cap}학점
+        {`한도 ${cap}학점`}
       </text>
       {/* 학기 합계는 막대 위가 아니라 학기 이름 아래에 적는다. 막대 위에 적으면 한도선 위에 놓여 한도를 넘은 것처럼 읽힌다. */}
       {terms.map((t, i) => (
@@ -528,7 +528,8 @@ function LineSvg({ terms, need, width }: { terms: TermDatum[]; need: number; wid
         {need}
       </text>
       <text x={g.left + 2} y={r1(y(need) - 7)} className="c-ref c-num c-halo">
-        졸업 기준 {need}학점
+        {/* 글이 조각으로 나뉘면 뒤 조각의 흰 테두리가 앞 숫자를 덮는다 */}
+        {`졸업 기준 ${need}학점`}
       </text>
       {lack > 0 && (
         <text x={g.right - 2} y={r1(y(need) - 7)} textAnchor="end" className="c-bad c-num c-halo">

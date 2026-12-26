@@ -1263,7 +1263,7 @@ svg {
   font-size: var(--fs-2);
   color: var(--ink-2);
 }
-.confirm .btn:not(.btn--pri, .btn--danger) {
+.confirm .btn:not(.btn--pri, .btn--danger, .btn--quiet) {
   background: var(--white);
 }
 .confirm > b {
@@ -1287,7 +1287,8 @@ svg {
   color: var(--ink-2);
 }
 .field input,
-.field select {
+.field select,
+.field textarea {
   width: 100%;
   min-height: 46px;
   padding: 8px 14px;
@@ -1297,6 +1298,11 @@ svg {
   font-size: var(--fs-2);
   font-weight: 400;
   color: var(--ink);
+}
+.field textarea {
+  padding: 12px 14px;
+  line-height: 1.6;
+  resize: vertical;
 }
 /* 고르기 칸은 브라우저마다 다른 화살표 대신 같은 화살표를 쓴다 */
 .field select {
@@ -1314,10 +1320,10 @@ svg {
   font-weight: 400;
   color: var(--ink-3);
 }
-/* 한 칸에 고르기 둘 (학년-학기와 연도) */
+/* 한 칸에 고르기 둘 (학년-학기와 연도). 글이 다 들어가지 않는 폭에서는 위아래로 놓는다 (「3학년 1…」처럼 잘리지 않게) */
 .pair {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(146px, 100%), 1fr));
   gap: 8px;
 }
 .check {
@@ -1598,6 +1604,13 @@ svg {
 .sem--now {
   background: var(--soft);
 }
+/* 칸의 바탕과 색이 비슷한 이름표와 버튼은 흰 바탕에 놓는다 */
+.sem .tag--is,
+.sem--now .tag--js,
+.sem .btn:not(.btn--pri, .btn--quiet, .btn--danger),
+.sem .field select {
+  background-color: var(--white);
+}
 /* 초과학기는 점선 칸 (학생 띠의 학기 칸과 같은 약속) */
 .sem--extra {
   border: 1.5px dashed #c9c9d0;
@@ -1727,6 +1740,10 @@ svg {
   width: 10px;
   height: 10px;
   border-radius: 50%;
+}
+/* 빗금 점은 작아서 조각처럼 보이므로 테두리를 두른다 */
+.sw:has(pattern) {
+  border: 1.5px solid var(--blue);
 }
 /* 색 설명 줄 */
 .key {
@@ -2107,7 +2124,7 @@ svg {
 }
 
 /* 학생 띠: 세 묶음이 한 줄에 들어가지 않는 폭부터 전체 학기를 한 줄로 내려 폭을 다 쓴다 */
-@media (max-width: 1023px) {
+@media (max-width: 1139px) {
   .stu__terms {
     width: 100%;
   }
@@ -2196,6 +2213,19 @@ svg {
 }
 
 @media (max-width: 719px) {
+  /* 아이폰은 글자가 16px보다 작은 칸을 누르면 화면을 확대한다 */
+  .field input,
+  .field select,
+  .field textarea {
+    font-size: var(--fs-3);
+  }
+  .tv__btn {
+    min-height: 44px;
+  }
+  .sem__fold {
+    width: 44px;
+    height: 44px;
+  }
   .wrap {
     padding-left: 16px;
     padding-right: 16px;

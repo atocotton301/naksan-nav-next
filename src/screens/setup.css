@@ -201,10 +201,6 @@
 .su-more[hidden] {
   display: none;
 }
-/* 두 칸에 글이 다 들어가지 않는 폭에서는 위아래로 놓는다 (「3학년 1…」처럼 잘리지 않게) */
-.su-v .pair {
-  grid-template-columns: repeat(auto-fit, minmax(min(146px, 100%), 1fr));
-}
 .su-v [aria-invalid="true"] {
   border-color: var(--red);
 }

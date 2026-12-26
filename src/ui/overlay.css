@@ -8,7 +8,7 @@
   overflow: auto;
   border: 0;
   border-radius: 28px;
-  background: var(--white);
+  background: none;
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.22);
   color: var(--ink);
 }
@@ -17,7 +17,10 @@
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
+/* 흰 바탕을 구르는 내용에 둔다. 창에 두면 구를 때 둥근 모서리의 바탕이 빠진다 */
 .dlg__in {
+  border-radius: inherit;
+  background: var(--white);
   display: grid;
   gap: 20px;
   padding: 24px 26px 26px;

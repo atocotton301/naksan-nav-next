@@ -489,7 +489,7 @@ export function Me() {
               </p>
             )}
             <div className="confirm__btns">
-              <Button className="btn--danger" icon="trash" disabled={wiping.busy} onClick={() => void wipe(false)}>
+              <Button className="btn--danger" icon="trash" onClick={() => !wiping.busy && void wipe(false)}>
                 {wiping.busy ? "지우는 중" : wiping.why ? "다시 지우기" : "모두 지우고 다시 시작"}
               </Button>
               {wiping.why && (
