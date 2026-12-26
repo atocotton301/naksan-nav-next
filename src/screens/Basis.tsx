@@ -4,7 +4,7 @@
 import "./basis.css";
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { majorCourses } from "../data/curriculum";
-import { OFFICIAL_LINKS } from "../data/hansung";
+import { ACADEMIC_OFFICE, OFFICIAL_LINKS } from "../data/hansung";
 import { JS_COLLECTED_AT } from "../data/jongjeongsi";
 import { specFor, type RequirementSpec } from "../lib/requirements";
 import { MAX_EXTRA, REGULAR, TRACKS, useRoot } from "../state/store";
@@ -918,7 +918,7 @@ export function Basis() {
             className="bs-ask"
             stack
             rows={[
-              ["학사운영팀", <span className="num">02-760-4219</span>, "졸업요건 충족 여부의 확정, 트랙 변경 신청"],
+              [ACADEMIC_OFFICE.name, <span className="num">{ACADEMIC_OFFICE.phone}</span>, "졸업요건 충족 여부의 확정, 트랙 변경 신청"],
               ...offices.map((ref, i) => [
                 <>
                   {ref.track.name} 사무실{" "}

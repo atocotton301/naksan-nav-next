@@ -1,6 +1,7 @@
 // 트랙 비교. 조건 → 요건별 묶음 막대와 같은 숫자의 표(맨 아래 판정) → 졸업 시점과 누적 학점 → 인정이 달라지는 과목 → 학기별 계획 → 다른 트랙 찾기 → 전제와 확인처.
 // 계산은 lib/trackSwitch.ts를 그대로 쓴다. 표와 그래프의 값은 compare-data에서 같이 받는다.
 import "./compare.css";
+import { ACADEMIC_OFFICE } from "../data/hansung";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { go } from "../App";
 import { creditSplit } from "../lib/chartData";
@@ -288,7 +289,7 @@ export function Compare() {
                 <tr>
                   <th scope="row">학사운영팀</th>
                   <td className="only-w">{dash}</td>
-                  <td className="cp-tel">02-760-4219</td>
+                  <td className="cp-tel">{ACADEMIC_OFFICE.phone}</td>
                 </tr>
                 {offices.map((r) => (
                   <tr key={r.track.id}>

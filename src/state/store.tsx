@@ -209,6 +209,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
     };
 
+    /** 트랙을 바꾼 뒤 남길 교육과정 밖 과목. 계획에 놓인 것만 남겨서 되돌린 트랙의 과목이 두 번 나오지 않게 한다 */
+    const keepExtra = (prev: Saved, generals: Course[], next: SemesterPlan[]) => {
+      const used = new Set(next.flatMap((p) => p.courseIds));
+      return [...prev.extraCourses.filter((e) => !generals.some((g) => g.id === e.id)), ...generals].filter((e) => used.has(e.id));
+    };
+
     return {
       ...view,
       saved,
@@ -284,13 +290,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }),
       applySwitch: (picked) =>
         update((prev) => {
-          const keep = prev.extraCourses.filter((e) => !picked.generals.some((g) => g.id === e.id));
+          const plansNext = withPlan(prev, picked.final, (id) => picked.idMap.get(id) ?? id);
           return {
             ...prev,
             versions: [...prev.versions, version(prev, "제2트랙 변경 전")],
             track2: picked.ref.track.id,
-            extraCourses: [...keep, ...picked.generals],
-            plans: withPlan(prev, picked.final, (id) => picked.idMap.get(id) ?? id),
+            extraCourses: keepExtra(prev, picked.generals, plansNext),
+            plans: plansNext,
           };
         }),
       changeTrack2: (trackId) =>
@@ -303,12 +309,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           let k = 0;
           const plansNext = prev.plans.map((p, i) => ({ ...p, courseIds: placed[i]!.map(() => taken[k++]!.id) }));
           const generals = taken.filter((c) => c.category === "일반선택" && !byId.has(c.id));
-          const keep = prev.extraCourses.filter((e) => !generals.some((g) => g.id === e.id));
           return {
             ...prev,
             versions: [...prev.versions, version(prev, "제2트랙 변경 전")],
             track2: next ? next.track.id : null,
-            extraCourses: [...keep, ...generals],
+            extraCourses: keepExtra(prev, generals, plansNext),
             plans: plansNext,
           };
         }),

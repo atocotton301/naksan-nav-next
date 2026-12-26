@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "build:peers": "esbuild scripts/build-peers.ts --bundle --platform=node --format=esm --external:highs --log-level=warning --outfile=node_modules/.cache/build-peers.mjs && node node_modules/.cache/build-peers.mjs",
     "check:share": "esbuild scripts/share-check.ts --bundle --platform=node --format=esm --jsx=automatic --log-level=warning --outfile=node_modules/.cache/share-check.mjs && node node_modules/.cache/share-check.mjs",
-    "check:autoplan": "esbuild scripts/autoplan-check.ts --bundle --platform=node --format=esm --external:highs --log-level=warning --outfile=node_modules/.cache/autoplan-check.mjs && node node_modules/.cache/autoplan-check.mjs"
+    "check:autoplan": "esbuild scripts/autoplan-check.ts --bundle --platform=node --format=esm --external:highs --log-level=warning --outfile=node_modules/.cache/autoplan-check.mjs && node scripts/check-parts.mjs node_modules/.cache/autoplan-check.mjs"
   },
   "dependencies": {
     "highs": "^1.16.1",

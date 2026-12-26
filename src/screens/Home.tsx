@@ -2,7 +2,7 @@
 // 숫자는 모두 스토어가 계산해 둔 값에서 온다. 그래프와 표는 lib/chartData의 같은 함수에서 값을 받는다.
 import "./home.css";
 import { useMemo, useState } from "react";
-import { normName } from "../data/hansung";
+import { ACADEMIC_OFFICE, normName } from "../data/hansung";
 import { catTotals, creditSplit, requirementItems, termData, verdictCounts, type RequirementItem } from "../lib/chartData";
 import { isMet, REQ, requirementVersion, type RequirementStatus } from "../lib/requirements";
 import { REGULAR, useApp } from "../state/store";
@@ -223,7 +223,7 @@ export function Home() {
                           {list.length === 0 ? (
                             <p className="hm-fill__none">
                               2026학년도 개설 자료에 해당 과목 없음
-                              <small>{gap.office ? `${gap.office.track.name} 사무실 ${gap.office.track.room} · ${gap.office.track.phone}` : "학사운영팀 760-4219"}</small>
+                              <small>{gap.office ? `${gap.office.track.name} 사무실 ${gap.office.track.room} · ${gap.office.track.phone}` : `${ACADEMIC_OFFICE.name} ${ACADEMIC_OFFICE.phone}`}</small>
                             </p>
                           ) : (
                             <>
@@ -376,7 +376,7 @@ export function Home() {
             items={[
               ...(saved.demo ? ["예시 학생 자료이며 지난 학기 과목은 자동 설계로 채웠습니다."] : []),
               "비교과 포인트와 트랙별 졸업요건(졸업작품 등)은 계산에 포함하지 않습니다.",
-              "본 결과는 참고용이며 확정은 학사운영팀(760-4219)에서 확인하시기 바랍니다.",
+              `본 결과는 참고용이며 확정은 ${ACADEMIC_OFFICE.name}(${ACADEMIC_OFFICE.phone})에서 확인하시기 바랍니다.`,
               ...(REQ.note ? [formal(REQ.note)] : []),
             ]}
           />

@@ -76,12 +76,17 @@ function verify(input: AutoPlanInput, result: AutoPlanResult): string[] {
 const CAUSE = { data: "자료", shared: "겹침", capacity: "학기" };
 const short = (r: AutoPlanResult) => r.shortfalls.map((s) => `${s.label} ${s.short}${s.unit}(${CAUSE[s.cause]})`).join(", ");
 
+/** 오래 걸려서 넷으로 나눠 동시에 돌린다 (scripts/check-parts.mjs). PART가 없으면 모두 차례로 돈다 */
+const PARTS = process.env.PART?.split(",").map(Number);
+const inPart = (n: number) => !PARTS || PARTS.includes(n);
+
 async function main() {
   const highs = (await highsLoader()) as unknown as LpSolver;
   let failures = 0;
   const times: number[] = [];
 
-  for (const entryYear of [2022, 2024]) {
+  for (const [k, entryYear] of [2022, 2024].entries()) {
+    if (!inPart(k + 1)) continue;
     applyRequirementVersion(entryYear, { kind: "신입학" });
     console.log(`\n=== ${entryYear % 100}학번 요건 (${REQ.version}) · 1-1부터 8학기 · 학기당 ${REQ.baseCreditsPerSemester}학점`);
     let ok = 0;
@@ -143,14 +148,15 @@ async function main() {
     );
     return g;
   };
-  show("2학년까지 계획대로 듣고 3-1부터 다시 설계", { ...base, taken: firstTwoYears, semesters: [4, 5, 6, 7] });
+  const all = inPart(3);
+  if (all) show("2학년까지 계획대로 듣고 3-1부터 다시 설계", { ...base, taken: firstTwoYears, semesters: [4, 5, 6, 7] });
   const noTrack2 = firstTwoYears.filter((c) => c.trackSlot !== 2);
   const cat3 = buildCatalog({ track1: t1, track2: t3, entryYear: 2024 });
-  show("3-1에 제2트랙을 모바일소프트웨어트랙으로 바꿈", { ...base, courses: [...cat3.courses, ...sharedTrack2Courses({ track1: t1, track2: t3 })], taken: noTrack2, semesters: [4, 5, 6, 7] });
-  show("2-2 뒤 한 학기 휴학 (엇학기)", { ...base, taken: firstTwoYears, semesters: [4, 5, 6, 7], termOf: (i) => (i >= 4 ? (((i + 1) % 2) + 1) as 1 | 2 : termOf(i)) });
+  if (all) show("3-1에 제2트랙을 모바일소프트웨어트랙으로 바꿈", { ...base, courses: [...cat3.courses, ...sharedTrack2Courses({ track1: t1, track2: t3 })], taken: noTrack2, semesters: [4, 5, 6, 7] });
+  if (all) show("2-2 뒤 한 학기 휴학 (엇학기)", { ...base, taken: firstTwoYears, semesters: [4, 5, 6, 7], termOf: (i) => (i >= 4 ? (((i + 1) % 2) + 1) as 1 | 2 : termOf(i)) });
   const recognized: Course = { id: "transfer-recognized", name: "편입 전 인정학점", category: "일반선택", credits: 65, grade: 0, tags: [], professorId: "" };
-  show("3학년 편입 (인정 65학점, 전공 0학점)", { ...base, taken: [recognized], semesters: [4, 5, 6, 7] });
-  show("학기당 15학점만 듣기", { ...base, capOf: () => 15 });
+  if (all) show("3학년 편입 (인정 65학점, 전공 0학점)", { ...base, taken: [recognized], semesters: [4, 5, 6, 7] });
+  if (all) show("학기당 15학점만 듣기", { ...base, capOf: () => 15 });
 
   // 트랙 변경: 2학년까지 계획대로 들은 학생이 3-1에 제2트랙을 다른 모든 트랙으로 바꿔 본다.
   console.log("\n=== 제2트랙 변경 검산 (24학번 · 2학년까지 계획대로 듣고 3-1에 바꿈)");
@@ -160,7 +166,8 @@ async function main() {
     ["모바일소프트웨어트랙", "웹공학트랙"],
     ["웹공학트랙", "디지털콘텐츠·가상현실트랙"],
   ];
-  for (const [n1, n2] of bases) {
+  for (const [k, [n1, n2]] of bases.entries()) {
+    if (!inPart(k + 4)) continue;
     const track1 = pick(n1);
     const track2 = pick(n2);
     if (!track1 || !track2) {
@@ -247,14 +254,14 @@ async function main() {
   }
 
   // 한 학기 예시 출력
-  console.log("\n=== 계획 예시 (24학번 · 빅데이터트랙 + 웹공학트랙 · 관심사 #인공지능)");
-  for (const s of full.semesters) {
+  if (all) console.log("\n=== 계획 예시 (24학번 · 빅데이터트랙 + 웹공학트랙 · 관심사 #인공지능)");
+  for (const s of all ? full.semesters : []) {
     console.log(`${Math.floor(s.semester / 2) + 1}-${s.term} (${s.credits + s.free}/${s.cap}학점, 자유 ${s.free})`);
     for (const id of s.courseIds) console.log(`   ${byId.get(id)!.name} ${byId.get(id)!.credits} · ${full.reasons[id]!.join(" · ")}`);
   }
 
   times.sort((a, b) => a - b);
-  console.log(`\n풀이 ${times.length}회 · 중앙값 ${times[Math.floor(times.length / 2)]}ms · 최대 ${times[times.length - 1]}ms · 검산 실패 ${failures}건`);
+  console.log(`\n풀이 ${times.length}회 · 중앙값 ${times[Math.floor(times.length / 2)] ?? 0}ms · 최대 ${times[times.length - 1] ?? 0}ms · 검산 실패 ${failures}건`);
   process.exitCode = failures ? 1 : 0;
 }
 

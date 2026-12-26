@@ -3,6 +3,7 @@
 // 그림과 표의 숫자는 풀이가 준 학기별 과목을 담았을 때의 값을 lib의 요건 계산으로 다시 센 것이다 (autoplan-data.tsx).
 // 놓는 순서: 설계 조건 → 설계 결과(판정, 요건 그림) → 학기별 학점(쌓은 막대, 누적 선) → 설계 과목(학년 열 보드, 계획에 담기) → 전제.
 import "./autoplan.css";
+import { ACADEMIC_OFFICE } from "../data/hansung";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { go } from "../App";
 import { planToGraduate, type GraduationPlan, type LpSolver, type Shortfall } from "../lib/autoPlan";
@@ -597,7 +598,7 @@ function Designer() {
                   "일반선택은 과목을 정하지 않고 자유 선택 학점으로 둡니다.",
                   "비교과 포인트와 트랙별 졸업요건(졸업작품 등)은 계산에 포함하지 않습니다.",
                   ...(view.sampleCount > 0 ? [`개설 자료가 없는 트랙이라 예시 과목 ${view.sampleCount}개가 들어 있습니다.`] : []),
-                  "본 결과는 참고용이며 확정은 학사운영팀(760-4219)에서 확인하시기 바랍니다.",
+                  `본 결과는 참고용이며 확정은 ${ACADEMIC_OFFICE.name}(${ACADEMIC_OFFICE.phone})에서 확인하시기 바랍니다.`,
                 ]}
               />
             </TableView>
