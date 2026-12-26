@@ -61,6 +61,7 @@ function Board({ room, posts, talk, draft, setDraft }: { room: Room; posts: Post
   const [fresh, setFresh] = useState<string | null>(null);
   const [said, setSaid] = useState("");
   const list = useRef<HTMLDivElement>(null);
+  const state = useRef<HTMLDivElement>(null);
 
   // 과목마다 후기 수. 많은 것부터
   const tally = useMemo(() => {
@@ -108,10 +109,10 @@ function Board({ room, posts, talk, draft, setDraft }: { room: Room; posts: Post
           </Button>
         }
       >
-        <div role="status">
+        <div ref={state} role="status" tabIndex={-1}>
           {talk.state === "fail" ? (
             <p className="error">
-              {talk.why} {posts.some((p) => !p.sample && !p.local) ? "앞서 읽은 글을 보여 줍니다." : "예시 글만 보입니다."}
+              {talk.why} {posts.some((p) => !p.sample && !p.local) ? "앞서 읽은 글을 보여 줍니다." : posts.some((p) => p.local) ? "예시 글과 이 기기에만 있는 글이 보입니다." : "예시 글만 보입니다."}
             </p>
           ) : (
             <Note>
@@ -124,7 +125,13 @@ function Board({ room, posts, talk, draft, setDraft }: { room: Room; posts: Post
           )}
         </div>
         {talk.state === "fail" && (
-          <Button onClick={reloadTalk}>
+          <Button
+            onClick={() => {
+              // 버튼이 없어지므로 초점을 상태 문구로 옮긴다
+              state.current?.focus({ preventScroll: true });
+              reloadTalk();
+            }}
+          >
             다시 불러오기
           </Button>
         )}

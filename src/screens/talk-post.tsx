@@ -48,6 +48,9 @@ function By({ by, children }: { by: Writer; children?: ReactNode }) {
   );
 }
 
+/** 지운 것과 함께 초점이 사라졌는지. 답을 기다리는 동안 다른 칸에 쓰고 있으면 초점을 빼앗지 않는다 */
+const focusLost = () => document.activeElement === document.body;
+
 /** 지우기. 한 번 누르면 무엇이 지워지는지 적고 다시 묻는다 */
 function Remove({ what, more, onRemove }: { what: string; more?: string; onRemove: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
@@ -68,15 +71,16 @@ function Remove({ what, more, onRemove }: { what: string; more?: string; onRemov
         <button
           type="button"
           className="btn btn--danger"
-          disabled={busy}
+          aria-busy={busy}
           onClick={() => {
+            if (busy) return;
             setBusy(true);
             void onRemove().finally(() => setBusy(false));
           }}
         >
           {busy ? "지우는 중" : "지우기"}
         </button>
-        <button type="button" className="btn" autoFocus onClick={() => setStep("back")}>
+        <button type="button" className="btn" autoFocus disabled={busy} onClick={() => setStep("back")}>
           취소
         </button>
       </div>
@@ -102,7 +106,8 @@ export function TalkPost({
 }) {
   const id = useId();
   const title = useRef<HTMLButtonElement>(null);
-  /** 답글과 공감에서 한 일. 누른 자리 가까이에 적는다 */
+  /** 글에 한 일(공감, 올리기, 지우기)과 답글에 한 일. 누른 자리 가까이에 적는다 */
+  const [act, setAct] = useState("");
   const [note, setNote] = useState("");
   useEffect(() => {
     if (focus) title.current?.focus();
@@ -112,7 +117,7 @@ export function TalkPost({
   const run = async (what: "like" | "up", go: () => Promise<string | null>, done: string) => {
     if (busy) return;
     setBusy(what);
-    setNote((await go()) ?? done);
+    setAct((await go()) ?? done);
     setBusy(null);
   };
 
@@ -137,6 +142,7 @@ export function TalkPost({
             onClick={(e) => {
               // 두 번 누르기에 펼쳤다가 바로 접히지 않게 한다
               if (e.detail > 1) return;
+              setAct("");
               setNote("");
               onToggle();
             }}
@@ -165,11 +171,13 @@ export function TalkPost({
         <div id={id} className="tk-post__in">
           <p className="tk-text">{post.body}</p>
           <div className="tk-acts">
-            {post.local ? (
-              <button type="button" className="btn btn--sm btn--soft" onClick={() => void run("up", () => publishPost(post.id), "글을 올렸습니다.")}>
-                {busy === "up" ? "올리는 중" : "모두에게 올리기"}
+            {/* 글만 올라가고 답글이 남았을 때도 다시 올릴 수 있다 */}
+            {(post.local || post.replies.some((r) => r.local)) && (
+              <button type="button" className="btn btn--sm btn--soft" aria-busy={busy === "up"} onClick={() => void run("up", () => publishPost(post.id), post.local ? "글을 올렸습니다." : "답글을 올렸습니다.")}>
+                {busy === "up" ? "올리는 중" : post.local ? "모두에게 올리기" : "남은 답글 올리기"}
               </button>
-            ) : (
+            )}
+            {!post.local && (
               <button type="button" className={`btn btn--sm ${like.mine ? "btn--soft" : ""}`} aria-pressed={like.mine} aria-busy={busy === "like"} onClick={(e) => e.detail < 2 && void run("like", () => toggleLike(post.id), "")}>
                 {like.mine && <Icon name="check" />}
                 공감 {like.n}
@@ -186,13 +194,16 @@ export function TalkPost({
                 more={post.replies.length ? `이 글과 답글 ${post.replies.length}개를 지웁니다.` : undefined}
                 onRemove={async () => {
                   const why = await removePost(post.id);
-                  if (why) return setNote(why);
+                  if (why) return setAct(why);
                   onRemoved();
-                  document.getElementById("main")?.focus({ preventScroll: true });
+                  if (focusLost()) document.getElementById("main")?.focus({ preventScroll: true });
                 }}
               />
             )}
           </div>
+          <p className="said" role="status">
+            {act}
+          </p>
           <div className="tk-replies">
             {post.replies.length > 0 && (
               <ul aria-label={`답글 ${post.replies.length}개`}>
@@ -208,8 +219,7 @@ export function TalkPost({
                         onRemove={async () => {
                           const why = await removeReply(r.id);
                           setNote(why ?? "답글을 지웠습니다.");
-                          if (why) return;
-                          title.current?.focus({ preventScroll: true });
+                          if (!why && focusLost()) title.current?.focus({ preventScroll: true });
                         }}
                       />
                     )}
@@ -236,8 +246,10 @@ function ReplyForm({ postId, onSaid }: { postId: string; onSaid: (text: string) 
   const me = useWriter();
   const [body, setBody] = useState(() => drafts.get(postId)?.body ?? "");
   const [busy, setBusy] = useState(false);
+  /** 이 칸의 답글 id. 올리는 중에 글을 접었다 펴서 새로 그린 칸도 같은 id로 이어 쓴다 */
+  const mine = useRef(drafts.get(postId)?.id ?? newId());
   const put = (text: string) => {
-    drafts.set(postId, { id: drafts.get(postId)?.id ?? newId(), body: text });
+    drafts.set(postId, { id: mine.current, body: text });
     setBody(text);
   };
   /** 올린 때. 「답글 올리기」를 두 번 누르면 두 번째는 빈 답글이라서 넘긴다 */
@@ -256,10 +268,11 @@ function ReplyForm({ postId, onSaid }: { postId: string; onSaid: (text: string) 
     }
     setWhy(null);
     setBusy(true);
-    const got = await addReply(drafts.get(postId)?.id ?? newId(), postId, { ...me, nick, body });
+    const got = await addReply(mine.current, postId, { ...me, nick, body });
     setBusy(false);
     if ("why" in got) return setWhy({ at: "body", text: got.why });
     drafts.delete(postId);
+    mine.current = newId();
     setBody("");
     sent.current = Date.now();
     onSaid(HAS_SERVER ? "답글을 올렸습니다." : "답글을 이 기기에 저장했습니다.");

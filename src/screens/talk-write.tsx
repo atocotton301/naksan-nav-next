@@ -42,7 +42,8 @@ export function WriteDialog({ room, draft, setDraft, onClose, onPosted }: { room
   // 다른 창구에서 고른 과목이면 비운다
   const course = groups.some((g) => g.courses.some((c) => c.name === draft.course)) ? draft.course : "";
   const hasRoad = app.plans.some((p) => p.courseIds.length > 0);
-  const put = (more: Partial<WriteDraft>) => setDraft({ ...draft, ...more });
+  // 올리는 중에 고친 것은 올라가지 않으므로 받지 않는다
+  const put = (more: Partial<WriteDraft>) => !busy && setDraft({ ...draft, ...more });
 
   const send = async (e: FormEvent) => {
     e.preventDefault();
@@ -88,9 +89,10 @@ export function WriteDialog({ room, draft, setDraft, onClose, onPosted }: { room
       ref={ref}
       className="dlg tk-dlg noprint"
       aria-labelledby={`${id}-h`}
-      onClose={onClose}
-      // 올리는 중에는 닫지 않는다. 올라갔는지 알 수 없게 된다
+      // 올리는 중에는 닫지 않는다. 올라갔는지 알 수 없게 된다. 브라우저가 억지로 닫으면(Esc 두 번, 뒤로 가기) 다시 연다
+      onKeyDown={(e) => busy && e.key === "Escape" && e.preventDefault()}
       onCancel={(e) => busy && e.preventDefault()}
+      onClose={() => (busy ? ref.current?.showModal() : onClose())}
       onPointerDown={(e) => (outside.current = e.target === ref.current)}
       onClick={(e) => {
         if (!busy && outside.current && e.target === ref.current) ref.current?.close();
