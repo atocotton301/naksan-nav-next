@@ -1,192 +1,111 @@
-// 트랙 비교의 그림 둘. 요건별 묶음 막대(기준 / 지금 / 후보)와 트랙별 누적 학점 선.
+// 트랙 비교의 그림. 트랙 이름표, 비교표 칸 안의 요건 막대, 트랙별 누적 학점 선.
 // 숫자는 compare-data의 BarGroup과 LineData 그대로다. 표가 같은 값을 읽는다.
-// 트랙은 한 파랑 계열의 명도 단계(남색, 파랑, 하늘)와 글자 이름으로 가르고, 계획분은 공용 그래프의 약속대로 빗금과 점선으로 그린다.
-import { Swatch } from "../ui/charts";
+// 트랙의 색은 cp-s0(지금, 파랑)과 cp-s1·cp-s2(후보, 보라)가 --cp로 정하고 그림과 이름표는 그 값만 쓴다. 계획분은 공용 그래프의 약속대로 빗금과 점선으로 그린다.
+import { Fragment } from "react";
 import { Hatch, r1, textWidth, useUid, useWidth } from "../ui/draw";
-import { stateOf, type BarGroup, type LineData, type Series, type TermName } from "./compare-data";
+import { stateOf, type BarRow, type LineData, type Series, type TermName } from "./compare-data";
 
-/* ───────── 트랙 이름 줄 ───────── */
+/* ───────── 트랙 이름 ───────── */
 
-/** 색 칸, 「지금」「후보」, 트랙 이름, 소속. 막대와 선과 표가 같은 색과 이름을 쓴다 */
-export function SeriesKey({ series, label = "비교하는 트랙" }: { series: Series[]; label?: string }) {
+/** 「지금」「후보 1」 이름표. 표, 보드, 그래프 옆에서 늘 같은 색이다 */
+export function Role({ series }: { series: Series }) {
+  return <span className={`cp-role cp-s${series.slot}`}>{series.role}</span>;
+}
+
+/** 이름이 칸보다 길 때 줄을 바꿀 자리. 낱말 가운데(소프트웨|어)가 끊기지 않게 한다 */
+const BREAK = /(소프트웨어|크리에이티브|애널리틱스|애니메이션|큐레이션|데이터|디자인|시스템|정보|교통계획|가상현실)/;
+
+export function TrackName({ name }: { name: string }) {
   return (
-    <ul className="cp-series" aria-label={label}>
-      {series.map((s) => (
-        <li key={s.id}>
-          <i className={`cp-dot cp-b${s.slot}`} aria-hidden="true" />
-          <b>{s.role}</b>
-          <span>{s.name}</span>
-          <small>{s.unit}</small>
-        </li>
+    <>
+      {name.split(BREAK).map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && BREAK.test(part) && <wbr />}
+          {part}
+        </Fragment>
       ))}
-    </ul>
+    </>
   );
 }
 
-/* ───────── 요건별 묶음 막대 ───────── */
+/* ───────── 요건 막대 ───────── */
 
-/** 묶음 막대의 크기. 칸이 넓으면 옆의 표와 높이가 비슷해지게 막대를 키운다 */
-const BAR_SIZE = {
-  small: { title: 24, row: 20, bar: 12, gap: 10, axis: 24 },
-  large: { title: 26, row: 26, bar: 16, gap: 16, axis: 24 },
-};
-
-function BarsSvg({ groups, width }: { groups: BarGroup[]; width: number }) {
+/**
+ * 비교표의 한 칸에 들어가는 막대. 채운 부분은 이수, 빗금은 지금 학기부터의 계획, 회색은 기준까지 모자란 만큼이다.
+ * 같은 요건의 막대는 max를 같이 써서 옆 트랙과 길이로 견줄 수 있다. 숫자는 표의 칸에 글로 있어서 그림은 읽어 주지 않는다.
+ */
+export function ReqBar({ row, need, max }: { row: BarRow; need: number; max: number }) {
   const uid = useUid();
-  const w = Math.max(240, Math.min(640, width));
-  const B = w < 360 ? BAR_SIZE.small : BAR_SIZE.large;
-  const slots = [...new Set(groups.flatMap((g) => g.rows.map((r) => r.series.slot)))];
-  const roles = ["기준", ...groups.flatMap((g) => g.rows.map((r) => r.series.role))];
-  const lackOf = (need: number, end: number) => Math.max(0, need - end);
-  const lackText = (need: number, end: number) => (lackOf(need, end) > 0 ? `${lackOf(need, end)}학점 부족` : "");
-  const labW = Math.ceil(Math.max(...roles.map(textWidth))) + 10;
-  const max = Math.max(1, ...groups.flatMap((g) => [g.need, ...g.rows.map((r) => r.end)]));
-  // 막대 오른쪽에 값과 「N학점 부족」이 들어갈 자리를 남긴다. 막대마다 꼬리 글까지 그림 안에 들어오는 가장 넓은 눈금 폭을 고른다.
-  const bars = groups.flatMap((g) => [
-    { v: g.need, tail: textWidth(String(g.need)) },
-    ...g.rows.map((r) => ({ v: r.end, tail: textWidth(String(r.end)) + (lackOf(g.need, r.end) > 0 ? 8 + textWidth(lackText(g.need, r.end)) : 0) })),
-  ]);
-  const x0 = labW;
-  const room = w - x0 - 10;
-  const plotW = Math.max(40, Math.min(room, ...bars.filter((b) => b.v > 0).map((b) => ((room - b.tail) * max) / b.v)));
-  const x = (v: number) => x0 + (v / max) * plotW;
-
-  let y = 0;
-  const laid = groups.map((g) => {
-    const top = y;
-    const rows = [{ key: "need", role: "기준", slot: null as number | null, now: g.need, end: g.need }, ...g.rows.map((r) => ({ key: r.series.id, role: r.series.role, slot: r.series.slot as number | null, now: r.now, end: r.end }))];
-    const at = rows.map((_, i) => top + B.title + i * B.row);
-    y = top + B.title + rows.length * B.row + B.gap;
-    return { g, top, rows, at };
-  });
-  const axisY = y - B.gap + 6;
-  const h = axisY + B.axis;
-  const step = max <= 12 ? 3 : max <= 60 ? 10 : 20;
-  const ticks = Array.from({ length: Math.floor(max / step) + 1 }, (_, k) => k * step);
-
-  const label = `제2트랙 전공 요건 비교. ${groups
-    .map((g) => `${g.label} 기준 ${g.need}학점: ${g.rows.map((r) => `${r.series.role} ${r.series.name} 계획 포함 ${r.end}학점 (이수 ${r.now}학점${lackOf(g.need, r.end) > 0 ? `, ${lackText(g.need, r.end)}` : ""})`).join(", ")}`)
-    .join(". ")}.`;
-
+  const pct = (v: number) => `${r1((v / Math.max(1, max)) * 100)}%`;
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} role="img" aria-label={label}>
+    <svg className={`cp-bar cp-s${row.series.slot}`} width="100%" height="10" aria-hidden="true" focusable="false">
       <defs>
-        {slots.map((s) => (
-          <Hatch key={s} id={`${uid}-${s}`} cls={`cp-f${s}`} />
-        ))}
+        <Hatch id={uid} cls="cp-f" />
       </defs>
-      {ticks.map((v) => (
-        <g key={v}>
-          <line x1={r1(x(v))} x2={r1(x(v))} y1={B.title - 4} y2={axisY} className="c-grid" />
-          <text x={r1(x(v))} y={axisY + 17} textAnchor="middle" className="c-t c-num">
-            {v}
-          </text>
-        </g>
-      ))}
-      <text x={x0 - 8} y={axisY + 17} textAnchor="end" className="c-t">
-        학점
-      </text>
-      {laid.map(({ g, top, rows, at }) => (
-        <g key={g.key}>
-          <text x={0} y={top + 15} className="c-v cp-gt">
-            {g.label}
-          </text>
-          {rows.map((r, i) => {
-            const yy = at[i]! + (B.row - B.bar) / 2;
-            const mid = at[i]! + B.row / 2 + 4.5;
-            const lack = r.slot === null ? "" : lackText(g.need, r.end);
-            return (
-              <g key={r.key}>
-                <text x={x0 - 8} y={mid} textAnchor="end" className={r.slot === 0 ? "c-x c-b" : "c-x"}>
-                  {r.role}
-                </text>
-                {r.slot === null ? (
-                  <rect x={x0} y={yy} width={r1(x(r.end) - x0)} height={B.bar} className="cp-fneed" />
-                ) : (
-                  <>
-                    {r.now > 0 && (
-                      <rect x={x0} y={yy} width={r1(x(r.now) - x0)} height={B.bar} className={`cp-f${r.slot}`}>
-                        <title>
-                          {r.role} {g.label} 이수 {r.now}학점
-                        </title>
-                      </rect>
-                    )}
-                    {r.end > r.now && (
-                      <rect x={r1(x(r.now))} y={yy} width={r1(x(r.end) - x(r.now))} height={B.bar} fill={`url(#${uid}-${r.slot})`}>
-                        <title>
-                          {r.role} {g.label} 계획 {r.end - r.now}학점
-                        </title>
-                      </rect>
-                    )}
-                    {r.now > 0 && r.end > r.now && <line x1={r1(x(r.now))} x2={r1(x(r.now))} y1={yy} y2={yy + B.bar} className="bar__gap" />}
-                  </>
-                )}
-                <text x={r1(x(r.end) + 6)} y={mid} className={r.slot === null ? "c-x c-num" : "c-v c-num"}>
-                  {r.end}
-                  {lack && (
-                    <tspan dx="8" className="c-bad">
-                      {lack}
-                    </tspan>
-                  )}
-                </text>
-              </g>
-            );
-          })}
-          <line x1={x0} x2={x0} y1={at[0]!} y2={at[at.length - 1]! + B.row} className="c-axis" />
-        </g>
-      ))}
+      <rect width={pct(need)} height="100%" className="st-rest" />
+      {row.now > 0 && <rect width={pct(row.now)} height="100%" className="cp-f" />}
+      {row.end > row.now && <rect x={pct(row.now)} width={pct(row.end - row.now)} height="100%" fill={`url(#${uid})`} />}
+      {[...new Set([row.now, row.end])].map((v) => (v > 0 && v < max ? <line key={v} x1={pct(v)} x2={pct(v)} y1="0" y2="100%" className="bar__gap" /> : null))}
     </svg>
   );
 }
 
-/**
- * 요건별 묶음 막대. 요건마다 기준, 지금 트랙, 후보 트랙의 막대를 나란히 둔다.
- * 트랙 막대의 채운 부분은 이수, 빗금은 지금 학기부터의 계획이고 막대 끝의 숫자는 계획 포함 학점이다. 기준에 못 미치면 부족한 학점을 빨간 글자로 붙인다.
- */
-export function ReqBars({ groups, planFrom }: { groups: BarGroup[]; planFrom: string }) {
-  const [ref, width] = useWidth();
+/** 막대 채움 설명. 두 트랙의 색이 달라서 채움만 회색으로 보인다 */
+export function FillKey({ planFrom }: { planFrom: string }) {
+  const uid = useUid();
   return (
-    <figure className="chart cp-bars">
-      <figcaption>제2트랙 전공 요건</figcaption>
-      <div ref={ref} className="chart__plot">
-        {width > 0 && <BarsSvg groups={groups} width={width} />}
-      </div>
-      <ul className="key" aria-label="막대 채움">
-        <li>
-          <Swatch kind="rest" />
-          기준
-        </li>
-        <li>
-          <Swatch kind="done" />
-          이수
-        </li>
-        <li>
-          <Swatch kind="plan" />
-          수강 중·계획 ({planFrom}부터)
-        </li>
-      </ul>
-    </figure>
+    <ul className="key cp-key" aria-label="막대 채움">
+      <li>
+        <svg className="sw" width="20" height="8" aria-hidden="true" focusable="false">
+          <rect width="20" height="8" className="cp-f" />
+        </svg>
+        이수
+      </li>
+      <li>
+        <svg className="sw" width="20" height="8" aria-hidden="true" focusable="false">
+          <defs>
+            <Hatch id={uid} cls="cp-f" />
+          </defs>
+          <rect width="20" height="8" fill={`url(#${uid})`} />
+        </svg>
+        수강 중·계획 ({planFrom}부터)
+      </li>
+      <li>
+        <svg className="sw" width="20" height="8" aria-hidden="true" focusable="false">
+          <rect width="20" height="8" className="st-rest" />
+        </svg>
+        부족
+      </li>
+    </ul>
   );
 }
 
 /* ───────── 트랙별 누적 학점 선 ───────── */
 
 /** 겹친 선이 다 보이도록 먼저 그리는 선을 굵게 한다 (선 수 → 굵기) */
-const WIDTHS: Record<number, number[]> = { 1: [2], 2: [4.5, 2], 3: [6.5, 4, 1.5] };
+const WIDTHS: Record<number, number[]> = { 1: [2], 2: [4.5, 2], 3: [6, 3.5, 1.5] };
 const RADII: Record<number, number[]> = { 1: [4.5], 2: [6, 3.5], 3: [7.5, 5, 2.5] };
 
 function LinesSvg({ lines, terms, need, start, width }: { lines: LineData[]; terms: TermName[]; need: number; start: number; width: number }) {
   const n = Math.max(1, terms.length);
   const yTop = Math.max(need, 1, ...lines.map((l) => l.total));
-  const w = Math.max(280, Math.min(720, Math.floor(width)));
+  const w = Math.max(280, Math.floor(width));
   const narrow = w < 440;
-  // 선이 끝나는 자리가 여럿이면 끝의 글을 점 위에 층층이 적는다. 그만큼 위를 비운다.
-  const endRows = Math.max(1, new Set(lines.map((l) => `${l.values.length - 1}:${l.total}`)).size);
-  const top = 24 + 16 * endRows;
-  const base = (narrow ? 208 : 232) + (top - 40);
   const digits = String(Math.round(yTop)).length;
   const left = (narrow ? 12 : 20) + 8 * digits;
   const right = w - (narrow ? 4 : 8);
+  // 같은 자리에서 끝나는 선은 트랙 이름을 묶어 글 하나로 적는다.
+  const ends = new Map<string, LineData[]>();
+  for (const l of lines) {
+    const key = `${l.values.length - 1}:${l.total}`;
+    ends.set(key, [...(ends.get(key) ?? []), l]);
+  }
+  const endText = (list: LineData[]) => (lines.length > 1 ? `${list.map((l) => l.series.role).join("·")} ${list[0]!.total}` : String(list[0]!.total));
+  const refText = `졸업 기준 ${need}학점`;
+  // 선이 끝나는 자리가 여럿이면 끝의 글을 점 위에 층층이 적는다. 폭이 좁아 기준선 위의 글과 한 줄에 못 들어가도 한 층을 더 쓴다. 그만큼 위를 비운다.
+  const tight = [...ends.values()].some((list) => textWidth(endText(list)) + textWidth(refText) + 16 > right - left);
+  const top = 24 + 16 * (Math.max(1, ends.size) + (tight ? 1 : 0));
+  const base = (narrow ? 208 : 232) + (top - 40);
   const h = base + 58;
   const slot = (right - left) / n;
   const cx = (i: number) => left + slot * (i + 0.5);
@@ -226,7 +145,7 @@ function LinesSvg({ lines, terms, need, start, width }: { lines: LineData[]; ter
     };
   });
 
-  // 숫자: 이수의 마지막 점과 선마다 마지막 점. 같은 자리의 끝은 트랙 이름을 묶어 한 번만 적는다.
+  // 숫자: 이수의 마지막 점과 선마다 마지막 점.
   type Mark = { x: number; y: number; text: string; bold: boolean };
   const marks: Mark[] = [];
   const firstLine = drawn[0];
@@ -234,26 +153,18 @@ function LinesSvg({ lines, terms, need, start, width }: { lines: LineData[]; ter
     const p = firstLine.pts[start - 1]!;
     marks.push({ x: p.x, y: p.y, text: String(p.v), bold: false });
   }
-  const ends = new Map<string, { x: number; y: number; v: number; roles: string[] }>();
-  for (const d of drawn) {
-    const p = d.pts[d.pts.length - 1];
-    if (!p) continue;
-    const key = `${p.i}:${p.v}`;
-    const hit = ends.get(key);
-    if (hit) hit.roles.push(d.l.series.role);
-    else ends.set(key, { x: p.x, y: p.y, v: p.v, roles: [d.l.series.role] });
-  }
-  for (const e of ends.values()) marks.push({ x: e.x, y: e.y, text: lines.length > 1 ? `${e.roles.join("·")} ${e.v}` : String(e.v), bold: true });
+  for (const list of ends.values()) marks.push({ x: cx(list[0]!.last), y: y(list[0]!.total), text: endText(list), bold: true });
   // 기준선 위의 글 「졸업 기준 N학점」이 차지한 자리. 숫자가 이 글과 겹치지 않게 먼저 넣어 둔다.
-  const refText = `졸업 기준 ${need}학점`;
   const taken0 = [{ tx: left + 2 + textWidth(refText) / 2, ty: y(need) - 7, text: refText }];
   const boxes: (Mark & { tx: number; ty: number })[] = [];
   for (const m of [...marks].reverse()) {
     const tw = textWidth(m.text) + 6;
     const within = (x: number) => Math.min(Math.max(x, left + tw / 2), right - tw / 2);
-    // 점 위에 적는다. 다른 글과 겹치면 한 층씩 올리고 그림 밖으로 나가면 점의 오른쪽 아래에 적는다 (왼쪽에서 올라오는 선을 가리지 않게).
-    const tries = [-13, -29, -45, 24].map((dy) => ({ tx: within(dy > 0 ? m.x + tw / 2 - 8 : m.x), ty: m.y + dy })).filter((t) => t.ty >= 14);
-    const at = tries.find((t) => ![...taken0, ...boxes].some((b) => Math.abs(b.tx - t.tx) < (textWidth(b.text) + 6 + tw) / 2 && Math.abs(b.ty - t.ty) < 15));
+    // 점 위에 적는다. 다른 글이나 기준선과 겹치면 숫자만 있는 짧은 글은 점의 오른쪽 아래에, 긴 글은 한 층씩 올려 적는다 (왼쪽에서 올라오는 선을 가리지 않게).
+    const tries = (tw < 40 ? [-13, 24, -29, -45] : [-13, -29, -45, 24]).map((dy) => ({ tx: within(dy > 0 ? m.x + tw / 2 - 8 : m.x), ty: m.y + dy })).filter((t) => t.ty >= 14);
+    // 기준선을 글자로 가리는 자리도 거른다 (글자는 놓인 줄에서 위로 11px, 아래로 3px을 차지한다).
+    const crosses = (t: { ty: number }) => y(need) > t.ty - 11 && y(need) < t.ty + 3;
+    const at = tries.find((t) => !crosses(t) && ![...taken0, ...boxes].some((b) => Math.abs(b.tx - t.tx) < (textWidth(b.text) + 6 + tw) / 2 && Math.abs(b.ty - t.ty) < 15));
     if (at) boxes.push({ ...m, ...at });
   }
 
@@ -313,19 +224,20 @@ function LinesSvg({ lines, terms, need, start, width }: { lines: LineData[]; ter
       <text x={left - 7} y={r1(y(need) + 4.5)} textAnchor="end" className="c-t c-num c-b">
         {need}
       </text>
+      {/* 글을 한 덩어리로 넣는다. 조각으로 나뉘면 뒤 조각의 흰 테두리가 앞 숫자를 덮는다 */}
       <text x={left + 2} y={r1(y(need) - 7)} className="c-ref c-num c-halo">
-        졸업 기준 {need}학점
+        {refText}
       </text>
       {drawn.map((d) => (
-        <g key={d.l.series.id} className={`cp-k${d.l.series.slot}`}>
+        <g key={d.l.series.id} className={`cp-k cp-s${d.l.series.slot}`}>
           {d.planned && <path d={d.planned} className="cp-line cp-line--plan" strokeWidth={d.width} />}
           {d.taken && <path d={d.taken} className="cp-line" strokeWidth={d.takenWidth} />}
         </g>
       ))}
       {drawn.map((d) => (
-        <g key={d.l.series.id} className={`cp-k${d.l.series.slot}`}>
+        <g key={d.l.series.id} className={`cp-k cp-s${d.l.series.slot}`}>
           {d.dots.map((p) => (
-            <circle key={p.i} cx={r1(p.x)} cy={r1(p.y)} r={p.plan ? Math.max(2, d.r - 1) : d.takenR} className={p.plan ? "cp-pt--plan" : `cp-pt--done cp-f${d.l.series.slot}`}>
+            <circle key={p.i} cx={r1(p.x)} cy={r1(p.y)} r={p.plan ? Math.max(2, d.r - 1) : d.takenR} className={p.plan ? "cp-pt--plan" : "cp-pt--done cp-f"}>
               <title>
                 {shared && !p.plan ? "" : `${d.l.series.role} `}
                 {terms[p.i]?.label ?? ""}까지 {p.v}학점 {stateOf(p.i, start)}
@@ -358,7 +270,7 @@ function LinesSvg({ lines, terms, need, start, width }: { lines: LineData[]; ter
 export function TrackLines({ lines, terms, need, start }: { lines: LineData[]; terms: TermName[]; need: number; start: number }) {
   const [ref, width] = useWidth();
   return (
-    <figure className="chart cp-lines">
+    <figure className="chart">
       <div ref={ref} className="chart__plot">
         {width > 0 && <LinesSvg lines={lines} terms={terms} need={need} start={start} width={width} />}
       </div>

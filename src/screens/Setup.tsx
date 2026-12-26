@@ -1,7 +1,7 @@
 // 시작 화면. 학사 DB와 이어져 있지 않아서 학번과 트랙을 직접 고른다.
-// 놓는 순서: 소개 띠(이름, 성곽 선 그림, 예시 학생) → 학생 정보 입력 표와 적용 졸업요건 → 관심 분야 → 시작.
+// 놓는 순서: 첫머리(하는 일 한 문장, 예시 학생, 성곽 선 그림) → 학생 정보 입력 목록과 적용 졸업요건 → 관심 분야 → 시작.
 // 예시 학생으로 둘러보면 자동 설계로 지난 학기를 채운 상태에서 시작한다.
-// 입력 표의 고르기 부품(TrackSelect, TermPair, InterestPicker)은 내 정보 화면도 같이 쓴다.
+// 입력 목록의 고르기 부품(TrackSelect, TermPair, InterestPicker)은 내 정보 화면도 같이 쓴다.
 import "./setup.css";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { INTEREST_GROUPS, MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
@@ -11,7 +11,7 @@ import { loadSolver } from "../lib/highsSolver";
 import { STUDY_LABELS } from "../lib/terms";
 import { applyRequirementVersion, entryYearOf, REQ, requirementVersion } from "../lib/requirements";
 import { calFrom, calIndex, REGULAR, TRACK_GROUPS, trackOf, upcomingCalendar, useRoot, type Calendar, type SemesterPlan, type SetupInput } from "../state/store";
-import { Icon, Mark } from "../ui/icons";
+import { Mark } from "../ui/icons";
 import { Note, Panel } from "../ui/kit";
 import { SpecBars } from "./Basis";
 
@@ -164,15 +164,16 @@ export function InterestPicker({ id, value, onToggle, said }: { id?: string; val
 
 /* ───────── 낙산 성곽 선 그림 ───────── */
 
-// 시안 A의 선 그림을 식으로 다시 그렸다. 성벽이 왼쪽 아래에서 계단처럼 올라와 오른쪽 위의 누각 앞을 지난다.
-const ART = { w: 640, h: 190, seg: 48, merlon: 16, course: 16 };
-/** 성벽 조각마다 윗선의 높이 (왼쪽부터). 첫 조각들은 띠의 아랫변 아래에 있어 보이지 않는다 */
-const TOPS = [204, 198, 191, 182, 171, 157, 141, 124, 108, 94, 82, 74, 70, 70, 70];
+// 성벽이 왼쪽에서 낮게 이어지다가 오른쪽에서 계단처럼 올라 누각 앞을 지난다.
+// 카드의 폭을 다 쓴다. 카드가 그림보다 좁으면 왼쪽이 잘리고 누각은 늘 오른쪽 끝에 남는다 (xMaxYMax slice).
+const ART = { w: 1180, h: 190, seg: 48, merlon: 16, course: 16 };
+/** 성벽 조각마다 윗선의 높이 (왼쪽부터) */
+const TOPS = [150, 146, 144, 145, 149, 154, 158, 160, 160, 158, 155, 151, 146, 140, 132, 123, 113, 103, 94, 86, 79, 74, 70, 70, 70, 70];
 
 function Castle() {
-  const segs = TOPS.map((y, k) => ({ x: k * ART.seg - 40, y }));
+  const segs = TOPS.map((y, k) => ({ x: k * ART.seg - 52, y }));
   const first = segs[0]!;
-  // 성벽의 윤곽. 여장(성가퀴)을 따라 오르내린다. 안을 띠의 색으로 채워 뒤의 능선과 누각과 나무를 가린다
+  // 성벽의 윤곽. 여장(성가퀴)을 따라 오르내린다. 안을 채워 뒤의 능선과 누각과 나무를 가린다
   const outline = `${segs.map(({ x, y }, k) => `${k === 0 ? `M${x} ${y}` : `V${y}`}H${x + 3}V${y - ART.merlon}H${x + 45}V${y}H${x + ART.seg}`).join("")}V${ART.h + 20}H${first.x}Z`;
   // 여장 아래의 윗선과 여장 위의 덮개돌
   const top = segs.map(({ x, y }) => `M${x + 3} ${y}H${x + 45}M${x + 3} ${y - ART.merlon + 3}H${x + 45}`).join("");
@@ -190,19 +191,19 @@ function Castle() {
     })
     .join("");
   return (
-    <svg className="su-art" viewBox={`0 0 ${ART.w} ${ART.h}`} preserveAspectRatio="xMaxYMax meet" aria-hidden="true" focusable="false">
+    <svg className="su-art" viewBox={`0 0 ${ART.w} ${ART.h}`} preserveAspectRatio="xMaxYMax slice" aria-hidden="true" focusable="false">
       {/* 먼 능선과 나무 */}
       <g className="su-art__far">
-        <path d="M150 190C200 160 240 116 290 110S350 126 392 132" />
-        <circle cx="468" cy="60" r="11" />
-        <circle cx="489" cy="48" r="14" />
-        <circle cx="627" cy="42" r="13" />
-        <path d="M468 71V84M489 62V78M627 55V66" />
+        <path d="M0 122C70 92 130 78 200 92S330 132 400 126S560 84 650 92S780 108 860 104" />
+        <circle cx="1004" cy="58" r="11" />
+        <circle cx="1025" cy="46" r="14" />
+        <circle cx="1166" cy="42" r="13" />
+        <path d="M1004 69V84M1025 60V78M1166 55V66" />
       </g>
       {/* 누각. 성벽 뒤에 서 있다 */}
       <g className="su-art__near">
-        <path className="su-art__fill" d="M510 28Q527 24 537 10H583Q593 24 610 28Z" />
-        <path d="M518 28V32H602V28M532 32V66M550 32V66M570 32V66M588 32V66M526 47H594" />
+        <path className="su-art__fill" d="M1047 28Q1064 24 1074 10H1120Q1130 24 1147 28Z" />
+        <path d="M1055 28V32H1139V28M1069 32V66M1087 32V66M1107 32V66M1125 32V66M1063 47H1131" />
       </g>
       <path className="su-art__near su-art__fill" d={outline} />
       <path className="su-art__near" d={top} />
@@ -213,7 +214,7 @@ function Castle() {
 
 /* ───────── 쪽 ───────── */
 
-/** 알림이 붙는 자리. demo는 띠의 예시 학생 버튼, demo2는 맨 아래의 예시 학생 버튼이다 */
+/** 알림이 붙는 자리. demo는 첫머리의 예시 학생 버튼, demo2는 맨 아래의 예시 학생 버튼이다 */
 type Field = "id" | "track1" | "track2" | "interests" | "demo" | "demo2";
 
 export function Setup() {
@@ -269,6 +270,12 @@ export function Setup() {
         setError({ at, text: "예시 자료를 만들지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도하시기 바랍니다." });
       });
   };
+  /** 첫머리의 「학번으로 시작하기」. 아래의 학번 칸으로 간다 */
+  const toForm = () => {
+    const el = document.getElementById(ids.id);
+    el?.scrollIntoView({ block: "center" });
+    el?.focus({ preventScroll: true });
+  };
   const demoText = busy ? "예시 자료 준비 중" : "예시 학생으로 둘러보기";
 
   /** 학번으로 읽은 입학년도. 앞 두 자리가 지금 학기의 연도보다 뒤면 잘못 넣은 학번이라 졸업요건을 고르지 않는다 (99학번을 2099년 입학으로 읽지 않게) */
@@ -301,130 +308,139 @@ export function Setup() {
   return (
     <>
       <section className="su-hero" aria-label="낙산 네비 소개">
-        <div className="su-hero__art">
-          <Castle />
-        </div>
         <div className="su-hero__in">
           <p className="su-hero__brand">
             <Mark />
-            <span>
-              <b>낙산 네비</b>
-              <i>한성대학교 학업 설계 지원</i>
-            </span>
+            <b>낙산 네비</b>
+            <span>한성대학교 학업 설계 지원</span>
           </p>
-          <p className="su-hero__lead">졸업요건 충족 현황을 확인하고 남은 학기의 학업계획을 설계합니다.</p>
+          {/* 처음 온 사람이 무엇을 하는 곳인지 이 한 문장으로 안다 */}
+          <p className="su-hero__lead">
+            <span>졸업요건을 확인하고</span> <span>남은 학기를 설계합니다</span>
+          </p>
           <ul className="su-hero__list">
             <li>졸업요건 판정</li>
             <li>학기별 학업계획</li>
             <li>자동 설계</li>
             <li>트랙 비교</li>
           </ul>
-          <div className="su-hero__demo">
-            <button type="button" className="btn" onClick={() => demo("demo")} disabled={busy}>
+          <div className="su-hero__btns">
+            <button type="button" className="btn btn--pri btn--lg" onClick={() => demo("demo")} disabled={busy}>
               {demoText}
-              {!busy && <Icon name="go" />}
             </button>
-            <p>
-              <b>
-                <span>
-                  {DEMO.studentId.slice(0, 2)}학번 · {demo1} · {demo2}
-                </span>
-                <span>
-                  {studyName(DEMO.current)}
-                  {DEMO.anchor ? ` (${DEMO.anchor.year}년 ${DEMO.anchor.term}학기)` : ""}
-                </span>
-              </b>
-              ※ 지난 학기 과목은 자동 설계로 채운 예시입니다.
-            </p>
+            <button type="button" className="btn btn--soft btn--lg" onClick={toForm} disabled={busy}>
+              학번으로 시작하기
+            </button>
           </div>
           {alertAt("demo")}
+          <p className="su-hero__note">
+            <b>
+              <span>
+                예시 학생 {DEMO.studentId.slice(0, 2)}학번 · {demo1} · {demo2}
+              </span>
+              <span>
+                {studyName(DEMO.current)}
+                {DEMO.anchor ? ` (${DEMO.anchor.year}년 ${DEMO.anchor.term}학기)` : ""}
+              </span>
+            </b>
+            ※ 지난 학기 과목은 자동 설계로 채운 예시입니다.
+          </p>
         </div>
+        <Castle />
       </section>
 
       <form className="su-body" onSubmit={submit} noValidate>
         <div className="cols cols--7-5">
           <Panel title="학생 정보">
             <div className="su-form">
-              <label className="su-k" htmlFor={ids.id}>
-                학번
-              </label>
-              <div className="su-v field">
-                <div className="su-line">
-                  <input
-                    id={ids.id}
-                    className="su-id"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    maxLength={7}
-                    placeholder="예: 2591234"
-                    value={studentId}
-                    aria-invalid={error?.at === "id" || undefined}
-                    aria-describedby={error?.at === "id" ? ids.error : undefined}
-                    onChange={(e) => typeId(e.target.value)}
-                  />
-                  {version && (
-                    <span className="su-fact">
-                      <b>{version}</b> 졸업요건 적용
-                    </span>
-                  )}
+              <div className="su-row">
+                <label className="su-k" htmlFor={ids.id}>
+                  학번
+                </label>
+                <div className="su-v field">
+                  <div className="su-line">
+                    <input
+                      id={ids.id}
+                      className="su-id"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      maxLength={7}
+                      placeholder="예: 2591234"
+                      value={studentId}
+                      aria-invalid={error?.at === "id" || undefined}
+                      aria-describedby={error?.at === "id" ? ids.error : undefined}
+                      onChange={(e) => typeId(e.target.value)}
+                    />
+                    {version && (
+                      <span className="su-fact">
+                        <b>{version}</b> 졸업요건 적용
+                      </span>
+                    )}
+                  </div>
+                  {alertAt("id")}
                 </div>
-                {alertAt("id")}
               </div>
 
-              <span className="su-k" id={ids.term}>
-                지금 학기
-              </span>
-              <div className="su-v field" role="group" aria-labelledby={ids.term}>
-                <TermPair
-                  current={current}
-                  onCurrent={(i) => {
-                    setPicked(true);
-                    setCurrent(i);
-                  }}
-                  cal={calIndex(anchor)}
-                  cals={[-2, -1, 0, 1, 2].map((d) => around + d)}
-                  onCal={pickAnchor}
-                />
-                <Note>{entryYear !== null && !picked ? "학번과 오늘 날짜로 선택했습니다. 휴학한 경우 수정하시기 바랍니다." : "지금 학기보다 앞 학기는 이수한 학기로 계산합니다."}</Note>
+              <div className="su-row">
+                <span className="su-k" id={ids.term}>
+                  지금 학기
+                </span>
+                <div className="su-v field" role="group" aria-labelledby={ids.term}>
+                  <TermPair
+                    current={current}
+                    onCurrent={(i) => {
+                      setPicked(true);
+                      setCurrent(i);
+                    }}
+                    cal={calIndex(anchor)}
+                    cals={[-2, -1, 0, 1, 2].map((d) => around + d)}
+                    onCal={pickAnchor}
+                  />
+                  <Note>{entryYear !== null && !picked ? "학번과 오늘 날짜로 선택했습니다. 휴학한 경우 수정하시기 바랍니다." : "지금 학기보다 앞 학기는 이수한 학기로 계산합니다."}</Note>
+                </div>
               </div>
 
-              <label className="su-k" htmlFor={ids.track1}>
-                제1트랙
-                <small>입학한 학과 · 트랙</small>
-              </label>
-              <div className="su-v field">
-                <TrackSelect
-                  id={ids.track1}
-                  value={track1}
-                  empty="선택"
-                  invalid={error?.at === "track1"}
-                  describedBy={error?.at === "track1" ? ids.error : undefined}
-                  onChange={(v) => {
-                    setTrack1(v);
-                    if (error?.at === "track1" || error?.at === "track2") setError(null);
-                  }}
-                />
-                {alertAt("track1")}
+              <div className="su-row">
+                <label className="su-k" htmlFor={ids.track1}>
+                  제1트랙
+                  <small>입학한 학과 · 트랙</small>
+                </label>
+                <div className="su-v field">
+                  <TrackSelect
+                    id={ids.track1}
+                    value={track1}
+                    empty="선택"
+                    invalid={error?.at === "track1"}
+                    describedBy={error?.at === "track1" ? ids.error : undefined}
+                    onChange={(v) => {
+                      setTrack1(v);
+                      if (error?.at === "track1" || error?.at === "track2") setError(null);
+                    }}
+                  />
+                  {alertAt("track1")}
+                </div>
               </div>
 
-              <label className="su-k" htmlFor={ids.track2}>
-                제2트랙
-                <small>없으면 비워 둠</small>
-              </label>
-              <div className="su-v field">
-                <TrackSelect
-                  id={ids.track2}
-                  value={track2}
-                  empty="아직 없음"
-                  disabledId={track1}
-                  invalid={error?.at === "track2"}
-                  describedBy={error?.at === "track2" ? ids.error : undefined}
-                  onChange={(v) => {
-                    setTrack2(v);
-                    if (error?.at === "track2") setError(null);
-                  }}
-                />
-                {alertAt("track2")}
+              <div className="su-row">
+                <label className="su-k" htmlFor={ids.track2}>
+                  제2트랙
+                  <small>없으면 비워 둠</small>
+                </label>
+                <div className="su-v field">
+                  <TrackSelect
+                    id={ids.track2}
+                    value={track2}
+                    empty="아직 없음"
+                    disabledId={track1}
+                    invalid={error?.at === "track2"}
+                    describedBy={error?.at === "track2" ? ids.error : undefined}
+                    onChange={(v) => {
+                      setTrack2(v);
+                      if (error?.at === "track2") setError(null);
+                    }}
+                  />
+                  {alertAt("track2")}
+                </div>
               </div>
             </div>
           </Panel>

@@ -1,4 +1,4 @@
-// 과목 담기 창. 넓은 화면에서는 오른쪽에 붙는 판이고 핸드폰에서는 화면 전체를 쓴다.
+// 과목 담기 창. 넓은 화면에서는 오른쪽에 뜨는 카드이고 핸드폰에서는 아래에서 올라온 판처럼 화면을 거의 다 쓴다.
 // 위에는 찾기와 구분 탭, 가운데는 과목 목록, 아래에는 그 학기의 신청 학점 막대와 닫는 버튼이 늘 보인다.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { normName } from "../data/hansung";
@@ -6,6 +6,7 @@ import type { TermDatum } from "../lib/chartData";
 import type { App } from "../state/store";
 import type { Category, Course } from "../types";
 import { LoadBar } from "../ui/charts";
+import { Icon } from "../ui/icons";
 import { Button, countsAs, CourseRow, Empty, Tabs, useNarrow } from "../ui/kit";
 import { blockOf, Glyph } from "./roadmap-bits";
 
@@ -123,7 +124,7 @@ export function Picker({ app, term, onClose }: { app: App; term: TermDatum; onCl
             <p>{past ? "이수 학기" : `${term.calText} 개설 과목`}</p>
           </div>
           <button type="button" className="btn btn--icon" aria-label="닫기" onClick={onClose}>
-            <Glyph name="close" />
+            <Icon name="close" />
           </button>
         </header>
 
@@ -158,7 +159,7 @@ export function Picker({ app, term, onClose }: { app: App; term: TermDatum; onCl
                   search.current?.focus();
                 }}
               >
-                <Glyph name="close" />
+                <Icon name="close" />
               </button>
             )}
           </label>
@@ -224,7 +225,7 @@ export function Picker({ app, term, onClose }: { app: App; term: TermDatum; onCl
                     sub={[countsAs(c), past && (c.term ? `${c.term}학기 개설` : "매 학기 개설"), c.grade > 0 && `${c.grade}학년 권장`].filter(Boolean).join(" · ")}
                     actions={
                       // 담지 못하는 까닭은 목록 위에 한 번 적고 버튼의 이름으로도 읽어 준다.
-                      <button type="button" className="btn btn--sm" aria-label={why ? `${c.name} 담기 불가, ${why === "한도 초과" ? `잔여 ${left}학점` : why}` : `${c.name} 담기`} disabled={why !== null} onClick={() => add(c)}>
+                      <button type="button" className="btn btn--sm btn--soft" aria-label={why ? `${c.name} 담기 불가, ${why === "한도 초과" ? `잔여 ${left}학점` : why}` : `${c.name} 담기`} disabled={why !== null} onClick={() => add(c)}>
                         담기
                       </button>
                     }
@@ -255,7 +256,7 @@ export function Picker({ app, term, onClose }: { app: App; term: TermDatum; onCl
               <b>{term.total}</b> / {term.cap}학점
             </span>
           </div>
-          <Button variant="soft" onClick={onClose}>
+          <Button variant="pri" onClick={onClose}>
             완료
           </Button>
         </footer>

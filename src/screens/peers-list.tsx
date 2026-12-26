@@ -62,7 +62,7 @@ function Row({ peer, mine, onDrop }: { peer: SharedRoadmap; mine: Road; onDrop?:
         <b>{same}개</b>
       </p>
       <div className="pr-row__act">
-        <a className="btn btn--sm" href={`#/road/peers/${peer.id}`} aria-label={`${name === entryText(peer) ? "" : `${name}, `}${entryText(peer)} ${refs.map((r) => r.track.name).join(", ")} 로드맵과 비교`}>
+        <a className="btn btn--sm btn--soft" href={`#/road/peers/${peer.id}`} aria-label={`${name === entryText(peer) ? "" : `${name}, `}${entryText(peer)} ${refs.map((r) => r.track.name).join(", ")} 로드맵과 비교`}>
           비교
           <Icon name="right" />
         </a>
@@ -92,7 +92,7 @@ function RowHead() {
 
 function Received({ list, mine, onDrop }: { list: SharedRoadmap[]; mine: Road; onDrop: (id: string) => void }) {
   return (
-    <Panel title="받은 로드맵" meta={list.length > 0 ? `${list.length}개 · 이 기기에 저장` : undefined} className="rl-panel pr-list">
+    <Panel title="받은 로드맵" meta={list.length > 0 ? `${list.length}개 · 이 기기에 저장` : undefined}>
       {list.length > 0 ? (
         <div>
           <RowHead />
@@ -138,7 +138,7 @@ export function PeerList({ received, onDrop, picked, onPick }: { received: Share
         </div>
       </PageTools>
       {received.length > 0 && got}
-      <Panel title="우수 로드맵 예시" className="rl-panel pr-list">
+      <Panel title="우수 로드맵 예시">
         <Note>{SAMPLE_NOTE}</Note>
         <div className="pr-pick">
           <div className="field" role="group" aria-label="학번">
@@ -199,7 +199,10 @@ export function PeerList({ received, onDrop, picked, onPick }: { received: Share
         )}
         {list.length > view.length && (
           <div className="pr-more">
-            <Button onClick={() => onPick({ ...picked, shown: shown + MORE })}>더 보기</Button>
+            <Button onClick={() => onPick({ ...picked, shown: shown + MORE })}>
+              더 보기
+              <Icon name="down" />
+            </Button>
             <span>
               전체 {list.length}개 가운데 {view.length}개
             </span>

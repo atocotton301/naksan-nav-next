@@ -77,8 +77,14 @@ function Board({ room, posts, talk, draft, setDraft }: { room: Room; posts: Post
   // 공감이 같으면 새것부터인 순서가 그대로 남는다
   if (sort === "like") shown.sort((a, b) => talk.likesOf(b.id).n - talk.likesOf(a.id).n);
 
+  /** 목록을 내려 보고 있었거나 한 열로 쌓여 목록이 위에 있으면 목록의 처음으로 간다. 60은 위에 붙은 머리의 높이다 */
+  const toList = () => {
+    const el = list.current;
+    if (el && el.getBoundingClientRect().top < 60) el.scrollIntoView({ block: "start" });
+  };
   const pickKind = (k: Filter) => {
     setKind(k);
+    setSaid("");
     // 과목은 후기에만 있다
     if (k === "ask") setCourse("");
   };
@@ -95,6 +101,7 @@ function Board({ room, posts, talk, draft, setDraft }: { room: Room; posts: Post
   };
   const pickCourse = (name: string) => {
     setCourse(name);
+    setSaid("");
     if (name && kind === "ask") setKind("review");
   };
 
@@ -104,7 +111,7 @@ function Board({ room, posts, talk, draft, setDraft }: { room: Room; posts: Post
         title={room.slot === "both" ? room.label : room.refs[0]!.track.name}
         className="tk-main"
         aside={
-          <Button variant="pri" onClick={write}>
+          <Button variant="pri" icon="edit" onClick={write}>
             글쓰기
           </Button>
         }
@@ -126,6 +133,7 @@ function Board({ room, posts, talk, draft, setDraft }: { room: Room; posts: Post
         </div>
         {talk.state === "fail" && (
           <Button
+            className="tk-again"
             onClick={() => {
               // 버튼이 없어지므로 초점을 상태 문구로 옮긴다
               state.current?.focus({ preventScroll: true });
@@ -151,14 +159,16 @@ function Board({ room, posts, talk, draft, setDraft }: { room: Room; posts: Post
           />
           <div className="tk-sort">
             {tally.length > 0 && (
-              <select aria-label="과목" value={picked} onChange={(e) => pickCourse(e.target.value)}>
-                <option value="">모든 과목</option>
-                {tally.map((t) => (
-                  <option key={t.name} value={t.name}>
-                    {t.name} ({t.n})
-                  </option>
-                ))}
-              </select>
+              <div className="field">
+                <select aria-label="과목" value={picked} onChange={(e) => pickCourse(e.target.value)}>
+                  <option value="">모든 과목</option>
+                  {tally.map((t) => (
+                    <option key={t.name} value={t.name}>
+                      {t.name} ({t.n})
+                    </option>
+                  ))}
+                </select>
+              </div>
             )}
             <Seg
               label="정렬"
@@ -186,7 +196,10 @@ function Board({ room, posts, talk, draft, setDraft }: { room: Room; posts: Post
                 open={open.has(p.id)}
                 focus={fresh === p.id}
                 onToggle={() => toggle(p.id)}
-                onRemoved={() => setSaid("글을 지웠습니다.")}
+                onRemoved={() => {
+                  setSaid("글을 지웠습니다.");
+                  toList();
+                }}
               />
             ))}
           </ul>
@@ -202,9 +215,7 @@ function Board({ room, posts, talk, draft, setDraft }: { room: Room; posts: Post
               picked={picked}
               onPick={(name) => {
                 pickCourse(name === picked ? "" : name);
-                // 한 열로 쌓이면 목록이 위에 있다
-                const el = list.current;
-                if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" });
+                toList();
               }}
             />
           </Panel>
@@ -246,10 +257,11 @@ function CourseBars({ tally, picked, onPick }: { tally: { name: string; n: numbe
             <span>
               <CourseName name={t.name} />
             </span>
-            <svg width="100%" height="14" role="img" aria-label={`후기 ${t.n}개`}>
-              <rect className="tk-bar" width={`${(t.n / max) * 100}%`} height="14" rx="3" />
-            </svg>
             <b className="num">{t.n}</b>
+            <svg className="bar" role="img" aria-label={`후기 ${t.n}개`}>
+              <rect className="st-rest" width="100%" height="8" />
+              <rect className="tk-bar" width={`${(t.n / max) * 100}%`} height="8" rx="4" />
+            </svg>
           </button>
         </li>
       ))}
@@ -277,10 +289,10 @@ function Offices({ refs }: { refs: TrackRef[] }) {
         {[...rows].map(([key, list]) => (
           <div key={key}>
             <dt>{list.map((r) => r.track.name).join(", ")}</dt>
-            <dd>
-              <span>{list[0]!.track.room}</span>
+            <dd>{list[0]!.track.room}</dd>
+            <dd className="tk-office__tel">
               {phonesOf(list[0]!.track.phone).map((n) => (
-                <a key={n} href={`tel:${n}`}>
+                <a key={n} className="btn btn--sm btn--soft num" href={`tel:${n}`}>
                   {n}
                 </a>
               ))}

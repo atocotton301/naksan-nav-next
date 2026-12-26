@@ -1,11 +1,14 @@
-/* 로드맵 비교와 공유. 비교의 색은 나(파랑) / 상대(청록) / 둘 다(남색) 셋이고 모든 그림과 표가 같이 쓴다. 목록의 작은 그래프는 road.css의 영역 색이다. */
-.pr-cmp,
-.pr-dlg {
+/* 로드맵 비교와 공유. 비교의 색은 나(파랑)와 상대(보라) 둘이고 모든 그림과 칸이 같이 쓴다. 같은 과목은 두 색이 겹친 색이다.
+   글자는 진한 색(-1), 그래프는 본색, 칸은 옅은 색(-3)을 쓴다. */
+.pr-cmp {
+  --me-1: #0050a8;
   --me: var(--accent);
-  --me-3: var(--soft);
-  --both: var(--navy);
-  --you: var(--c-sg);
-  --you-3: #e4f2f1;
+  --me-3: #e6f2ff;
+  --you-1: var(--d-jg);
+  --you: var(--c-jg);
+  --you-3: var(--l-jg);
+  --both: #c8d1fa;
+  --none: #c9c9d0;
 }
 .pr-b--me {
   background: var(--me);
@@ -16,109 +19,124 @@
 .pr-b--both {
   background: var(--both);
 }
+/* 작은 그래프의 영역 색. 로드맵의 영역 색과 같다. 공유 창처럼 로드맵 밖에서도 쓰므로 여기에 둔다 */
+.pr-g--lib {
+  --g: #0a8f83;
+}
+.pr-g--t1 {
+  --g: var(--accent);
+}
+.pr-g--t2 {
+  --g: var(--c-jg);
+}
+.pr-g--gen {
+  --g: #75757b;
+}
+
+/* 가운뎃점으로 잇는 말 한 토막. 토막 안에서는 줄이 바뀌지 않는다 */
+.pr-seg {
+  display: inline-block;
+  max-width: 100%;
+}
 
 /* ───────── 목록: 고르기 ───────── */
 .pr-pick {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
-  gap: 14px 20px;
-  padding: 14px 16px 16px;
-  border-radius: var(--r-box);
-  background: var(--bg);
+  gap: 16px 24px;
+  align-items: start;
+}
+/* 학번 칸과 높이를 맞춘다 */
+.pr-pick .field select {
+  min-height: 56px;
 }
 .pr-years {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  border: 1px solid var(--line);
-  border-radius: var(--r-ctl);
-  overflow: hidden;
-  background: var(--white);
+  gap: 6px;
 }
 .pr-years button {
-  display: flex;
-  align-items: baseline;
-  justify-content: center;
+  display: grid;
   align-content: center;
-  flex-wrap: wrap;
+  justify-items: center;
   min-width: 0;
-  min-height: 52px;
-  padding: 6px 0;
+  min-height: 56px;
+  padding: 0;
   border: 0;
-  border-left: 1px solid var(--line);
-  background: none;
+  border-radius: var(--r-ctl);
+  background: var(--fill);
   font-size: var(--fs-2);
-  line-height: 1.4;
+  line-height: 1.35;
   color: var(--ink);
   white-space: nowrap;
 }
-.pr-years button:first-child {
-  border-left: 0;
-}
 .pr-years button:hover {
-  color: var(--blue);
-}
-.pr-years button:focus-visible {
-  outline-offset: -3px;
+  background: #e4e4e9;
 }
 .pr-years b {
-  font-weight: 500;
+  font-weight: 700;
 }
 .pr-years small {
-  flex-basis: 100%;
   font-size: var(--fs-1);
   font-weight: 400;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
-.pr-years [aria-pressed="true"] {
-  background: var(--navy);
+.pr-years [aria-pressed="true"],
+.pr-years [aria-pressed="true"]:hover {
+  background: var(--accent);
   color: var(--white);
 }
-.pr-years [aria-pressed="true"]:focus-visible {
-  outline-color: var(--white);
-}
-.pr-years [aria-pressed="true"] b {
-  font-weight: 700;
-}
 .pr-years [aria-pressed="true"] small {
-  color: var(--on-navy);
+  color: var(--white);
 }
 
-/* ───────── 목록: 줄 ───────── */
+/* ───────── 목록: 줄. 줄 어디를 눌러도 비교로 간다 (비교 단추를 줄 크기로 넓혀 둔다) ───────── */
 .pr-grp {
-  padding: 18px 12px 8px;
-  border-bottom: 1px solid var(--line);
-  font-size: var(--fs-2);
-  color: var(--navy);
+  padding: 20px 0 6px;
+  font-size: var(--fs-3);
 }
 .pr-grp span {
   margin-left: 4px;
   font-size: var(--fs-1);
   font-weight: 400;
+  letter-spacing: -0.02em;
   color: var(--ink-3);
 }
+/* 마지막 칸은 받은 로드맵의 비교와 지우기 두 단추에 맞춘다. 위아래 두 판의 칸이 서로 맞는다 */
 .pr-row {
   position: relative;
   display: grid;
-  grid-template-columns: 92px minmax(0, 1fr) 236px 72px 114px;
+  grid-template-columns: 104px minmax(0, 1fr) 244px 64px 118px;
   align-items: center;
-  gap: 0 24px;
-  padding: 16px 12px;
-  border-bottom: 1px solid var(--line);
+  gap: 0 28px;
+  margin: 0 -14px;
+  padding: 20px 14px;
+  border-radius: var(--r-box);
+}
+/* 줄 사이의 옅은 줄. 줄에 손을 올리면 바탕이 둥글게 깔리므로 테두리로 긋지 않는다 */
+.pr-row + .pr-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  border-top: 1px solid var(--line);
+}
+/* 손가락으로 누르는 기기에서는 누른 자리의 바탕이 남으므로 마우스에만 준다 */
+@media (hover: hover) {
+  li.pr-row:hover {
+    background: var(--bg);
+  }
 }
 .pr-row--hd {
-  padding: 9px 12px;
-  border-top: 1px solid var(--ink);
-  background: var(--bg);
+  padding-top: 0;
+  padding-bottom: 10px;
   font-size: var(--fs-1);
-  font-weight: 500;
-  color: var(--ink-2);
+  color: var(--ink-3);
 }
-.pr-row--hd .pr-tot {
-  font-weight: 500;
-}
-.pr-row--hd .pr-tot .is-plan {
-  font-weight: 400;
+.pr-pick ~ div .pr-row--hd {
+  padding-top: 14px;
 }
 .pr-row--hd > :nth-child(4) {
   text-align: right;
@@ -127,8 +145,10 @@
   display: grid;
 }
 .pr-row__who b {
-  font-size: var(--fs-3);
-  font-weight: 700;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
 }
 .pr-row__who span {
   color: var(--ink-2);
@@ -139,14 +159,14 @@
 }
 .pr-row__what {
   display: grid;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
 }
 .pr-row__tracks {
   display: flex;
   flex-wrap: wrap;
-  font-size: var(--fs-2);
-  color: var(--ink);
+  font-size: var(--fs-3);
+  line-height: 1.4;
 }
 .pr-row__tracks i {
   margin: 0 6px;
@@ -164,7 +184,7 @@
 .pr-tot {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 12px;
+  gap: 2px 14px;
   font-size: var(--fs-1);
   color: var(--ink-2);
 }
@@ -177,23 +197,41 @@
 .pr-tot i {
   width: 9px;
   height: 9px;
-  border-radius: 2px;
-  background: var(--a2);
+  border-radius: 50%;
+  background: var(--g);
 }
-/* 계획 학기는 옅은 칸이다 */
+/* 계획 학기는 같은 색을 옅게 칠한다 */
 .pr-tot .is-plan i {
-  border: 1px solid var(--a2);
-  background: var(--a3);
+  opacity: 0.3;
 }
 .pr-tot b {
   font-weight: 700;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
+.pr-row--hd .pr-tot {
+  color: inherit;
+}
+/* 공유 창에서는 이름 아래에 숫자를 두고 한 줄에 나란히 놓는다. 좁은 화면의 목록도 같다 */
+.pr-dlg .pr-tot {
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+.pr-dlg .pr-tot > span {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-content: start;
+  gap: 0 5px;
+}
+.pr-dlg .pr-tot b {
+  grid-column: 2;
+  font-size: var(--fs-2);
+}
 .pr-row__same {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* 넓은 화면에서는 맨 윗줄에 이름이 있어 숫자만 보인다 */
 .pr-row__same span {
   position: absolute;
   width: 1px;
@@ -202,8 +240,9 @@
   clip-path: inset(50%);
 }
 .pr-row__same b {
-  font-size: var(--fs-3);
-  font-weight: 700;
+  font-size: var(--fs-4);
+  font-weight: 800;
+  letter-spacing: -0.04em;
 }
 .pr-row__act {
   display: flex;
@@ -212,13 +251,24 @@
 }
 .pr-row__act a {
   gap: 2px;
-  padding-right: 8px;
-  color: var(--blue);
+  padding-right: 9px;
+}
+.pr-row__act a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-box);
+}
+.pr-row__act button {
+  position: relative;
+  z-index: 1;
 }
 .pr-row__act .btn--icon {
   width: 40px;
+  color: var(--ink-2);
 }
-.pr-row__act .i {
+.pr-row__act .i,
+.pr-more .i {
   width: 18px;
   height: 18px;
 }
@@ -226,7 +276,7 @@
 /* 학기별 학점을 쌓은 작은 그래프 */
 .pr-stack {
   display: flex;
-  gap: 8px;
+  gap: 10px;
 }
 .pr-stack__yr {
   flex: 1 1 0;
@@ -235,47 +285,53 @@
 .pr-stack__bars {
   display: flex;
   gap: 3px;
-  height: 52px;
-  border-bottom: 1px solid var(--ink-3);
+  height: 56px;
 }
 .pr-stack__bar {
   flex: 1 1 0;
   display: flex;
   flex-direction: column-reverse;
 }
+/* 아직 담지 않은 학기는 자리만 옅게 보인다 */
+.pr-stack__bar:empty::after {
+  content: "";
+  height: 4px;
+  border-radius: 2px;
+  background: var(--track);
+}
 /* 칸 사이의 흰 줄은 칸 안에 그린다. 틈을 따로 두면 같은 17학점도 칸이 많은 쪽이 높아진다 */
 .pr-stack__bar i {
   flex: none;
-  box-sizing: border-box;
-  border-top: 1px solid var(--white);
-  background: var(--a2);
-}
-.pr-stack__bar i:last-child {
-  border-top: 0;
+  border-top: 1px solid transparent;
+  background: var(--g);
+  background-clip: padding-box;
 }
 .pr-stack__bar i.is-plan {
-  border: 1px solid var(--a2);
-  background: var(--a3);
+  opacity: 0.3;
 }
-.pr-stack__bar i.is-plan:not(:last-child) {
-  border-top: 0;
+.pr-stack__bar i:first-child {
+  border-bottom-left-radius: 4px;
+  border-bottom-right-radius: 4px;
 }
 .pr-stack__bar i:last-child {
-  border-radius: 3px 3px 0 0;
+  border-top: 0;
+  border-top-left-radius: 4px;
+  border-top-right-radius: 4px;
 }
 .pr-stack small {
-  display: block;
-  margin-top: 2px;
+  display: grid;
+  justify-content: center;
+  margin-top: 5px;
   font-size: var(--fs-1);
   line-height: 1.4;
-  text-align: center;
   color: var(--ink-3);
+  white-space: nowrap;
 }
 .pr-more {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 8px 14px;
 }
 .pr-more > span {
   font-size: var(--fs-1);
@@ -287,11 +343,10 @@
   flex-wrap: wrap;
   gap: 8px 12px;
 }
-
-/* 가운뎃점으로 잇는 말 한 토막. 토막 안에서는 줄이 바뀌지 않는다 */
-.pr-seg {
-  display: inline-block;
-  max-width: 100%;
+.pr-said .btn {
+  margin-left: auto;
+  background: var(--white);
+  color: var(--blue);
 }
 
 /* ───────── 비교: 위 줄 ───────── */
@@ -300,100 +355,125 @@
   align-items: center;
   gap: 8px;
 }
-.pr-back {
-  gap: 2px;
+/* 아이폰 앱의 뒤로 가기처럼 파란 글만 둔다 */
+.pr-top .pr-back {
+  gap: 0;
   margin-right: auto;
-  padding-left: 8px;
+  padding-left: 0;
 }
 .pr-back .i {
+  width: 24px;
+  height: 24px;
+  margin-left: -7px;
   transform: rotate(180deg);
+}
+.pr-top .pr-drop {
+  background: var(--white);
+  box-shadow: var(--shadow);
 }
 .pr-kept {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   padding: 0 6px;
-  font-weight: 500;
+  font-weight: 700;
   color: var(--blue);
 }
 
 /* ───────── 비교: 겹치는 과목 ───────── */
-/* 두 사람의 줄(이름, 학기, 트랙, 관심 분야, 과목 수)이 서로 맞게 여섯 줄을 같이 쓴다. 넓은 화면에서는 두 원의 양옆 가운데에 놓인다 */
+/* 두 사람의 줄(이름, 학기, 트랙, 관심 분야, 과목 수)이 서로 맞게 여섯 줄을 같이 쓴다. 넓은 화면에서는 두 원의 양옆에 놓인다 */
 .pr-duo {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 440px) minmax(0, 1fr);
-  grid-template-rows: 1fr repeat(6, auto) 1fr;
-  column-gap: 24px;
+  grid-template-rows: repeat(5, auto) minmax(0, 1fr);
+  column-gap: 28px;
 }
 .pr-duo__mid {
   grid-column: 2;
   grid-row: 1 / -1;
+  align-self: center;
 }
 .pr-side {
   display: grid;
-  grid-row: 2 / span 6;
+  grid-row: 1 / -1;
   grid-template-rows: subgrid;
-  align-content: start;
   min-width: 0;
+  padding: 22px 22px 20px;
+  border-radius: var(--r-box);
   font-size: var(--fs-2);
   color: var(--ink-2);
 }
 .pr-side--me {
   grid-column: 1;
-  justify-items: end;
-  text-align: right;
+  background: var(--me-3);
 }
 .pr-side--you {
   grid-column: 3;
+  background: var(--you-3);
 }
 .pr-side__who {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
+  font-size: var(--fs-1);
   font-weight: 700;
-  color: var(--ink);
+}
+.pr-side--me .pr-side__who {
+  color: var(--me-1);
+}
+.pr-side--you .pr-side__who {
+  color: var(--you-1);
 }
 .pr-side__who i,
 .pr-same i {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
 }
 .pr-side h3 {
-  font-size: var(--fs-4);
+  margin-top: 4px;
+  font-size: 24px;
+  letter-spacing: -0.04em;
 }
 .pr-side ul {
-  margin-top: 6px;
+  margin-top: 12px;
 }
 .pr-side li {
-  font-weight: 500;
-  color: var(--ink);
-}
-.pr-side__extra:not(:empty) {
-  padding-top: 6px;
-  font-size: var(--fs-1);
-}
-.pr-side__n {
-  padding-top: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.pr-side__n b,
-.pr-same b {
-  font-size: var(--fs-3);
   font-weight: 700;
   color: var(--ink);
 }
-.pr-side__n span,
-.pr-same span {
+.pr-side__extra:not(:empty) {
+  padding-top: 4px;
   font-size: var(--fs-1);
-  color: var(--ink-3);
+}
+.pr-side__n {
+  align-self: end;
+  padding-top: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.pr-side__n span {
+  display: block;
+  font-size: var(--fs-1);
+}
+.pr-side__n b {
+  font-size: var(--fs-5);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.045em;
+  color: var(--ink);
+}
+.pr-side__n small {
+  margin-left: 2px;
+  font-size: var(--fs-2);
 }
 .pr-word {
+  padding: 14px 18px;
+  border-radius: var(--r-box);
+  background: var(--bg);
   font-size: var(--fs-2);
-  text-align: center;
 }
 .pr-word small {
-  margin-right: 4px;
+  display: block;
   font-size: var(--fs-1);
   color: var(--ink-3);
 }
@@ -402,31 +482,28 @@
 }
 .pr-f--me {
   fill: var(--me);
+  fill-opacity: 0.2;
 }
 .pr-f--you {
   fill: var(--you);
+  fill-opacity: 0.22;
 }
 .pr-f--both {
   fill: var(--both);
 }
-.pr-venn__edge {
-  fill: none;
-  stroke: var(--white);
-  stroke-width: 2;
-}
 .pr-venn__n {
   font-size: var(--fs-5);
-  font-weight: 700;
-  fill: var(--white);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  fill: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 .pr-venn__t {
   font-size: var(--fs-1);
-  font-weight: 500;
-  fill: var(--white);
+  fill: var(--ink-2);
 }
 .pr-same {
-  margin-top: 10px;
+  margin-top: 14px;
   text-align: center;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
@@ -435,10 +512,18 @@
   display: inline-block;
   margin-right: 4px;
 }
+.pr-same b {
+  font-size: var(--fs-3);
+  font-weight: 800;
+  color: var(--ink);
+}
+.pr-same span,
 .pr-same small {
-  display: block;
   font-size: var(--fs-1);
   color: var(--ink-3);
+}
+.pr-same small {
+  display: block;
 }
 
 /* ───────── 비교: 영역별 학점, 누적 학점 ───────── */
@@ -448,16 +533,16 @@
 }
 .pr-areas {
   display: grid;
-  gap: 14px;
+  gap: 18px;
 }
 .pr-areas__name {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 10px;
-  margin-bottom: 4px;
+  margin-bottom: 6px;
   font-size: var(--fs-1);
-  color: var(--ink-2);
+  color: var(--ink-3);
 }
 .pr-areas__name b {
   font-size: var(--fs-2);
@@ -468,36 +553,36 @@
   display: grid;
   grid-template-columns: 26px minmax(0, 1fr) 62px;
   align-items: center;
-  gap: 8px;
-  height: 20px;
+  gap: 10px;
+  height: 22px;
   font-size: var(--fs-1);
   color: var(--ink-2);
 }
 .pr-ab__line {
   position: relative;
-  height: 12px;
+  height: 10px;
 }
 .pr-ab__line i {
   position: absolute;
   top: 0;
   bottom: 0;
   left: 0;
+  border-radius: 5px;
 }
 .pr-ab__rail {
   background: var(--track);
-}
-.pr-ab__bar {
-  border-radius: 0 3px 3px 0;
 }
 .pr-ab__line .pr-ab__need {
   top: -3px;
   bottom: -3px;
   width: 2px;
   margin-left: -1px;
+  border-radius: 1px;
   background: var(--ink);
 }
 .pr-ab__v {
   text-align: right;
+  color: var(--ink-3);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -512,7 +597,7 @@
 .pr-key {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
+  gap: 6px 18px;
   font-size: var(--fs-1);
   color: var(--ink-2);
 }
@@ -525,35 +610,31 @@
   flex: none;
   width: 14px;
   height: 14px;
-  border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: 5px;
 }
 .pr-key .is-need {
   width: 2px;
-  border: 0;
-  border-radius: 0;
+  border-radius: 1px;
   background: var(--ink);
 }
 .pr-key .is-dash {
   width: 22px;
   height: 0;
-  border: 0;
   border-top: 2px dashed var(--ink-3);
   border-radius: 0;
 }
+/* 같은 학기면 두 칸에 걸친 상자라서 색 칸도 길다 */
 .pr-key .is-both {
+  width: 30px;
   background: var(--both);
 }
 .pr-key .is-apart {
-  border-color: var(--both);
-  background: var(--white);
+  background: var(--both);
 }
 .pr-key .is-me {
-  border-color: var(--me);
   background: var(--me-3);
 }
 .pr-key .is-you {
-  border-color: var(--you);
   background: var(--you-3);
 }
 .pr-lines svg {
@@ -561,12 +642,12 @@
 }
 .pr-lines path {
   fill: none;
-  stroke-width: 2.5;
+  stroke-width: 3;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 .pr-lines path.is-plan {
-  stroke-dasharray: 5 5;
+  stroke-dasharray: 5 6;
 }
 .pr-lines circle {
   stroke: var(--white);
@@ -580,47 +661,50 @@
 .pr-l--you circle.is-plan {
   stroke: var(--you);
 }
-.pr-l--me circle,
-.pr-l--me .pr-lines__sw {
+.pr-l--me circle {
   fill: var(--me);
 }
-.pr-l--you circle,
-.pr-l--you .pr-lines__sw {
+.pr-l--you circle {
   fill: var(--you);
 }
 .pr-lines circle.is-plan {
   fill: var(--white);
 }
 .pr-lines .pr-l--you path {
-  stroke-width: 8;
+  stroke-width: 9;
+  stroke-opacity: 0.38;
 }
 .pr-lines .pr-l--you path.is-plan {
   stroke-width: 4;
   stroke-dasharray: 4 8;
+  stroke-opacity: 0.6;
 }
 .pr-lines .pr-l--you circle {
   stroke-width: 0;
 }
 .pr-lines .pr-l--you circle.is-plan {
-  stroke-width: 3;
+  stroke-width: 2.5;
+}
+.pr-lines .pr-lines__sw {
+  stroke-width: 0;
 }
 
 /* ───────── 비교: 학기별 과목 ───────── */
 .pr-terms {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px 32px;
+  gap: 32px 40px;
+  margin-top: 4px;
 }
 .pr-term {
   align-self: start;
   table-layout: fixed;
 }
 .pr-term caption {
-  padding: 6px 12px;
-  border-radius: var(--r-ctl);
-  background: #e8eef6;
-  font-size: var(--fs-2);
-  font-weight: 700;
+  padding-bottom: 6px;
+  font-size: var(--fs-3);
+  font-weight: 800;
+  letter-spacing: -0.03em;
   text-align: left;
 }
 .pr-term th,
@@ -630,9 +714,9 @@
   vertical-align: top;
 }
 .pr-term th {
-  padding-bottom: 2px;
+  padding: 0 0 2px;
   font-size: var(--fs-1);
-  font-weight: 500;
+  font-weight: 400;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
@@ -640,17 +724,12 @@
   font-weight: 700;
   color: var(--ink);
 }
-.pr-term th:first-child {
-  padding-left: 2px;
-}
 .pr-term td:not([colspan]):first-child {
   padding-right: 3px;
 }
-.pr-term td:not([colspan]) + td {
-  padding-left: 3px;
-}
+.pr-term td:not([colspan]) + td,
 .pr-term th + th {
-  padding-left: 5px;
+  padding-left: 3px;
 }
 .pr-term ul {
   display: grid;
@@ -660,23 +739,30 @@
   font-size: var(--fs-2);
   line-height: 1.4;
 }
+.pr-term th i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 50%;
+}
 /* 같은 학기에 둘 다 듣는 과목은 두 칸에 걸친 한 상자 */
 .pr-both,
-.pr-only {
-  padding: 9px 12px 10px;
+.pr-only,
+.pr-apart li {
+  padding: 11px 14px 12px;
   border-radius: var(--r-ctl);
 }
 .pr-both {
   background: var(--both);
-  color: var(--white);
 }
-.pr-both p {
+.pr-term .pr-both p {
   display: flex;
   align-items: center;
   gap: 4px;
   margin-bottom: 5px;
   font-size: var(--fs-1);
-  color: var(--on-navy);
+  color: var(--ink-2);
 }
 .pr-both .i {
   width: 15px;
@@ -684,8 +770,8 @@
 }
 .pr-term .pr-both ul {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px 18px;
-  font-weight: 500;
+  gap: 5px 34px;
+  font-weight: 700;
 }
 .pr-only.is-me {
   background: var(--me-3);
@@ -702,48 +788,48 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0 8px;
-  padding: 7px 11px;
-  border: 1px solid var(--both);
-  border-radius: var(--r-ctl);
-  font-weight: 500;
-  color: var(--both);
+  padding-top: 9px;
+  padding-bottom: 10px;
+  background: var(--both);
+  font-weight: 700;
 }
 .pr-apart small {
   font-size: var(--fs-1);
   font-weight: 400;
+  color: var(--ink-2);
   white-space: nowrap;
-}
-.pr-term th i {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 5px;
-  border-radius: 2px;
 }
 .pr-none {
   display: grid;
   place-items: center;
-  min-height: 40px;
-  border: 1px dashed #b7c4d6;
+  min-height: 44px;
+  border: 1.5px dashed var(--none);
   border-radius: var(--r-ctl);
   font-size: var(--fs-1);
   color: var(--ink-3);
 }
 
 /* ───────── 비교: 상대만 담은 과목 ───────── */
-.pr-picks {
-  border-top: 1px solid var(--ink);
-}
 .pr-picks li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px 12px;
-  padding: 10px 4px;
+  gap: 4px 14px;
+  padding: 14px 0;
   border-bottom: 1px solid var(--line);
 }
+.pr-picks li:first-child {
+  padding-top: 0;
+}
+.pr-picks li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.pr-picks ~ .pr-more {
+  padding-top: 6px;
+}
 .pr-picks__name b {
-  font-weight: 500;
+  font-weight: 700;
 }
 .pr-picks__name small {
   display: block;
@@ -753,19 +839,19 @@
 .pr-picks__act {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 .pr-picks__ok {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-weight: 500;
+  font-weight: 700;
   color: var(--blue);
 }
 .pr-picks__why {
   grid-column: 2 / -1;
   font-size: var(--fs-1);
-  font-weight: 500;
+  font-weight: 700;
   color: var(--red);
 }
 /* 접어 두면 제목 줄만 남는다 */
@@ -789,27 +875,36 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 14px 24px;
+  gap: 20px 32px;
 }
-.pr-hello h2 {
-  font-size: var(--fs-4);
-}
-.pr-hello p {
+.pr-hello__who {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
   color: var(--ink-2);
 }
-.pr-hello .pr-hello__note {
-  margin-top: 6px;
+.pr-hello h2 {
+  font-size: var(--fs-5);
+  line-height: 1.25;
+  letter-spacing: -0.045em;
+}
+.pr-hello__track {
+  font-size: var(--fs-3);
+  font-weight: 700;
   color: var(--ink);
+}
+.pr-hello__note {
+  margin-top: 4px;
 }
 
 /* ───────── 공유 창 ───────── */
 .pr-dlg textarea {
   width: 100%;
-  min-height: 44px;
-  padding: 9px 12px;
-  border: 1px solid var(--line);
+  min-height: 46px;
+  padding: 11px 14px;
+  border: 1px solid transparent;
   border-radius: var(--r-ctl);
-  background: var(--white);
+  background: var(--fill);
   font-size: var(--fs-2);
   font-weight: 400;
   line-height: 1.5;
@@ -826,15 +921,15 @@
 }
 .pr-dlg__what {
   display: grid;
-  gap: 10px;
-  padding: 14px 16px;
+  gap: 12px;
+  padding: 18px;
   border-radius: var(--r-box);
   background: var(--bg);
 }
 .pr-dlg__what dl {
   display: grid;
-  gap: 6px;
-  padding-top: 10px;
+  gap: 8px;
+  padding-top: 12px;
   border-top: 1px solid var(--line);
   font-size: var(--fs-1);
 }
@@ -863,11 +958,12 @@
 /* ───────── 좁은 화면 ───────── */
 @media (max-width: 1199px) {
   .pr-row {
-    grid-template-columns: 84px minmax(0, 1fr) 200px 60px 114px;
-    gap: 0 16px;
+    grid-template-columns: 88px minmax(0, 1fr) 200px 60px 118px;
+    gap: 0 20px;
   }
   .pr-duo {
     grid-template-columns: minmax(0, 1fr) minmax(0, 340px) minmax(0, 1fr);
+    column-gap: 20px;
   }
 }
 @media (max-width: 899px) {
@@ -875,22 +971,20 @@
   .cols.pr-charts {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* 표 머리는 작은 그래프의 색 설명만 남긴다 */
+  /* 맨 윗줄은 작은 그래프의 색 설명만 남긴다 */
   .pr-row.pr-row--hd {
     grid-template-columns: minmax(0, 1fr);
-    padding: 8px 12px;
+    padding-bottom: 0;
   }
   .pr-row--hd > :not(.pr-tot) {
     display: none;
   }
-  /* 한 줄을 세 층으로 쌓는다: 학번과 같은 과목 수, 트랙, 그래프와 비교 버튼 */
+  /* 태블릿은 세 칸: 학번과 트랙, 작은 그래프, 같은 과목 수와 비교 단추 */
   .pr-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px 12px;
-    padding: 14px 0 16px;
-  }
-  .pr-grp {
-    padding: 14px 0 8px;
+    grid-template-columns: minmax(0, 1fr) 200px auto;
+    gap: 6px 24px;
+    padding-top: 18px;
+    padding-bottom: 18px;
   }
   .pr-row__who {
     display: flex;
@@ -899,12 +993,33 @@
     gap: 0 8px;
   }
   .pr-row__what {
-    grid-column: 1 / -1;
+    grid-column: 1;
     grid-row: 2;
   }
-  .pr-row__same {
+  .pr-row .pr-stack {
     grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+  .pr-row__what .pr-tot {
+    justify-content: space-between;
+    gap: 6px 8px;
+    max-width: 340px;
+    margin-top: 6px;
+  }
+  .pr-row__what .pr-tot > span {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-content: start;
+    gap: 0 5px;
+  }
+  .pr-row__what .pr-tot b {
+    grid-column: 2;
+    font-size: var(--fs-2);
+  }
+  .pr-row__same {
+    grid-column: 3;
     grid-row: 1;
+    align-self: start;
   }
   .pr-row__same span {
     position: static;
@@ -915,35 +1030,9 @@
     font-size: var(--fs-1);
     color: var(--ink-3);
   }
-  .pr-row .pr-stack {
-    grid-column: 1;
-    margin-top: 6px;
-  }
   .pr-row__act {
-    align-self: center;
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .pr-row__act .btn--icon {
-    width: 100%;
-  }
-  .pr-terms {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 719px) {
-  .pr-pick {
-    padding: 12px;
-  }
-  /* 여덟 칸을 한 줄에 두면 누르기 좁아서 두 줄로 나눈다 */
-  .pr-years {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .pr-years button:nth-child(5) {
-    border-left: 0;
-  }
-  .pr-years button:nth-child(n + 5) {
-    border-top: 1px solid var(--line);
+    grid-column: 3;
+    grid-row: 2;
   }
   /* 두 사람을 나란히, 두 원은 그 아래 */
   .pr-duo {
@@ -954,47 +1043,76 @@
   .pr-side {
     grid-row: 1 / span 6;
   }
-  .pr-side--me {
-    justify-items: start;
-    text-align: left;
-  }
   .pr-side--you {
     grid-column: 2;
-    padding-left: 14px;
-    border-left: 1px solid var(--line);
+  }
+  .pr-side__n {
+    align-self: start;
   }
   .pr-duo__mid {
     grid-column: 1 / -1;
     grid-row: 7;
-    margin-top: 18px;
+    margin-top: 22px;
+  }
+  .pr-terms {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 719px) {
+  /* 여덟 칸을 한 줄에 두면 누르기 좁아서 두 줄로 나눈다 */
+  .pr-years {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  /* 한 줄을 세 층으로 쌓는다: 학번과 같은 과목 수, 트랙, 그래프와 비교 단추 */
+  .pr-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 18px;
+  }
+  .pr-row__what {
+    grid-column: 1 / -1;
+  }
+  .pr-row .pr-stack {
+    grid-column: 1;
+    grid-row: 3;
+    margin-top: 10px;
+  }
+  .pr-row__same {
+    grid-column: 2;
+  }
+  .pr-row__act {
+    grid-column: 2;
+    grid-row: 3;
+    align-self: center;
+  }
+  .pr-more .btn {
+    width: 100%;
+  }
+  .pr-more > span {
+    width: 100%;
+    text-align: center;
+  }
+  .pr-duo {
+    column-gap: 10px;
+  }
+  .pr-side {
+    padding: 16px 13px 14px;
   }
   .pr-side h3 {
-    font-size: var(--fs-3);
+    font-size: var(--fs-4);
   }
-  .pr-side__n span {
-    display: block;
-  }
-  .pr-row__what .pr-tot,
-  .pr-dlg .pr-tot {
-    display: grid;
-    grid-template-columns: repeat(2, auto);
-    justify-content: start;
+  .pr-side__when {
+    font-size: var(--fs-1);
   }
   .pr-term td {
     font-size: var(--fs-1);
   }
   .pr-both,
-  .pr-only {
-    padding: 8px 10px 9px;
+  .pr-only,
+  .pr-apart li {
+    padding: 10px 12px 11px;
   }
   .pr-term .pr-both ul {
-    gap: 5px 12px;
-  }
-  .pr-apart li {
-    padding: 6px 9px;
-  }
-  .pr-picks li {
-    padding: 12px 0;
+    gap: 5px 30px;
   }
   .pr-picks__act.is-done {
     grid-column: 2 / -1;
@@ -1004,13 +1122,110 @@
     width: 100%;
   }
   .pr-dlg .dlg__in {
-    padding: 16px 16px 18px;
-    gap: 14px;
+    padding: 20px 18px;
+    gap: 16px;
+  }
+}
+/* 가장 좁은 폰: 지우기를 비교 아래로 내려 작은 그래프의 자리를 넓히고, 공유 창의 영역 넷이 한 줄에 들어가게 줄인다 */
+@media (max-width: 374px) {
+  .pr-stack {
+    gap: 8px;
+  }
+  .pr-row__act {
+    flex-direction: column;
+  }
+  .pr-row__act .btn--icon {
+    width: 100%;
+  }
+  .pr-picks__act.is-done {
+    grid-column: 1 / -1;
+  }
+  .pr-dlg__what {
+    padding: 14px;
+  }
+  .pr-dlg .pr-tot {
+    gap: 6px 2px;
+  }
+  .pr-dlg .pr-tot > span {
+    gap: 0 3px;
   }
 }
 @media print {
   .pr-top,
   .pr-pick {
     display: none;
+  }
+  /* 회색 단계: 나만 / 상대만 / 같은 과목. 상대의 색은 print.css에 있다 */
+  .pr-cmp {
+    --me-1: #000;
+    --me-3: #e2e2e2;
+    --you-1: #000;
+    --both: #bdbdbd;
+  }
+  .pr-g--lib {
+    --g: #a6a6a6;
+  }
+  .pr-g--gen {
+    --g: #d0d0d0;
+  }
+  .pr-row {
+    break-inside: avoid;
+  }
+  /* 겹치는 과목과 그래프 둘이 첫 쪽에 들어가게 한다. 학생 정보는 맨 위 한 줄에 이미 있고, 두 사람은 넓은 화면처럼 두 원의 양옆에 놓는다 */
+  .site:has(.pr-cmp) .stu {
+    display: none;
+  }
+  .pr-duo {
+    grid-template-columns: minmax(0, 1fr) 250px minmax(0, 1fr);
+    grid-template-rows: repeat(5, auto) minmax(0, 1fr);
+    column-gap: 12px;
+  }
+  .pr-side {
+    grid-row: 1 / -1;
+    padding: 12px 14px;
+  }
+  .pr-side h3 {
+    font-size: var(--fs-3);
+  }
+  .pr-side--you {
+    grid-column: 3;
+  }
+  .pr-duo__mid {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    margin-top: 0;
+  }
+  /* 그림은 화면에서 잰 크기를 줄여 찍는다. 글자가 너무 작아지지 않게 두 원의 글자를 키우고 누적 학점의 칸을 넓힌다 */
+  .pr-venn__n {
+    font-size: 26px;
+  }
+  .pr-venn__t {
+    font-size: 16px;
+  }
+  .page .cols.pr-charts {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+  .pr-areas {
+    gap: 8px;
+  }
+  .pr-areas__name {
+    margin-bottom: 2px;
+  }
+  .pr-ab {
+    height: 18px;
+  }
+  .pr-term td {
+    font-size: var(--fs-1);
+  }
+  .pr-both,
+  .pr-only,
+  .pr-apart li {
+    padding: 7px 10px 8px;
+  }
+  .pr-picks li {
+    padding: 8px 0;
+  }
+  .panel:has(.pr-picks) .panel__body {
+    display: block;
   }
 }

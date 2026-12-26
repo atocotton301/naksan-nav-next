@@ -25,7 +25,7 @@ function Side({ who, name, when, tracks, interests, count, credits }: { who: "me
         {who === "me" ? "나" : "상대"}
       </p>
       <h3>{name}</h3>
-      <p>
+      <p className="pr-side__when">
         <Dots parts={when} />
       </p>
       <ul>
@@ -44,13 +44,13 @@ function Side({ who, name, when, tracks, interests, count, credits }: { who: "me
         )}
       </p>
       <p className="pr-side__n">
-        {who === "me" ? "나만" : "상대만"} 담은 과목 <b>{count}개</b> <span>{credits}학점</span>
+        <span>{who === "me" ? "나만" : "상대만"} 담은 과목</span> <b>{count}개</b> <small>{credits}학점</small>
       </p>
     </div>
   );
 }
 
-/** 한 학기에 한쪽만 듣는 과목. 다른 학기에 듣는 같은 과목은 따로 테두리 칸에 두고 상대가 듣는 학기를 적는다 */
+/** 한 학기에 한쪽만 듣는 과목. 다른 학기에 듣는 같은 과목은 겹친 색 칸에 하나씩 두고 다른 쪽이 듣는 학기를 적는다 */
 function Alone({ list, who, none }: { list: TermCourse[]; who: "me" | "you"; none: boolean }) {
   const apart = list.filter((c) => c.other !== undefined);
   const only = list.filter((c) => c.other === undefined);
@@ -240,9 +240,10 @@ function Picks({ app, picks, others, added, onAdded }: { app: App; picks: Pick[]
                     </Button>
                   ) : (
                     room && (
-                      <Button size="sm" icon="add" label={`${c.name} 내 계획에 담기`} onClick={() => add(p)}>
-                        <span className="only-w">내 계획에</span>
-                        담기
+                      <Button size="sm" variant="soft" icon="add" label={`${c.name} 내 계획에 담기`} onClick={() => add(p)}>
+                        <span>
+                          <span className="only-w">내 계획에 </span>담기
+                        </span>
                       </Button>
                     )
                   )}
@@ -262,6 +263,7 @@ function Picks({ app, picks, others, added, onAdded }: { app: App; picks: Pick[]
           {picks.length > shown.length && (
             <Button onClick={() => setAll(true)}>
               {picks.length - shown.length}개 더 보기
+              <Icon name="down" />
             </Button>
           )}
           {(added.size > 0 || !room) && (
@@ -292,12 +294,13 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
   const [bothMine, bothTheirs] = [creditsIn(mine, pair.both), creditsIn(theirs, pair.both)];
   const view = viewOfShare(peer);
   const [lineMine, lineTheirs] = [lineOf(mine, app), lineOf(theirs, view)];
+  const notes = [...(peer.sample ? [SAMPLE_NOTE] : []), ...(myRule === theirRule ? [] : [`졸업요건 기준이 서로 다릅니다. 나는 ${myRule}, 상대는 ${theirRule} 기준입니다.`])];
   const planned = [lineMine, lineTheirs].some((s) => s.values.length - 1 > s.now);
 
   return (
     <>
       <div className="pr-top">
-        <a className="btn btn--sm pr-back" href="#/road/peers">
+        <a className="btn btn--quiet pr-back" href="#/road/peers">
           <Icon name="right" />
           목록
         </a>
@@ -356,12 +359,7 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
             <small>상대의 한마디</small> “{peer.note}”
           </p>
         )}
-        {peer.sample && <Note>{SAMPLE_NOTE}</Note>}
-        {myRule !== theirRule && (
-          <Note>
-            졸업요건 기준이 서로 다릅니다. 나는 {myRule}, 상대는 {theirRule} 기준입니다.
-          </Note>
-        )}
+        {notes.length > 0 && <Notes items={notes} />}
       </Panel>
 
       <div className="cols pr-charts">
@@ -395,7 +393,7 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
 
       <Panel
         title="상대의 이수체계도"
-        className={`rd-panel ${flow ? "" : "pr-shut"}`}
+        className={flow ? "rd-panel" : "pr-shut"}
         aside={
           <Button size="sm" expanded={flow} controls="pr-flow" className="pr-fold" onClick={() => setFlow(!flow)}>
             {flow ? "접기" : "펼치기"}

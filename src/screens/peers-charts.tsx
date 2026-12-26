@@ -1,5 +1,5 @@
-// 로드맵 비교의 그림. 나(파랑) / 상대(청록) / 둘 다(남색) 세 가지 색을 모든 그림이 같이 쓰고 이름과 숫자를 함께 적는다.
-// 목록의 작은 그래프만 로드맵의 영역 색(road.css)을 쓴다.
+// 로드맵 비교의 그림. 나는 파랑, 상대는 보라이고 같은 과목은 두 색이 겹친 색이다. 모든 그림이 같이 쓰고 이름과 숫자를 함께 적는다.
+// 목록의 작은 그래프만 영역 색(.pr-g)을 쓴다. 로드맵의 영역 색과 같다.
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { AREA_LABEL, type Road } from "../lib/roadmapData";
 import { CourseName } from "../ui/words";
@@ -39,7 +39,7 @@ export function TermStack({ road }: { road: Road }) {
             {two.map((s) => (
               <span key={s.index} className="pr-stack__bar">
                 {s.groups.map((g) => (
-                  <i key={g.area} className={`rd-g--${g.area} ${s.state === "plan" ? "is-plan" : ""}`} style={{ height: `${(g.bars.reduce((acc, b) => acc + b.credits, 0) / max) * 100}%` }} />
+                  <i key={g.area} className={`pr-g--${g.area} ${s.state === "plan" ? "is-plan" : ""}`} style={{ height: `${(g.bars.reduce((acc, b) => acc + b.credits, 0) / max) * 100}%` }} />
                 ))}
               </span>
             ))}
@@ -54,7 +54,7 @@ export function TermStack({ road }: { road: Road }) {
 /** 작은 그래프에서 옅은 칸의 뜻 */
 export function PlanKey() {
   return (
-    <span className="is-plan rd-g--t1">
+    <span className="is-plan pr-g--t1">
       <i aria-hidden="true" />
       계획
     </span>
@@ -66,7 +66,7 @@ export function AreaTotals({ road, planKey }: { road: Road; planKey?: boolean })
   return (
     <p className="pr-tot">
       {road.areas.map((a) => (
-        <span key={a.key} className={`rd-g--${a.key}`}>
+        <span key={a.key} className={`pr-g--${a.key}`}>
           <i aria-hidden="true" />
           {AREA_LABEL[a.key]} <b>{a.have}</b>
         </span>
@@ -124,19 +124,17 @@ export function Overlap({ mine, both, theirs }: { mine: number; both: number; th
           <circle className="pr-f--me" cx={ca} cy={cy} r={r1(a * k)} />
           <circle className="pr-f--you" cx={cb} cy={cy} r={r1(b * k)} />
           <circle className="pr-f--both" cx={cb} cy={cy} r={r1(b * k)} clipPath={`url(#${id})`} />
-          <circle className="pr-venn__edge" cx={ca} cy={cy} r={r1(a * k)} />
-          <circle className="pr-venn__edge" cx={cb} cy={cy} r={r1(b * k)} />
           {parts.map((p) => {
             const room = p.to - p.from;
             const named = room >= p.name.length * 13 + 10;
             if (room < 30) return null;
             return (
               <g key={p.key} textAnchor="middle" transform={`translate(${r1((p.from + p.to) / 2)} ${cy})`}>
-                <text className="pr-venn__n" y={named ? 4 : 9}>
+                <text className="pr-venn__n" y={named ? 4 : 10}>
                   {p.n}
                 </text>
                 {named && (
-                  <text className="pr-venn__t" y="24">
+                  <text className="pr-venn__t" y="25">
                     {p.name}
                   </text>
                 )}
@@ -213,8 +211,8 @@ export function AreaPairs({ rows }: { rows: AreaRow[] }) {
 
 function LinesSvg({ mine, theirs, count, width }: { mine: LineSide; theirs: LineSide; count: number; width: number }) {
   const w = Math.max(230, Math.min(720, width));
-  const narrow = w < 440;
-  const [left, right, top, base] = [44, w - 4, 34, narrow ? 200 : 318];
+  // 폭이 넓을수록 높게 그려 곁의 영역별 학점과 높이를 맞춘다
+  const [left, right, top, base] = [44, w - 4, 34, Math.round(Math.max(200, Math.min(350, w * 0.78)))];
   const yTop = Math.max(mine.need, theirs.need, ...mine.values, ...theirs.values, 1);
   const slot = (right - left) / count;
   const x = (i: number) => r1(left + slot * (i + 0.5));
@@ -232,7 +230,7 @@ function LinesSvg({ mine, theirs, count, width }: { mine: LineSide; theirs: Line
       <path d={path(s.values, 0, s.now)} />
       {s.values.length - 1 > s.now && <path className="is-plan" d={path(s.values, s.now, s.values.length - 1)} />}
       {s.values.map((v, i) => (
-        <circle key={i} className={i > s.now ? "is-plan" : undefined} cx={x(i)} cy={y(v)} r={who === "you" ? 6 : 4} />
+        <circle key={i} className={i > s.now ? "is-plan" : undefined} cx={x(i)} cy={y(v)} r={who === "you" ? 6 : 4.5} />
       ))}
     </g>
   );
@@ -241,7 +239,7 @@ function LinesSvg({ mine, theirs, count, width }: { mine: LineSide; theirs: Line
   const words = (name: string, s: LineSide) => `${name} ${s.values.map((v, i) => `${shortTerm(i)} ${v}`).join(", ")}. 졸업 기준 ${s.need}학점.`;
   const row = (who: "me" | "you", s: LineSide, yAt: number) => (
     <g className={`pr-l--${who}`}>
-      <rect className="pr-lines__sw" x="0" y={yAt - 9} width="9" height="9" rx="2" />
+      <circle className="pr-lines__sw" cx="4.5" cy={yAt - 4.5} r="4.5" />
       <text className="c-x" x="14" y={yAt}>
         {who === "me" ? "나" : "상대"}
       </text>
@@ -277,7 +275,7 @@ function LinesSvg({ mine, theirs, count, width }: { mine: LineSide; theirs: Line
           졸업 기준 나 {mine.need} · 상대 {theirs.need}학점
         </text>
       )}
-      {/* 상대 선은 굵게 깔고 내 선은 가늘게 얹는다. 두 선이 겹쳐도 둘 다 보인다 */}
+      {/* 상대 선은 굵고 옅게 깔고 내 선은 가늘게 얹는다. 두 선이 겹쳐도 둘 다 보인다 */}
       {line("you", theirs)}
       {line("me", mine)}
       {Array.from({ length: count }, (_, i) =>

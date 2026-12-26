@@ -145,12 +145,6 @@ export function Home() {
       <Panel title="졸업 이수 현황" meta={`${version} 기준`} className="hm-sum">
         <div className="hm-sum__body">
           <Gauge split={split} />
-          <div className="hm-meters">
-            <Meters items={items.filter((it) => it.key !== "total")} />
-            <Note>
-              취득 학점에는 이번 학기({labelOf(current)}) 수강 과목이 포함됩니다.
-            </Note>
-          </div>
           <Judge label="교과 졸업요건 판정" tone={allMet ? "ok" : "bad"} title={allMet ? (counts.planned > 0 ? "계획 충족" : "충족") : `미충족 ${counts.lack}건`} sub={countText} facts={facts}>
             <Button variant={allMet ? "line" : "pri"} icon="route" href="#/auto">
               자동 설계
@@ -164,6 +158,12 @@ export function Home() {
               </Button>
             )}
           </Judge>
+          <div className="hm-meters">
+            <Meters items={items.filter((it) => it.key !== "total")} />
+            <Note>
+              취득 학점에는 이번 학기({labelOf(current)}) 수강 과목이 포함됩니다.
+            </Note>
+          </div>
         </div>
       </Panel>
 
@@ -191,9 +191,11 @@ export function Home() {
                   const under = (c: Course) => (gap.office ? undefined : countsNote(c));
                   const row = (
                     <>
-                      <span className="hm-lack__name">{item.fullLabel}</span>
                       {/* 기준과 계획 포함 숫자는 바로 곁의 요건 표에 있어서 되풀이하지 않는다 */}
-                      {item.pickTrack && <span className="hm-lack__sub">트랙 비교에서 선택</span>}
+                      <span className="hm-lack__name">
+                        {item.fullLabel}
+                        {item.pickTrack && <small>트랙 비교에서 선택</small>}
+                      </span>
                       <strong className="hm-lack__gap">
                         {item.lack}
                         {item.unit} 부족
@@ -291,10 +293,10 @@ export function Home() {
               <>
                 <div className="hm-load">
                   <span className="hm-load__label">신청 학점</span>
-                  <LoadBar value={nowTotal} max={capOf(current)} label={`학기당 한도 ${capOf(current)}학점 가운데 신청 ${nowTotal}학점`} />
                   <span className="hm-load__num">
                     <b>{nowTotal}</b> / {capOf(current)}학점
                   </span>
+                  <LoadBar value={nowTotal} max={capOf(current)} label={`학기당 한도 ${capOf(current)}학점 가운데 신청 ${nowTotal}학점`} />
                 </div>
                 <div>
                   <table className="tbl hm-ctable">

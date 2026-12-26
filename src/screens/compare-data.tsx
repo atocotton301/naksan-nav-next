@@ -1,6 +1,7 @@
 // 트랙 비교의 표와 그래프가 같이 쓰는 값. lib/trackSwitch가 계산한 TrackCase에서 꺼내기만 한다.
 // 여기서 새로 세는 것은 없다. 더하기와 빼기뿐이다. 표와 그래프가 이 파일의 같은 함수에서 값을 받아야 숫자가 어긋나지 않는다.
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Shortfall } from "../lib/autoPlan";
 import type { TakenMove, TrackCase } from "../lib/trackSwitch";
 import { REGULAR, type App } from "../state/store";
@@ -17,11 +18,30 @@ export function useMedia(query: string): boolean {
   const [on, setOn] = useState(() => window.matchMedia(query).matches);
   useEffect(() => {
     const media = window.matchMedia(query);
-    const change = () => setOn(media.matches);
+    // 인쇄하는 동안에는 폭 조건이 종이 폭으로 바뀐다. 찍는 도중에 칸 수가 달라지면 끝에 빈 쪽이 남아서 화면의 값을 그대로 둔다.
+    const change = () => {
+      if (!window.matchMedia("print").matches) setOn(media.matches);
+    };
     change();
     media.addEventListener("change", change);
     return () => media.removeEventListener("change", change);
   }, [query]);
+  return on;
+}
+
+/** 인쇄하는 중인지. 탭으로 나눠 보던 계획을 종이에는 모두 싣는다. 쪽을 세기 전에 그려야 해서 바로 반영한다 */
+export function usePrinting(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const before = () => flushSync(() => setOn(true));
+    const after = () => setOn(false);
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+    };
+  }, []);
   return on;
 }
 
@@ -41,7 +61,7 @@ export const signed = (n: number) => `${n > 0 ? "+" : "−"}${Math.abs(n)}`;
 export interface Series {
   /** 트랙 id */
   id: string;
-  /** 색 단계. 0 지금(남색), 1 후보 1(파랑), 2 후보 2(하늘) */
+  /** 색. 0 지금(파랑), 1 후보 1(보라), 2 후보 2(진한 보라). compare.css의 cp-s0~2 */
   slot: 0 | 1 | 2;
   /** 「지금」「후보」「후보 1」 */
   role: string;
@@ -71,7 +91,7 @@ export function seriesOf(cases: TrackCase[]): Series[] {
 export interface View {
   /** ok 파랑, bad 빨강, hold 회색 (판정을 내리지 못함) */
   tone: "ok" | "bad" | "hold";
-  /** 판정 앞에 붙는 말. 좁은 칸에서는 뺀다 */
+  /** 판정 앞에 붙는 말. 비교표에서는 큰 판정 아래에 작게 적는다 */
   lead?: string;
   title: string;
   detail?: string;
@@ -82,7 +102,7 @@ const LEAD = "정규 학기 내";
 /** 두 트랙이 같은 과목을 요구해서 모자라는지. 한 과목은 한 트랙에만 센다 */
 export const overlaps = (c: TrackCase) => c.final.shortfalls.some((s) => s.cause === "shared");
 
-/** 표의 판정 줄에 적는 글. 색과 함께 글이 판정을 말한다 */
+/** 비교표의 판정 줄에 적는 글. 색과 함께 글이 판정을 말한다 */
 export function viewOf(c: TrackCase): View {
   if (c.verdict === "ok") return { tone: "ok", lead: LEAD, title: "졸업 가능" };
   if (c.verdict === "extra") return { tone: "bad", lead: LEAD, title: "졸업 불가", detail: `초과학기 ${c.plan.extraSemesters ?? 0}학기 필요` };
@@ -150,7 +170,7 @@ export function pickShown(cases: TrackCase[], cols: number, tab: string | null):
   return { shown: side ? [first, side] : [first], tabs: rest };
 }
 
-/* ───────── 묶음 막대: 제2트랙 전공 요건 ───────── */
+/* ───────── 요건 막대: 제2트랙 전공 요건 ───────── */
 
 export interface BarRow {
   series: Series;

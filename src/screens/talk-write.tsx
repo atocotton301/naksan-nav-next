@@ -106,7 +106,7 @@ export function WriteDialog({ room, draft, setDraft, onClose, onPosted }: { room
           </button>
         </div>
         <p className="tk-dlg__room">
-          <span>{room.label}</span>
+          <span className={`badge is-${room.slot}`}>{room.label}</span>
           <b>{room.refs.map((r) => r.track.name).join(" + ")}</b>
         </p>
         <Seg

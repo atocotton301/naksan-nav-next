@@ -1,10 +1,10 @@
 // 자동 설계. 조건을 고르고 「설계」를 누르면 남은 학기 계획을 계산해 그림으로 보인다.
 // 계산은 lib/autoPlan.ts의 planToGraduate가 한다 (HiGHS 풀이). 이 화면은 조건을 넘기고 결과를 그리기만 한다.
 // 그림과 표의 숫자는 풀이가 준 학기별 과목을 담았을 때의 값을 lib의 요건 계산으로 다시 센 것이다 (autoplan-data.tsx).
-// 놓는 순서: 설계 조건 → 설계 결과(판정, 요건 그림) → 학기별 학점(쌓은 막대, 누적 선) → 설계 과목(학년 열 보드, 계획에 담기) → 전제.
+// 놓는 순서: 설계 조건 → 설계 결과(판정을 가장 크게, 계획에 담기, 졸업학점 막대) → 못 채운 요건의 원인 → 졸업요건(요건마다 막대) → 학기별 학점 → 설계 과목(학년 열 보드, 계획에 담기) → 전제.
 import "./autoplan.css";
 import { ACADEMIC_OFFICE } from "../data/hansung";
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { go } from "../App";
 import { planToGraduate, type GraduationPlan, type LpSolver, type Shortfall } from "../lib/autoPlan";
 import { catTotals, creditSplit, TERM_STATE_LABEL, type TermDatum } from "../lib/chartData";
@@ -13,8 +13,8 @@ import { requirementVersion } from "../lib/requirements";
 import { calIndex, REGULAR, useApp, type App } from "../state/store";
 import { CatLegend, CumulativeLine, SemesterBars, SemesterTable, TableView, YearBar } from "../ui/charts";
 import { Icon } from "../ui/icons";
-import { Board, Button, CourseRow, Empty, Judge, Note, Notes, Panel, Seg, SemBox, useNarrow, YearCol } from "../ui/kit";
-import { ReqCompareTable, ReqFigure } from "./autoplan-charts";
+import { Board, Button, CourseRow, Empty, Note, Notes, Panel, Seg, SemBox, useNarrow, YearCol } from "../ui/kit";
+import { LeadFigure, ReqCompareTable, ReqFigure } from "./autoplan-charts";
 import { CAUSE, changeOf, designView, reasonText, type DesignView } from "./autoplan-data";
 
 type Run = { state: "loading" } | { state: "done" } | { state: "none" } | { state: "error"; message: string };
@@ -84,6 +84,21 @@ function verdictOf(app: App, view: DesignView): { tone: "ok" | "bad"; title: str
   // 무엇이 얼마나 모자라는지를 먼저 적는다. 졸업학점이 모자라면 그 줄을, 아니면 요건 표의 순서로 첫 줄을 적는다.
   const head = real.find((it) => it.key === "total") ?? real[0]!;
   return { tone: "bad", title: `${head.fullLabel} ${head.lack}${head.unit} 부족`, sub: more(lacks.length - 1), pickTrack: real.length < lacks.length };
+}
+
+/** 판정의 글: 작은 이름, 가장 큰 판정, 덧붙임, 설계에 쓴 조건(children). 계산 중에는 tone 없이 같은 자리에 같은 짜임으로 둔다 */
+function JudgeText({ tone, title, sub, children }: { tone?: "ok" | "bad"; title: string; sub: string; children?: ReactNode }) {
+  return (
+    <div className={`au-judge__text ${tone ? `is-${tone}` : ""}`}>
+      <span className="au-judge__label">
+        {tone && <Icon name={tone === "bad" ? "alert" : "check"} />}
+        교과 졸업요건 판정
+      </span>
+      <strong>{title}</strong>
+      <span>{sub}</span>
+      {children}
+    </div>
+  );
 }
 
 /** 배정 사유 한 줄. 사유마다 한 덩어리로 두어 줄이 바뀌어도 사유 중간에서 끊기지 않게 한다 */
@@ -338,7 +353,15 @@ function Designer() {
   };
 
   const usedCap = used.light ? app.planInput(used.start, { light: true, keepStart: false }).capOf(used.start) : app.capOf(used.start);
-  const usedText = [`${labelOf(used.start)}부터`, `학기당 ${usedCap}학점`, ...(used.keepStart ? [`${labelOf(used.start)} 담은 과목 유지`] : [])].join(" · ");
+  const usedText = [`${labelOf(used.start)}부터`, `학기당 ${usedCap}학점`, ...(used.keepStart ? [`${labelOf(used.start)} 담은 과목 유지`] : [])].map((text, i, list) => (
+    <Fragment key={i}>
+      {i > 0 && " "}
+      <span>
+        {text}
+        {i < list.length - 1 && " ·"}
+      </span>
+    </Fragment>
+  ));
   const verdict = view ? verdictOf(app, view) : null;
   const split = view ? creditSplit(view.after) : null;
   // 설계한 학기가 든 학년만 보인다.
@@ -355,31 +378,26 @@ function Designer() {
     ...(causeOf("shared") ? ["두 트랙 공통 과목 대신 들을 과목은 트랙 사무실에서 확인하시기 바랍니다."] : []),
   ];
 
-  const wait = (
-    <div className="au-wait">
-      <span className="judge__label">교과 졸업요건 판정</span>
-      <b>계산 중</b>
-      <span>졸업요건과 개설 학기 대조</span>
-    </div>
-  );
+  // 핸드폰에서 조건 칸을 접어 두면 조건은 그 칸에 한 줄로 적힌다
+  const shut = narrow && !openForm;
 
   return (
     <>
       <Panel
         title="설계 조건"
         level="sub"
-        className="au-cond"
+        className={`au-cond ${shut ? "au-cond--shut" : ""}`}
         aside={
           narrow && (
-            <Button size="sm" expanded={openForm} controls={formId} onClick={() => setOpenForm(!openForm)}>
+            <Button size="sm" variant={openForm ? "line" : "soft"} expanded={openForm} controls={formId} onClick={() => setOpenForm(!openForm)}>
               {openForm ? "조건 닫기" : "조건 변경"}
             </Button>
           )
         }
       >
         {/* 인쇄에는 고르는 칸 대신 설계에 쓴 조건 한 줄을 찍는다 */}
-        <p className={`au-cond__used ${narrow && !openForm ? "" : "printonly"}`}>{usedText}</p>
-        <div id={formId} className="au-form" hidden={narrow && !openForm}>
+        <p className={`au-cond__used ${shut ? "" : "printonly"}`}>{usedText}</p>
+        <div id={formId} className="au-form" hidden={shut}>
           <label className="field au-form__start">
             <span>시작 학기</span>
             <select value={start} onChange={(e) => setPicked(Number(e.target.value))}>
@@ -407,7 +425,7 @@ function Designer() {
 
           <div className="field">
             <span>시작 학기 과목</span>
-            <label className={`check au-keep ${startCount > 0 ? "" : "is-off"}`}>
+            <label className={`check au-switch ${startCount > 0 ? "" : "is-off"}`}>
               <input type="checkbox" checked={draft.keepStart} disabled={startCount === 0} onChange={(e) => setKeep(e.target.checked)} />
               담은 과목 유지
             </label>
@@ -415,29 +433,28 @@ function Designer() {
           </div>
 
           <div className="au-form__go">
-            <Button variant={dirty ? "pri" : "line"} icon="route" onClick={design} disabled={busy}>
+            <Button variant={dirty ? "pri" : "soft"} icon="route" onClick={design} disabled={busy}>
               설계
             </Button>
           </div>
         </div>
       </Panel>
 
-      {/* 설계에 쓴 조건은 한 번만 보인다. 핸드폰에서 조건 칸을 접어 두면 그 칸에 적혀 있으므로 여기서는 뺀다 */}
-      <Panel
-        title="설계 결과"
-        meta={view ? (narrow && !openForm ? `${requirementVersion(student.entryYear)} 기준` : `${usedText} · ${requirementVersion(student.entryYear)} 기준`) : undefined}
-        className="au-res"
-      >
+      <Panel className="au-res">
+        <h2 className="sr">설계 결과</h2>
         {/* 판정은 계산 중, 결과, 실패가 같은 자리에서 바뀐다. 바뀐 글을 화면 낭독기가 읽는다 */}
-        <div ref={judgeRef} className="au-res__judge" role="status" tabIndex={-1}>
+        <div ref={judgeRef} className={`au-judge ${busy ? "is-busy" : ""}`} role="status" tabIndex={-1}>
           {busy ? (
-            wait
+            <JudgeText title="계산 중" sub="졸업요건과 개설 학기 대조" />
           ) : run.state === "error" ? (
-            <Judge label="교과 졸업요건 판정" tone="bad" title="계산 실패" sub={run.message}>
-              <Button variant={dirty ? "line" : "pri"} onClick={() => setTries((n) => n + 1)}>
-                다시 계산
-              </Button>
-            </Judge>
+            <>
+              <JudgeText tone="bad" title="계산 실패" sub={run.message} />
+              <div className="au-judge__acts">
+                <Button className="btn--lg" variant={dirty ? "soft" : "pri"} onClick={() => setTries((n) => n + 1)}>
+                  다시 계산
+                </Button>
+              </div>
+            </>
           ) : run.state === "none" ? (
             <Empty title="설계할 학기 없음">
               <Button icon="plan" href="#/plan">
@@ -445,81 +462,107 @@ function Designer() {
               </Button>
             </Empty>
           ) : view && verdict ? (
-            <Judge
-              label="교과 졸업요건 판정"
-              tone={verdict.tone}
-              title={verdict.title}
-              sub={verdict.sub}
-              facts={[
-                { label: "설계 학기", value: view.first === view.last ? labelOf(view.first) : `${labelOf(view.first)} ~ ${labelOf(view.last)}` },
-                { label: "과목", value: `${view.placed}개 ${view.placedCredits}학점` },
-                { label: "자유 선택", value: `${view.freeCredits}학점` },
-                ...(view.sampleCount > 0 ? [{ label: "예시 과목", value: `${view.sampleCount}개` }] : []),
-              ]}
-            >
-              <Button variant={dirty ? "line" : "pri"} icon="plan" onClick={apply}>
-                계획에 담기
-              </Button>
-              {verdict.pickTrack && (
-                <Button icon="compare" href="#/compare">
-                  트랙 비교
+            <>
+              {/* 설계에 쓴 조건은 한 번만 보인다. 핸드폰에서 조건 칸을 접어 두면 그 칸에 적혀 있고, 인쇄에서는 설계 조건 판에 찍힌다 */}
+              <JudgeText tone={verdict.tone} title={verdict.title} sub={verdict.sub}>
+                {!shut && <span className="au-used noprint">{usedText}</span>}
+              </JudgeText>
+              <div className="au-judge__acts">
+                <Button className="btn--lg" variant={dirty ? "soft" : "pri"} icon="plan" onClick={apply}>
+                  계획에 담기
                 </Button>
-              )}
-            </Judge>
+                {verdict.pickTrack && (
+                  <Button className="btn--lg" icon="compare" href="#/compare">
+                    트랙 비교
+                  </Button>
+                )}
+              </div>
+              <dl className="au-facts">
+                <div>
+                  <dt>설계 학기</dt>
+                  <dd>{view.first === view.last ? labelOf(view.first) : `${labelOf(view.first)} ~ ${labelOf(view.last).replace(" ", "\u00A0")}`}</dd>
+                </div>
+                <div>
+                  <dt>과목</dt>
+                  <dd>
+                    {view.placed}개 <span>{view.placedCredits}학점</span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>자유 선택</dt>
+                  <dd>{view.freeCredits}학점</dd>
+                </div>
+                {view.sampleCount > 0 && (
+                  <div>
+                    <dt>예시 과목</dt>
+                    <dd>{view.sampleCount}개</dd>
+                  </div>
+                )}
+              </dl>
+            </>
           ) : null}
         </div>
 
         {view && (
-          <>
-            <div className={stale} aria-busy={busy}>
-              <ReqFigure pairs={view.pairs} />
-            </div>
-
-            {view.shorts.length > 0 && (
-              <div className={`au-short ${stale}`}>
-                <div className="au-short__hd">
-                  <h3 className="h3">{view.extra > 0 ? `정규 학기(${labelOf(REGULAR - 1)}까지) 미충족 요건` : "미충족 요건의 원인"}</h3>
-                  {view.extra > 0 && <span>초과학기 {view.extra}학기를 넣으면 충족</span>}
-                </div>
-                <div className="table-wrap">
-                  <table className="tbl">
-                    <caption className="sr">{view.extra > 0 ? "정규 학기 안에 못 채우는 요건의 부족 학점과 원인" : "설계 뒤에도 못 채우는 요건의 부족 학점과 원인"}</caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">요건</th>
-                        <th scope="col" className="n">
-                          부족
-                        </th>
-                        <th scope="col">원인</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {view.shorts.map((s) => (
-                        <tr key={s.key}>
-                          <th scope="row">{s.label}</th>
-                          <td className={`n ${view.extra > 0 ? "au-later" : "v-lack"}`}>
-                            {s.short}
-                            {s.unit}
-                          </td>
-                          {/* 초과학기를 넣어 채운 요건은 원인이 무엇으로 나왔든 남은 정규 학기가 모자랐던 것이다 */}
-                          <td>{view.extra > 0 ? CAUSE.capacity : CAUSE[s.cause]}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {causeNotes.length > 0 && <Notes items={causeNotes} />}
-              </div>
-            )}
-
-            {!student.track2 && <Note>제2트랙 미선택 상태라 제1트랙과 교양만 설계했습니다.</Note>}
-
-            <TableView>
-              <ReqCompareTable pairs={view.pairs} caption="졸업요건별 기준, 취득, 지금 계획, 설계 뒤, 판정" />
-            </TableView>
-          </>
+          <div className={stale} aria-busy={busy}>
+            <LeadFigure pairs={view.pairs} />
+          </div>
         )}
       </Panel>
+
+      {view && view.shorts.length > 0 && (
+        <Panel
+          title={view.extra > 0 ? `정규 학기(${labelOf(REGULAR - 1)}까지) 미충족 요건` : "미충족 요건의 원인"}
+          meta={view.extra > 0 ? `초과학기 ${view.extra}학기를 넣으면 충족` : undefined}
+          className={`au-short ${stale}`}
+        >
+          {/* 좁은 화면에서는 원인이 요건 아래로 내려간다. 칸의 display가 바뀌어도 표로 읽히게 role을 적는다 */}
+          <div className="table-wrap">
+            <table className="tbl" role="table">
+              <caption className="sr">{view.extra > 0 ? "정규 학기 안에 못 채우는 요건의 부족 학점과 원인" : "설계 뒤에도 못 채우는 요건의 부족 학점과 원인"}</caption>
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th scope="col" role="columnheader">
+                    요건
+                  </th>
+                  <th scope="col" role="columnheader">
+                    원인
+                  </th>
+                  <th scope="col" role="columnheader" className="n">
+                    부족
+                  </th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                {view.shorts.map((s) => (
+                  <tr key={s.key} role="row">
+                    <th scope="row" role="rowheader">
+                      {s.label}
+                    </th>
+                    {/* 초과학기를 넣어 채운 요건은 원인이 무엇으로 나왔든 남은 정규 학기가 모자랐던 것이다 */}
+                    <td role="cell">{view.extra > 0 ? CAUSE.capacity : CAUSE[s.cause]}</td>
+                    <td role="cell" className={`n ${view.extra > 0 ? "au-later" : "v-lack"}`}>
+                      {s.short}
+                      {s.unit}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {causeNotes.length > 0 && <Notes items={causeNotes} />}
+        </Panel>
+      )}
+
+      {view && (
+        <Panel title="졸업요건" meta={`${requirementVersion(student.entryYear)} 기준`} className={`au-req ${stale}`}>
+          <ReqFigure pairs={view.pairs} />
+          {!student.track2 && <Note>제2트랙 미선택 상태라 제1트랙과 교양만 설계했습니다.</Note>}
+          <TableView>
+            <ReqCompareTable pairs={view.pairs} caption="졸업요건별 기준, 취득, 지금 계획, 설계 뒤, 판정" />
+          </TableView>
+        </Panel>
+      )}
 
       {view && split && (
         <>
@@ -551,7 +594,7 @@ function Designer() {
             title="설계 과목"
             meta={courseText(view)}
             aside={
-              <label className="check au-whycheck">
+              <label className="check au-switch au-whycheck">
                 <input type="checkbox" checked={showWhy} onChange={(e) => setShowWhy(e.target.checked)} />
                 배정 사유
               </label>
@@ -574,11 +617,9 @@ function Designer() {
               <Note>이수한 {view.moved.join(", ")}의 인정 트랙을 바꿔 계산했으며 신청 기간에 종합정보시스템에서 인정 트랙 변경을 신청해야 합니다.</Note>
             )}
 
-            <div className="au-apply">
-              <Note>
-                담으면 {labelOf(view.first)}부터의 학업계획이 이 설계로 바뀌고 이전 계획은 내 정보의 저장한 설계에 남습니다.
-              </Note>
-              <Button icon="plan" onClick={apply} disabled={busy}>
+            <div className="apply">
+              <p>담으면 {labelOf(view.first)}부터의 학업계획이 이 설계로 바뀌고 이전 계획은 내 정보의 저장한 설계에 남습니다.</p>
+              <Button variant="soft" icon="plan" onClick={apply} disabled={busy}>
                 계획에 담기
               </Button>
             </div>

@@ -48,6 +48,20 @@ function By({ by, children }: { by: Writer; children?: ReactNode }) {
   );
 }
 
+/** 한 일을 알리는 한 줄. 하지 못했으면 이유를 붉은 글로 적는다 */
+interface Said {
+  text: string;
+  bad?: boolean;
+}
+const NONE: Said = { text: "" };
+function SaidLine({ said }: { said: Said }) {
+  return (
+    <p className={said.bad ? "error" : "said"} role="status">
+      {said.text}
+    </p>
+  );
+}
+
 /** 지운 것과 함께 초점이 사라졌는지. 답을 기다리는 동안 다른 칸에 쓰고 있으면 초점을 빼앗지 않는다 */
 const focusLost = () => document.activeElement === document.body;
 
@@ -107,8 +121,8 @@ export function TalkPost({
   const id = useId();
   const title = useRef<HTMLButtonElement>(null);
   /** 글에 한 일(공감, 올리기, 지우기)과 답글에 한 일. 누른 자리 가까이에 적는다 */
-  const [act, setAct] = useState("");
-  const [note, setNote] = useState("");
+  const [act, setAct] = useState(NONE);
+  const [note, setNote] = useState(NONE);
   useEffect(() => {
     if (focus) title.current?.focus();
   }, [focus]);
@@ -117,7 +131,8 @@ export function TalkPost({
   const run = async (what: "like" | "up", go: () => Promise<string | null>, done: string) => {
     if (busy) return;
     setBusy(what);
-    setAct((await go()) ?? done);
+    const why = await go();
+    setAct({ text: why ?? done, bad: !!why });
     setBusy(null);
   };
 
@@ -125,7 +140,7 @@ export function TalkPost({
     <li className={`tk-post ${open ? "is-open" : ""}`}>
       <div className="tk-post__hd">
         <p className="tk-post__kind">
-          <b className={`is-${post.kind}`}>{KIND_LABEL[post.kind]}</b>
+          <b className={`badge is-${post.kind}`}>{KIND_LABEL[post.kind]}</b>
           {post.course && (
             <span>
               <CourseName name={post.course} />
@@ -142,8 +157,8 @@ export function TalkPost({
             onClick={(e) => {
               // 두 번 누르기에 펼쳤다가 바로 접히지 않게 한다
               if (e.detail > 1) return;
-              setAct("");
-              setNote("");
+              setAct(NONE);
+              setNote(NONE);
               onToggle();
             }}
           >
@@ -194,16 +209,14 @@ export function TalkPost({
                 more={post.replies.length ? `이 글과 답글 ${post.replies.length}개를 지웁니다.` : undefined}
                 onRemove={async () => {
                   const why = await removePost(post.id);
-                  if (why) return setAct(why);
+                  if (why) return setAct({ text: why, bad: true });
                   onRemoved();
                   if (focusLost()) document.getElementById("main")?.focus({ preventScroll: true });
                 }}
               />
             )}
           </div>
-          <p className="said" role="status">
-            {act}
-          </p>
+          <SaidLine said={act} />
           <div className="tk-replies">
             {post.replies.length > 0 && (
               <ul aria-label={`답글 ${post.replies.length}개`}>
@@ -218,7 +231,7 @@ export function TalkPost({
                         what="답글"
                         onRemove={async () => {
                           const why = await removeReply(r.id);
-                          setNote(why ?? "답글을 지웠습니다.");
+                          setNote({ text: why ?? "답글을 지웠습니다.", bad: !!why });
                           if (!why && focusLost()) title.current?.focus({ preventScroll: true });
                         }}
                       />
@@ -227,10 +240,8 @@ export function TalkPost({
                 ))}
               </ul>
             )}
-            {post.local ? <p className="note">※ 올린 뒤에 다른 학생이 보고 답글을 달 수 있습니다.</p> : <ReplyForm postId={post.id} onSaid={setNote} />}
-            <p className="said" role="status">
-              {note}
-            </p>
+            {post.local ? <p className="note">※ 올린 뒤에 다른 학생이 보고 답글을 달 수 있습니다.</p> : <ReplyForm postId={post.id} onSaid={(text) => setNote({ text })} />}
+            <SaidLine said={note} />
           </div>
         </div>
       )}
@@ -305,7 +316,7 @@ function ReplyForm({ postId, onSaid }: { postId: string; onSaid: (text: string) 
           별명
           <input id={`${id}-nick`} maxLength={LIMIT.nick} value={nick} autoComplete="off" aria-invalid={why?.at === "nick"} onChange={(e) => setNick(e.target.value)} />
         </label>
-        <button type="submit" className="btn" aria-busy={busy}>
+        <button type="submit" className="btn btn--pri" aria-busy={busy}>
           {busy ? "올리는 중" : "답글 올리기"}
         </button>
       </div>

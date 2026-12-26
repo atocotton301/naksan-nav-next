@@ -1,273 +1,200 @@
-// 자동 설계의 요건 그림. 요건마다 설계 뒤(굵은 막대)와 지금(가는 막대)을 나란히 두고, 맨 위 졸업학점 줄은 취득에서 계획을 거쳐 졸업 기준에 닿는 흐름으로 그린다.
-// 숫자는 lib/chartData의 CreditSplit과 RequirementItem 그대로다. 색과 빗금은 공용 그래프의 약속을 따른다 (이수 남색, 수강 중 하늘, 계획 빗금, 빈 자리 옅은 회청색).
+// 자동 설계의 요건 그림. 졸업학점은 폭을 다 쓰는 큰 막대 하나로(LeadFigure), 나머지 요건은 묶음(제1트랙, 제2트랙, 교양)마다 상자 하나에 줄로(ReqFigure) 그린다.
+// 막대는 위의 굵은 것이 설계 뒤, 아래의 가는 것이 지금 계획이다. 둘이 같으면 가는 막대를 그리지 않는다 (숫자도 한 번만 적는다).
+// 숫자는 lib/chartData의 CreditSplit과 RequirementItem 그대로다. 색은 공용 그래프의 약속을 따른다 (이수 진한 파랑, 수강 중 하늘, 계획 빗금, 빈 자리 옅은 회색).
 import type { CreditSplit, RequirementItem } from "../lib/chartData";
-import { SplitBar, Swatch } from "../ui/charts";
-import { r1, textWidth, useUid, useWidth } from "../ui/draw";
+import { r1 } from "../ui/draw";
 import { Icon } from "../ui/icons";
 import type { ReqPair } from "./autoplan-data";
 
-/* ───────── 졸업학점 흐름 막대 ───────── */
+/* ───────── 막대 ───────── */
 
-const F = { labelY: 13, armY: 21, armEnd: 27, barY: 32, barH: 26, nowY: 62, nowH: 5, footY: 85, h: 90 };
+type Part = "done" | "now" | "plan" | "rest";
 
-function FlowSvg({ now, after, width }: { now: CreditSplit; after: CreditSplit; width: number }) {
-  const uid = useUid();
-  const w = Math.max(160, width);
-  const max = Math.max(after.need, after.total, now.total, 1);
-  const x = (v: number) => 1 + (v / max) * (w - 2);
-  const xHave = x(after.have);
-  const xTotal = x(after.total);
-  const xNeed = x(after.need);
-
-  // 굵은 막대(설계 뒤)와 가는 막대(지금)의 조각. 값이 0인 조각은 그리지 않는다.
-  const cut = (s: CreditSplit) =>
-    [
-      { key: "done", from: 0, to: s.done },
-      { key: "now", from: s.done, to: s.have },
-      { key: "plan", from: s.have, to: s.total },
-    ].filter((p) => p.to > p.from);
-  const rect = (p: { key: string; from: number; to: number }, y: number, h: number) => (
-    <rect key={p.key} x={r1(x(p.from))} y={y} width={r1(x(p.to) - x(p.from))} height={h} className={p.key === "plan" ? undefined : `st-${p.key}`} fill={p.key === "plan" ? `url(#${uid})` : undefined} />
-  );
-  const gaps = (s: CreditSplit, y: number, h: number) =>
-    cut(s)
-      .slice(0, -1)
-      .map((p) => <line key={p.key} x1={r1(x(p.to))} x2={r1(x(p.to))} y1={y} y2={y + h} className="bar__gap" />);
-
-  // 막대 위의 글: 취득, 계획, 부족. 왼쪽에서 한 번 오른쪽에서 한 번 밀어 서로 붙지 않게 한다. 다 들어가지 않으면 부족을 뺀다 (판정과 숫자 칸에 같은 값이 있다).
-  // 취득(이수와 수강 중)의 글. 둘 다 있으면 자리가 될 때 나눠 적고, 한쪽뿐이면 그 이름으로 적는다.
-  const haveLong = `취득 ${after.have}학점 (이수 ${after.done} · 수강 중 ${after.now})`;
-  const haveText =
-    after.done > 0 && after.now > 0
-      ? textWidth(haveLong) + 16 <= xHave
-        ? haveLong
-        : `취득 ${after.have}학점`
-      : after.now > 0
-        ? `수강 중 ${after.now}학점`
-        : `이수 ${after.done}학점`;
-  const spans = [
-    ...(after.have > 0 ? [{ key: "have", text: haveText, from: 1, to: xHave, cls: "c-v" }] : []),
-    ...(after.plan > 0 ? [{ key: "plan", text: `계획 +${after.plan}학점`, from: xHave, to: xTotal, cls: "au-plus" }] : []),
-    ...(after.lack > 0 ? [{ key: "lack", text: `${after.lack}학점 부족`, from: xTotal, to: xNeed, cls: "c-bad" }] : []),
-  ];
-  const fits = (list: typeof spans) => list.reduce((acc, s) => acc + textWidth(s.text) + 8, -8) <= w - 4;
-  const labels = fits(spans) ? spans : spans.filter((s) => s.key !== "lack");
-  const at = labels.map((s) => (s.from + s.to) / 2);
-  let edge = 2;
-  labels.forEach((s, i) => {
-    const half = textWidth(s.text) / 2;
-    at[i] = Math.max(at[i]!, edge + half);
-    edge = at[i]! + half + 8;
-  });
-  edge = w - 2;
-  for (let i = labels.length - 1; i >= 0; i--) {
-    const half = textWidth(labels[i]!.text) / 2;
-    at[i] = Math.min(at[i]!, edge - half);
-    edge = at[i]! - half - 8;
-  }
-
-  // 졸업 기준의 글은 기준선에 오른쪽 끝을 맞춘다. 기준선이 왼쪽에 치우쳐 글이 들어가지 않으면 왼쪽 끝을 맞춘다.
-  const needText = `졸업 기준 ${after.need}학점`;
-  const needEnd = xNeed - 3 >= textWidth(needText) + 24;
-  const label = `설계 뒤 졸업학점 ${after.total}학점. 이수 ${after.done}학점, 수강 중 ${after.now}학점, 계획 ${after.plan}학점. 지금 계획은 ${now.total}학점. 졸업 기준 ${after.need}학점${after.lack > 0 ? `까지 ${after.lack}학점 부족` : " 충족"}.`;
-  return (
-    <svg viewBox={`0 0 ${w} ${F.h}`} width={w} height={F.h} role="img" aria-label={label}>
-      <defs>
-        <pattern id={uid} patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
-          <rect className="st-paper" width="6" height="6" />
-          <rect className="st-plan" width="3" height="6" />
-        </pattern>
-        <clipPath id={`${uid}-a`}>
-          <rect x="1" y={F.barY} width={w - 2} height={F.barH} rx="4" />
-        </clipPath>
-        <clipPath id={`${uid}-b`}>
-          <rect x="1" y={F.nowY} width={w - 2} height={F.nowH} rx="2.5" />
-        </clipPath>
-      </defs>
-
-      {/* 취득에서 계획으로 이어지는 흐름 */}
-      {after.have > 0 && <path d={`M1.5 ${F.armEnd}V${F.armY}H${r1(xHave - 2)}V${F.armEnd}`} className="c-axis" />}
-      {after.plan > 0 && (
-        <g className="au-arrow">
-          {/* 계획이 몇 학점뿐이면 화살표가 들어갈 자리가 없다. 그때는 계획 조각의 가운데에 짧은 금만 긋는다 */}
-          {xTotal - xHave >= 14 ? (
-            <>
-              <path d={`M${r1(xHave + 2)} ${F.armEnd}V${F.armY}H${r1(xTotal - 1.5)}`} />
-              <path d={`M${r1(xTotal - 7)} ${F.armY - 4}L${r1(xTotal - 1.5)} ${F.armY}L${r1(xTotal - 7)} ${F.armY + 4}`} />
-            </>
-          ) : (
-            <path d={`M${r1((xHave + xTotal) / 2)} ${F.armEnd}V${F.armY - 2}`} />
-          )}
-        </g>
-      )}
-      {labels.map((s, i) => (
-        <text key={s.key} x={r1(at[i]!)} y={F.labelY} textAnchor="middle" className={`${s.cls} c-num`}>
-          {s.text}
-        </text>
-      ))}
-
-      {/* 설계 뒤 */}
-      <g clipPath={`url(#${uid}-a)`}>
-        <rect x="1" y={F.barY} width={w - 2} height={F.barH} className="st-rest" />
-        {cut(after).map((p) => rect(p, F.barY, F.barH))}
-        {gaps(after, F.barY, F.barH)}
-      </g>
-      {/* 지금 */}
-      <g clipPath={`url(#${uid}-b)`}>
-        <rect x="1" y={F.nowY} width={w - 2} height={F.nowH} className="st-rest" />
-        {cut(now).map((p) => rect(p, F.nowY, F.nowH))}
-        {gaps(now, F.nowY, F.nowH)}
-      </g>
-
-      <line x1={r1(xNeed - 0.75)} x2={r1(xNeed - 0.75)} y1={F.barY - 4} y2={F.nowY + F.nowH + 5} className="c-refline" />
-      <text x="1" y={F.footY} className="c-t c-num">
-        0
-      </text>
-      <text x={needEnd ? r1(xNeed) : r1(xNeed + 3)} y={F.footY} textAnchor={needEnd ? "end" : "start"} className="c-ref c-num">
-        {needText}
-      </text>
-    </svg>
-  );
-}
-
-/** 세로로 놓은 A4에서 판 안쪽의 폭 */
-const PAPER = 670;
+/** 두 막대의 값이 같은지 */
+const sameSplit = (a: CreditSplit, b: CreditSplit) => a.done === b.done && a.now === b.now && a.plan === b.plan;
 
 /**
- * 졸업학점 흐름 막대. 굵은 막대는 설계 뒤, 그 아래 가는 막대는 지금이다. 기준을 넘는 학점도 자르지 않고 기준선을 막대 안에 긋는다.
- * 인쇄할 때는 화면 폭을 다시 재지 않으므로 종이 폭으로 그린 그림을 따로 둔다 (넓은 화면에서 잰 그림은 오른쪽이 잘린다).
+ * 가로 막대 하나. 조각마다 모서리를 둥글리고 사이를 띄운다. 값이 0인 조각은 그리지 않는다.
+ * max는 막대의 오른쪽 끝이다. 기준을 넘는 학점까지 그리려면 기준보다 큰 값을 준다.
  */
-function FlowBar({ now, after }: { now: CreditSplit; after: CreditSplit }) {
-  const [ref, width] = useWidth();
+function SegBar({ split, max, label, thin }: { split: CreditSplit; max: number; label: string; thin?: boolean }) {
+  // 앞 조각부터 채우고 max를 넘는 만큼은 자른다 (숫자 칸에 다 적혀 있다)
+  const ends: [Part, number][] = [
+    ["done", split.done],
+    ["now", split.done + split.now],
+    ["plan", split.total],
+    ["rest", max],
+  ];
+  let at = 0;
+  const parts = ends.flatMap(([key, end]) => {
+    const from = at;
+    const to = Math.min(max, Math.max(from, end));
+    at = to;
+    return to > from ? [{ key, from, to }] : [];
+  });
+  const pct = (v: number) => r1((v / Math.max(1, max)) * 100);
   return (
-    <div className="au-flow">
-      <div ref={ref} className="noprint">
-        {width > 0 && <FlowSvg now={now} after={after} width={width} />}
-      </div>
-      <div className="printonly">
-        <FlowSvg now={now} after={after} width={PAPER} />
-      </div>
-    </div>
-  );
-}
-
-/* ───────── 요건 줄 ───────── */
-
-const tailOf = (it: RequirementItem) => (it.unit === "개" ? "개" : "");
-const barLabel = (it: RequirementItem, when: "설계 뒤" | "지금 계획") =>
-  `${it.fullLabel} ${when}: ${it.need}${it.unit} 가운데 이수 ${it.done}, 수강 중 ${it.now}, 계획 ${it.plan}${it.lack > 0 ? `, 부족 ${it.lack}` : ""}`;
-
-/** 「지금 계획 → 설계 뒤 / 기준」. 지금 계획은 저장된 학업계획을 다 들었을 때의 값이다. 설계 뒤와 같으면 한 번만 적는다 */
-function Nums({ now, after, lead }: { now: RequirementItem; after: RequirementItem; lead?: boolean }) {
-  const tail = lead ? "학점" : tailOf(after);
-  return (
-    <span className="au-pair__num">
-      <span className="sr">
-        지금 계획 {now.total}
-        {after.unit}, 설계 뒤 {after.total}
-        {after.unit}, 기준 {after.need}
-        {after.unit}
-      </span>
-      <span aria-hidden="true">
-        {now.total !== after.total && (
-          <>
-            {now.total}
-            <i>→</i>
-          </>
-        )}
-        <b>{after.total}</b> / {after.need}
-        {tail}
-      </span>
+    <span className={thin ? "au-bar au-bar--thin" : "au-bar"} role="img" aria-label={label}>
+      {parts.map((p, i) => (
+        <i key={p.key} className={`is-${p.key}`} style={{ left: `${pct(p.from)}%`, width: i < parts.length - 1 ? `calc(${r1(pct(p.to) - pct(p.from))}% - 2px)` : `${r1(100 - pct(p.from))}%` }} />
+      ))}
     </span>
   );
 }
+
+const barLabel = (it: RequirementItem, when: "설계 뒤" | "지금 계획") =>
+  `${it.fullLabel} ${when}: ${it.need}${it.unit} 가운데 이수 ${it.done}, 수강 중 ${it.now}, 계획 ${it.plan}${it.lack > 0 ? `, 부족 ${it.lack}` : ""}`;
 
 /** 판정 글. 요건 표와 같은 말을 쓴다: 취득으로 채웠으면 「충족」, 계획을 다 들어야 채워지면 「계획 충족」, 모자라면 「N학점 부족」 */
 function VerdictText({ item }: { item: RequirementItem }) {
   if (item.verdict === "lack")
     return (
-      <span className="au-pair__v v-lack">
+      <span className="au-v v-lack">
         {item.lack}
         {item.unit} 부족
       </span>
     );
-  if (item.verdict === "planned") return <span className="au-pair__v v-plan">계획 충족</span>;
+  if (item.verdict === "planned") return <span className="au-v v-plan">계획 충족</span>;
   return (
-    <span className="au-pair__v v-ok">
+    <span className="au-v v-ok">
       <Icon name="check" />
       충족
     </span>
   );
 }
 
+/** 화면 낭독기가 읽는 숫자. 지금 계획은 저장된 학업계획을 다 들었을 때의 값이다 */
+const readNums = (now: RequirementItem, after: RequirementItem) => `지금 계획 ${now.total}${after.unit}, 설계 뒤 ${after.total}${after.unit}, 기준 ${after.need}${after.unit}`;
+
+/* ───────── 졸업학점 ───────── */
+
 /**
- * 요건 그림. 맨 위는 졸업학점 흐름 막대, 그 아래는 요건마다 막대 두 줄 (굵은 막대 설계 뒤, 가는 막대 지금)이다.
- * 숫자 칸은 「지금 계획 → 설계 뒤 / 기준」, 판정 칸은 설계 뒤의 판정이다. 같은 숫자의 표는 ReqCompareTable이다.
+ * 졸업학점. 「지금 계획 82 → 설계 뒤 130 / 130학점」을 크게 적고 그 아래에 막대를 둔다.
+ * 막대 위의 글이 색 설명을 겸한다 (다른 요건의 막대도 같은 색이다). 기준을 넘는 학점도 자르지 않고 기준 자리에 금을 긋는다.
+ */
+export function LeadFigure({ pairs }: { pairs: ReqPair[] }) {
+  const lead = pairs.find((p) => p.after.key === "total");
+  if (!lead) return null;
+  const { now, after } = lead;
+  const same = sameSplit(now, after);
+  const max = Math.max(after.need, after.total, now.total, 1);
+  const needAt = r1((after.need / max) * 100);
+  const marks: { key: Part; name: string; value: string; grow: number }[] = [
+    { key: "done", name: "이수", value: `${after.done}`, grow: after.done },
+    { key: "now", name: "수강 중", value: `${after.now}`, grow: after.now },
+    { key: "plan", name: "계획", value: `+${after.plan}`, grow: after.plan },
+    { key: "rest", name: "부족", value: `${after.lack}`, grow: after.lack },
+  ];
+  return (
+    <div className="au-lead">
+      <div className="au-lead__hd">
+        <h3>{after.label}</h3>
+        <p className="au-lead__num">
+          <span className="sr">{readNums(now, after)}</span>
+          <span aria-hidden="true">
+            {now.total !== after.total && (
+              <>
+                <small>지금 계획</small> {now.total} <i>→</i>{" "}
+              </>
+            )}
+            {/* 좁은 화면에서 줄이 바뀌면 설계 뒤의 숫자가 기준과 함께 내려간다 */}
+            <span className="au-lead__now">
+              {now.total !== after.total && <small>설계 뒤 </small>}
+              <b>{after.total}</b> / {after.need}학점
+            </span>
+          </span>
+        </p>
+        <VerdictText item={after} />
+      </div>
+      <ul className="au-lead__key" aria-label="막대 색">
+        {marks
+          .filter((m) => m.grow > 0)
+          .map((m) => (
+            <li key={m.key} className={`is-${m.key}`} style={{ flexGrow: m.grow }}>
+              <i className={`is-${m.key}`} />
+              {m.name} <b>{m.value}</b>
+            </li>
+          ))}
+      </ul>
+      <div className="au-lead__bars">
+        <SegBar split={after} max={max} label={barLabel(after, "설계 뒤")} />
+        {!same && <SegBar split={now} max={max} label={barLabel(now, "지금 계획")} thin />}
+        {max > after.need && <span className="au-lead__need" style={{ left: `${needAt}%` }} />}
+      </div>
+      <p className="au-lead__ft" style={{ width: `${needAt}%` }}>
+        {!same && <span>지금 계획 {now.total}학점</span>}
+        <span>졸업 기준 {after.need}학점</span>
+      </p>
+    </div>
+  );
+}
+
+/* ───────── 요건 묶음 ───────── */
+
+/**
+ * 요건 그림. 묶음마다 상자 하나, 요건마다 이름, 「지금 계획 → 설계 뒤 / 기준」, 설계 뒤의 판정, 막대를 둔다.
+ * 졸업학점은 LeadFigure가 따로 그린다. 같은 숫자의 표는 ReqCompareTable이다.
  */
 export function ReqFigure({ pairs }: { pairs: ReqPair[] }) {
-  const lead = pairs.find((p) => p.after.key === "total");
-  const rest = pairs.filter((p) => p.after.key !== "total");
+  const groups: { label?: string; note?: string; rows: ReqPair[] }[] = [];
+  for (const p of pairs) {
+    if (p.after.key === "total") continue;
+    const last = groups[groups.length - 1];
+    if (last && last.label === p.after.groupLabel) last.rows.push(p);
+    else groups.push({ label: p.after.groupLabel, note: p.after.groupNote, rows: [p] });
+  }
+  const changed = pairs.some((p) => !sameSplit(p.now, p.after));
   return (
     <div className="au-fig">
-      <div className="au-fig__hd">
-        <span className="only-w">구분</span>
-        <ul className="key" aria-label="막대 보는 법">
-          <li>
-            <Swatch kind="done" />
-            이수
-          </li>
-          <li>
-            <Swatch kind="now" />
-            수강 중
-          </li>
-          <li>
-            <Swatch kind="plan" />
-            계획
-          </li>
-          <li>
-            <svg className="au-twobar" width="16" height="12" aria-hidden="true" focusable="false">
-              <rect width="16" height="6" rx="2" className="st-done" />
-              <rect y="9" width="16" height="3" rx="1.5" className="st-done" />
-            </svg>
-            위 설계 뒤 · 아래 지금 계획
-          </li>
-        </ul>
-        <span className="au-fig__n">지금 계획 → 설계 뒤 / 기준</span>
-        <span className="only-w au-fig__v">판정</span>
-      </div>
-      <div role="list" className="au-pairs">
-        {lead && (
-          <div className="au-pair au-pair--lead" role="listitem">
-            <span className="au-pair__name">{lead.after.label}</span>
-            <FlowBar now={lead.now} after={lead.after} />
-            <Nums now={lead.now} after={lead.after} lead />
-            <VerdictText item={lead.after} />
-          </div>
-        )}
-        {rest.map(({ now, after }) => {
-          const isTrack = after.group === "track1" || after.group === "track2";
-          const name = after.sub || !isTrack ? after.label : `${after.groupLabel} 전공`;
-          return (
-            <div key={after.key} className={`au-pair ${after.sub ? "au-pair--sub" : ""}`} role="listitem">
-              <span className="au-pair__name">
-                {name}
-                {!after.sub && isTrack && after.groupNote && (
-                  <>
-                    {" "}
-                    <small>{after.groupNote}</small>
-                  </>
-                )}
-              </span>
-              <span className="au-pair__bars">
-                <SplitBar split={after} label={barLabel(after, "설계 뒤")} />
-                <SplitBar split={now} label={barLabel(now, "지금 계획")} />
-              </span>
-              <Nums now={now} after={after} />
-              <VerdictText item={after} />
+      <div className="au-groups">
+        {groups.map((g, gi) => (
+          <section key={gi} className="box au-group">
+            <h3>
+              {g.label}
+              {g.note && (
+                <>
+                  {" "}
+                  <small>{g.note}</small>
+                </>
+              )}
+            </h3>
+            <div role="list">
+              {g.rows.map(({ now, after }) => (
+                <div key={after.key} className="au-row" role="listitem">
+                  <span className="au-row__name">{after.label}</span>
+                  <span className="au-row__num">
+                    <span className="sr">{readNums(now, after)}</span>
+                    <span aria-hidden="true">
+                      {now.total !== after.total && (
+                        <>
+                          {now.total}
+                          <i>→</i>
+                        </>
+                      )}
+                      <b>{after.total}</b> / {after.need}
+                      {after.unit === "개" && "개"}
+                    </span>
+                  </span>
+                  <VerdictText item={after} />
+                  <span className="au-row__bars">
+                    <SegBar split={after} max={after.need} label={barLabel(after, "설계 뒤")} />
+                    {!sameSplit(now, after) && <SegBar split={now} max={after.need} label={barLabel(now, "지금 계획")} thin />}
+                  </span>
+                </div>
+              ))}
             </div>
-          );
-        })}
+          </section>
+        ))}
       </div>
+      {changed && (
+        <p className="au-fig__key">
+          <span className="au-twobar" aria-hidden="true">
+            <i />
+            <i />
+          </span>
+          위 설계 뒤 · 아래 지금 계획
+        </p>
+      )}
     </div>
   );
 }

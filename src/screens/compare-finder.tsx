@@ -5,6 +5,7 @@ import { loadSolver, resetSolver } from "../lib/highsSolver";
 import { evaluateCase, glance, type SwitchContext } from "../lib/trackSwitch";
 import type { TrackRef } from "../types";
 import { Button, Empty, Note, Panel, Tabs } from "../ui/kit";
+import { TrackName } from "./compare-charts";
 import { SCAN, scanKind, type ScanKind } from "./compare-data";
 
 type Filter = "all" | "ok" | "more" | "blocked";
@@ -181,11 +182,11 @@ export function Finder({
                     return (
                       <tr key={id} role="row">
                         <th scope="row" role="rowheader" className="cp-find__name">
-                          {r.ref.track.name}
+                          <TrackName name={r.ref.track.name} />
                           {r.sample && <small>예시</small>}
                         </th>
                         <td role="cell" className="cp-find__unit">
-                          {r.ref.college} · {r.ref.unit}
+                          {r.ref.college} · <span className="cp-nb">{r.ref.unit}</span>
                         </td>
                         <td role="cell" className="n cp-find__rec">
                           <span className="cp-lab">전공 인정 </span>
@@ -193,7 +194,7 @@ export function Finder({
                           <span className="cp-lab">학점</span>
                         </td>
                         <td role="cell" className="n cp-find__gen">
-                          <span className="cp-lab">일반선택 전환 </span>
+                          <span className="cp-lab">일반선택 </span>
                           {r.general}
                           <span className="cp-lab">학점</span>
                         </td>

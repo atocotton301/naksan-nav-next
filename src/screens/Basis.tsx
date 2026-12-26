@@ -1,8 +1,8 @@
-// 계산 근거. 어떤 규칙과 자료로 계산하는지를 대학 홈페이지의 안내 쪽처럼 구역 제목, 표, 개조식 목록으로 적는다.
+// 계산 근거. 어떤 규칙과 자료로 계산하는지를 구역마다 카드 하나에 적는다. 이름과 뜻은 옅은 줄로 나눈 두 칸 목록이고 덧붙이는 말은 회색 상자에 모은다.
 // 다른 화면에서 뺀 풀이(용어와 판정, 자동 설계와 트랙 비교의 전제)가 여기에 모여 있다.
 // 숫자는 손으로 적지 않고 계산에 쓰는 코드(lib/requirements.ts, data/*, state/store.tsx)에서 읽는다. 학생 정보를 넣기 전에도 볼 수 있다.
 import "./basis.css";
-import { useId, useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { majorCourses } from "../data/curriculum";
 import { ACADEMIC_OFFICE, OFFICIAL_LINKS } from "../data/hansung";
 import { JS_COLLECTED_AT } from "../data/jongjeongsi";
@@ -26,11 +26,8 @@ interface Part {
   key: string;
   name: string;
   value: number;
-  /** 채움 색 클래스 (app.css의 cf-*, st-*) */
-  cls: string;
-  /** 범례의 색 칸 (app.css의 dot--*) */
-  dot?: string;
-  hatch?: boolean;
+  /** 조각의 색 (basis.css의 bs-seg--*). 이수구분은 범례의 색 칸(app.css의 dot--*)과 같은 이름이다 */
+  tone: string;
 }
 
 /**
@@ -42,74 +39,26 @@ function specParts(spec: RequirementSpec): Part[] {
   const area = spec.liberalAreaCredits.min;
   const major = spec.major.total;
   return [
-    { key: "pg", name: "필수교양", value: basic, cls: "cf-pg", dot: "dot--pg" },
-    { key: "sg", name: "선택필수교양", value: area, cls: "cf-sg", dot: "dot--sg" },
-    { key: "m1", name: "제1트랙 전공", value: major, cls: "cf-jp", dot: "dot--jp" },
-    { key: "m2", name: "제2트랙 전공", value: major, cls: "cf-jp", dot: "dot--jp" },
-    { key: "rest", name: "그 밖의 학점", value: Math.max(0, spec.totalCredits - basic - area - major * 2), cls: "cf-is", dot: "dot--is" },
+    { key: "pg", name: "필수교양", value: basic, tone: "pg" },
+    { key: "sg", name: "선택필수교양", value: area, tone: "sg" },
+    { key: "m1", name: "제1트랙 전공", value: major, tone: "jp" },
+    { key: "m2", name: "제2트랙 전공", value: major, tone: "jp" },
+    { key: "rest", name: "그 밖의 학점", value: Math.max(0, spec.totalCredits - basic - area - major * 2), tone: "is" },
   ];
 }
 
-/** 쌓은 가로 막대 하나. 조각 사이에 흰 틈을 둔다. max보다 짧으면 오른쪽이 빈다. values면 조각 안에 값을 적는다 */
+/** 쌓은 가로 막대 하나. 조각마다 모서리를 둥글리고 사이를 띄운다. max보다 짧으면 오른쪽이 빈다. values면 조각 안에 값을 적는다 */
 function SegBar({ parts, max, label, values = false }: { parts: Part[]; max: number; label: string; values?: boolean }) {
-  const uid = `b${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-  const pct = (v: number) => `${Math.round((v / Math.max(1, max)) * 1000) / 10}%`;
-  let acc = 0;
-  const drawn = parts
-    .filter((p) => p.value > 0)
-    .map((p) => {
-      const from = acc;
-      acc += p.value;
-      return { ...p, from, to: acc };
-    });
   return (
-    <svg className="bs-bar" width="100%" height="24" role="img" aria-label={label} focusable="false">
-      <defs>
-        {drawn
-          .filter((p) => p.hatch)
-          .map((p) => (
-            <pattern key={p.key} id={`${uid}-${p.key}`} patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
-              <rect className="st-paper" width="6" height="6" />
-              <rect className={p.cls} width="3" height="6" />
-            </pattern>
-          ))}
-      </defs>
-      {drawn.map((p) => (
-        <rect key={p.key} x={pct(p.from)} width={pct(p.value)} height="100%" className={p.hatch ? undefined : p.cls} fill={p.hatch ? `url(#${uid}-${p.key})` : undefined}>
-          <title>
-            {p.name} {p.value}
-          </title>
-        </rect>
-      ))}
-      {drawn.slice(0, -1).map((p) => (
-        <line key={p.key} x1={pct(p.to)} x2={pct(p.to)} y1="0" y2="100%" className="bar__gap" />
-      ))}
-      {values &&
-        drawn.map((p) => (
-          <text key={p.key} x={pct(p.from + p.value / 2)} y="12" dy="0.36em" textAnchor="middle">
-            {p.value}
-          </text>
+    <span className="bs-bar" role="img" aria-label={label}>
+      {parts
+        .filter((p) => p.value > 0)
+        .map((p) => (
+          <i key={p.key} className={`bs-seg--${p.tone}`} style={{ width: `${Math.round((p.value / Math.max(1, max)) * 1000) / 10}%` }} title={`${p.name} ${p.value}`}>
+            {values && p.value}
+          </i>
         ))}
-    </svg>
-  );
-}
-
-/** 막대 아래의 눈금. 0부터 max까지 step마다 */
-function Axis({ max, step }: { max: number; step: number }) {
-  const ticks: number[] = [];
-  for (let v = 0; v <= max; v += step) ticks.push(v);
-  const pct = (v: number) => `${Math.round((v / max) * 1000) / 10}%`;
-  return (
-    <svg className="bs-axis" width="100%" height="20" aria-hidden="true" focusable="false">
-      {ticks.map((v) => (
-        <g key={v}>
-          <line x1={pct(v)} x2={pct(v)} y1="0" y2="4" />
-          <text x={pct(v)} y="17" textAnchor={v === 0 ? "start" : v === max ? "end" : "middle"}>
-            {v}
-          </text>
-        </g>
-      ))}
-    </svg>
+    </span>
   );
 }
 
@@ -123,7 +72,7 @@ const noteOf = (spec: RequirementSpec) => {
 const shortVersion = (version: string) => version.replace("학번", "");
 
 /**
- * 학번별 졸업요건. 학번 묶음마다 졸업학점의 구성을 막대 하나로 그리고 같은 숫자를 표로 둔다.
+ * 학번별 졸업요건. 학번 묶음마다 졸업학점의 구성을 막대 하나로 그리고 같은 숫자를 표로 둔다. 적용되는 묶음만 진한 색이고 나머지는 옅은 색이다.
  * mine은 적용되는 묶음의 이름(RequirementSpec.version)이다. 시작 화면에서는 학번을 넣으면 그 줄이 표시된다.
  * table이 fold면 표를 「표로 보기」로 접어 둔다. compact는 좁은 자리에 놓을 때 준다 (이름을 막대 위로 올리고 표의 머리를 줄인다).
  */
@@ -188,7 +137,7 @@ export function SpecBars({ mine, table = "open", compact = false }: { mine?: str
           .filter((p) => p.key !== "m2")
           .map((p) => (
             <li key={p.key}>
-              <span className={`dot ${p.dot}`} />
+              <span className={`dot dot--${p.tone}`} />
               {p.key === "m1" ? "전공 (제1트랙, 제2트랙)" : p.name}
               {mineSpec && <b>{p.key === "m1" ? `${p.value} + ${p.value}` : p.value}</b>}
             </li>
@@ -212,7 +161,6 @@ export function SpecBars({ mine, table = "open", compact = false }: { mine?: str
             </div>
           );
         })}
-        <Axis max={max} step={20} />
       </div>
       {table === "fold" ? <TableView>{tableEl}</TableView> : tableEl}
     </div>
@@ -225,7 +173,7 @@ const FLOW_TEXT = `자동 설계 계산 순서. 설계 조건(졸업요건, 이�
 
 /**
  * 자동 설계가 계산하는 순서 (lib/autoPlan.ts의 planToGraduate).
- * 네모는 처리, 육각형은 갈림, 색을 채운 네모는 결과다. 오른쪽 줄은 초과학기를 더해 다시 푸는 길이다.
+ * 옅은 파랑 네모는 처리, 선으로 그린 육각형은 갈림, 진한 파랑과 분홍 네모는 결과다. 오른쪽 줄은 초과학기를 더해 다시 푸는 길이다.
  */
 function PlanFlow() {
   const [ref, width] = useWidth();
@@ -262,7 +210,7 @@ function PlanFlow() {
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={FLOW_TEXT}>
             <g transform="translate(0 0.5)">
             {/* 설계 조건 */}
-            <rect x="0.5" y={A.y} width={bw - 1} height={A.h} rx="8" className="bs-flow__in" />
+            <rect x="0.5" y={A.y} width={bw - 1} height={A.h} rx="14" className="bs-flow__in" />
             <text x={cx} y={A.y + 25} textAnchor="middle" className="bs-flow__t">
               설계 조건
             </text>
@@ -274,7 +222,7 @@ function PlanFlow() {
             {down(cx, A.y + A.h, B.y)}
 
             {/* 정수계획 풀이 */}
-            <rect x="0.5" y={B.y} width={bw - 1} height={B.h} rx="8" className="bs-flow__box" />
+            <rect x="0.5" y={B.y} width={bw - 1} height={B.h} rx="14" className="bs-flow__box" />
             <text x={cx} y={B.y + 25} textAnchor="middle" className="bs-flow__t">
               정수계획 풀이
             </text>
@@ -284,7 +232,7 @@ function PlanFlow() {
             {down(cx, B.y + B.h, C.y)}
 
             {/* 판정 */}
-            <path d={hex(0.5, C.y, bw - 1, C.h)} className="bs-flow__box" />
+            <path d={hex(1, C.y, bw - 2, C.h)} className="bs-flow__if" />
             <text x={cx} y={C.y + 27} textAnchor="middle" className="bs-flow__t">
               교과 졸업요건 판정
             </text>
@@ -298,7 +246,7 @@ function PlanFlow() {
             </text>
 
             {/* 결과: 학기별 계획 */}
-            <rect x="0.5" y={D.y} width={half - 1} height={D.h} rx="8" className="bs-flow__ok" />
+            <rect x="0.5" y={D.y} width={half - 1} height={D.h} rx="14" className="bs-flow__ok" />
             <text x={cxD} y={D.y + 25} textAnchor="middle" className="bs-flow__t">
               학기별 계획
             </text>
@@ -307,7 +255,7 @@ function PlanFlow() {
             </text>
 
             {/* 원인 구분 */}
-            <path d={hex(bw - half + 0.5, D.y, half - 1, D.h)} className="bs-flow__box" />
+            <path d={hex(bw - half + 1, D.y, half - 2, D.h)} className="bs-flow__if" />
             <text x={cxE} y={D.y + 25} textAnchor="middle" className="bs-flow__t">
               원인 구분
             </text>
@@ -321,7 +269,7 @@ function PlanFlow() {
 
             {/* 다시 푸는 길: 원인 구분 → 초과학기 추가 → 정수계획 풀이 */}
             <path d={`M${bw} ${midE}H${rail}V${G.y + G.h}`} className="bs-flow__line" />
-            <rect x={G.x + 0.5} y={G.y} width={G.w - 1} height={G.h} rx="8" className="bs-flow__box" />
+            <rect x={G.x + 0.5} y={G.y} width={G.w - 1} height={G.h} rx="14" className="bs-flow__box" />
             {["학기 부족이면", "초과학기 추가", `(최대 ${MAX_EXTRA}학기)`].map((line, i) => (
               <text key={line} x={rail} y={G.y + 22 + i * 18} textAnchor="middle" className={i === 1 ? "bs-flow__s bs-flow__b" : "bs-flow__s"}>
                 {line}
@@ -331,7 +279,7 @@ function PlanFlow() {
             <path d={`M${bw + 8} ${midB - 4.5}L${bw + 1} ${midB}L${bw + 8} ${midB + 4.5}Z`} className="bs-flow__head" />
 
             {/* 결과: 부족 요건과 원인 */}
-            <rect x="0.5" y={F.y} width={W - 1} height={F.h} rx="8" className="bs-flow__bad" />
+            <rect x="0.5" y={F.y} width={W - 1} height={F.h} rx="14" className="bs-flow__bad" />
             <text x={W / 2} y={F.y + 25} textAnchor="middle" className="bs-flow__t">
               부족 요건과 원인 표시
             </text>
@@ -460,12 +408,19 @@ const state = (kind: SwatchKind, name: string) => (
 );
 
 /** 자료 상태의 색 칸. 막대와 같은 채움이다 */
-function CoverMark({ kind }: { kind: "real" | "partial" | "sample" }) {
+const CoverMark = ({ kind }: { kind: "real" | "partial" | "sample" }) => <i className={`dot bs-seg--${kind}`} />;
+
+/** 이름과 뜻의 목록. 구역에 덧붙이는 말을 회색 상자 하나에 모은다. 좁은 화면에서는 뜻이 이름 아래로 내려간다 */
+function Defs({ items }: { items: [name: ReactNode, text: ReactNode][] }) {
   return (
-    <svg className={kind === "partial" ? "sw bs-sw--hatch" : "sw"} width="12" height="12" aria-hidden="true" focusable="false">
-      <rect width="12" height="12" className={kind === "real" ? "st-done" : kind === "sample" ? "st-rest" : "st-paper"} />
-      {kind === "partial" && <path d="M-2 4L4 -2M-2 10L10 -2M2 14L14 2M8 14L14 8" />}
-    </svg>
+    <dl className="box bs-dl">
+      {items.map(([name, text], i) => (
+        <div key={i}>
+          <dt>{name}</dt>
+          <dd>{text}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -487,9 +442,9 @@ export function Basis() {
   };
 
   const coverParts: Part[] = [
-    { key: "real", name: "실제 자료", value: cover.real.length, cls: "st-done" },
-    { key: "partial", name: "일부 예시", value: cover.partial.length, cls: "st-done", hatch: true },
-    { key: "sample", name: "예시", value: cover.sample.length, cls: "st-rest" },
+    { key: "real", name: "실제 자료", value: cover.real.length, tone: "real" },
+    { key: "partial", name: "일부 예시", value: cover.partial.length, tone: "partial" },
+    { key: "sample", name: "예시", value: cover.sample.length, tone: "sample" },
   ];
 
   return (
@@ -520,6 +475,8 @@ export function Basis() {
             caption="계산 원칙"
             head={["구분", "내용"]}
             className="bs-def"
+            stack
+            labels={false}
             rows={[
               ["근거 자료", "학칙과 2026학년도 개설 과목. 추천 점수와 졸업생 통계는 사용하지 않음"],
               ["계산 위치", "이 기기의 브라우저. 계산에 쓰는 정보를 서버로 보내지 않음"],
@@ -536,22 +493,28 @@ export function Basis() {
           <div>
             <h3 className="h3">필수교양 그룹</h3>
             <div className="table-wrap">
-              <table className="tbl bs-groups">
+              <table className="tbl bs-groups bs-stack" role="table">
                 <caption className="sr">학번별 필수교양 그룹과 기준 학점</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">학번</th>
-                    <th scope="col">그룹별 기준 학점</th>
-                    <th scope="col" className="n">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th scope="col" role="columnheader">
+                      학번
+                    </th>
+                    <th scope="col" role="columnheader">
+                      그룹별 기준 학점
+                    </th>
+                    <th scope="col" role="columnheader" className="n">
                       합계
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {SPECS.map((spec) => (
-                    <tr key={spec.version} className={spec.version === mine?.version ? "is-now" : undefined}>
-                      <th scope="row">{spec.version}</th>
-                      <td>
+                    <tr key={spec.version} role="row" className={spec.version === mine?.version ? "is-now" : undefined}>
+                      <th scope="row" role="rowheader">
+                        {spec.version}
+                      </th>
+                      <td role="cell">
                         <ul className="bs-inline">
                           {spec.liberalBasic.map((r) => (
                             <li key={r.group}>
@@ -560,35 +523,30 @@ export function Basis() {
                           ))}
                         </ul>
                       </td>
-                      <td className="n">{basicSum(spec)}</td>
+                      <td role="cell" className="n">
+                        {basicSum(spec)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </div>
-          <ul className="notes">
-            <li>
-              <b>출처</b> : 2026-2 「수강신청 안내 및 학업이수가이드」, 종합정보시스템 「개인별 교육과정 이수 현황 조회」. 졸업 안내는 <Out href={OFFICIAL_LINKS.graduation}>한성대학교 홈페이지 「졸업 및 학위」</Out>
-            </li>
-            <li>
-              <b>제2트랙</b> : 선택하면 두 트랙에 같은 전공 기준을 각각 적용. 선택 전에는 제2트랙 전공 {SPECS[0]!.major.total}학점을 미충족으로 계산
-            </li>
-            <li>
-              <b>선택필수교양 분야</b> : {SPECS[0]!.liberalAreas.join(", ")}
-            </li>
-            <li>
-              <b>학기당 신청 한도</b> : 한 학기에 {cap}학점까지 배정. 한도가 늘어나는 경우는 반영하지 않음
-            </li>
-            {SPECS.filter((spec) => spec.note).map((spec) => (
-              <li key={spec.version}>
-                <b>{spec.version}</b> : {noteOf(spec)}
-              </li>
-            ))}
-            <li>
-              <b>계산하지 않는 요건</b> : 비교과 포인트, 트랙별 졸업요건(졸업작품 등)
-            </li>
-          </ul>
+          <Defs
+            items={[
+              [
+                "출처",
+                <>
+                  2026-2 「수강신청 안내 및 학업이수가이드」, 종합정보시스템 「개인별 교육과정 이수 현황 조회」. 졸업 안내는 <Out href={OFFICIAL_LINKS.graduation}>한성대학교 홈페이지 「졸업 및 학위」</Out>
+                </>,
+              ],
+              ["제2트랙", `선택하면 두 트랙에 같은 전공 기준을 각각 적용. 선택 전에는 제2트랙 전공 ${SPECS[0]!.major.total}학점을 미충족으로 계산`],
+              ["선택필수교양 분야", SPECS[0]!.liberalAreas.join(", ")],
+              ["학기당 신청 한도", `한 학기에 ${cap}학점까지 배정. 한도가 늘어나는 경우는 반영하지 않음`],
+              ...SPECS.filter((spec) => spec.note).map((spec): [string, string] => [spec.version, noteOf(spec)]),
+              ["계산하지 않는 요건", "비교과 포인트, 트랙별 졸업요건(졸업작품 등)"],
+            ]}
+          />
         </Section>
 
         <Section id="terms">
@@ -596,6 +554,8 @@ export function Basis() {
             caption="화면에 쓰는 용어와 판정의 뜻"
             head={["용어", "뜻"]}
             className="bs-def"
+            stack
+            labels={false}
             rows={[
               [state("done", "이수"), "지금 학기 전까지의 학기에 담은 과목과 자유 선택 학점"],
               [state("now", "수강 중"), "지금 학기에 담은 과목과 자유 선택 학점"],
@@ -643,6 +603,8 @@ export function Basis() {
               caption="자동 설계가 구분하는 부족 원인"
               head={["원인", "뜻"]}
               className="bs-def"
+              stack
+              labels={false}
               rows={[
                 ["자료 부족", "2026학년도 개설 과목 자료만으로는 기준을 채울 수 없음. 졸업이 불가능하다는 뜻은 아님"],
                 ["과목 겹침", "두 트랙이 같은 과목을 요구. 한 과목은 한 트랙에만 인정"],
@@ -650,26 +612,16 @@ export function Basis() {
               ]}
             />
           </div>
-          <ul className="notes">
-            <li>
-              <b>설계 범위</b> : 시작 학기부터 남은 정규 학기. 앞 학기는 바꾸지 않음
-            </li>
-            <li>
-              <b>시작 학기의 과목</b> : 담아 둔 과목을 그대로 두거나 다시 배정하도록 선택
-            </li>
-            <li>
-              <b>학기당 학점</b> : {caps} 가운데 선택
-            </li>
-            <li>
-              <b>제2트랙 미선택</b> : 제1트랙과 교양만 계산
-            </li>
-            <li>
-              <b>인정 트랙 변경</b> : 이미 이수한 과목의 인정 트랙은 바꾸지 않고는 요건을 채울 수 없을 때만 바꿔 계산. 실제로는 정해진 기간에 종합정보시스템에서 신청
-            </li>
-            <li>
-              <b>학업계획 반영</b> : 반영 전의 설계는 「내 정보」의 저장한 설계에 자동 저장
-            </li>
-          </ul>
+          <Defs
+            items={[
+              ["설계 범위", "시작 학기부터 남은 정규 학기. 앞 학기는 바꾸지 않음"],
+              ["시작 학기의 과목", "담아 둔 과목을 그대로 두거나 다시 배정하도록 선택"],
+              ["학기당 학점", `${caps} 가운데 선택`],
+              ["제2트랙 미선택", "제1트랙과 교양만 계산"],
+              ["인정 트랙 변경", "이미 이수한 과목의 인정 트랙은 바꾸지 않고는 요건을 채울 수 없을 때만 바꿔 계산. 실제로는 정해진 기간에 종합정보시스템에서 신청"],
+              ["학업계획 반영", "반영 전의 설계는 「내 정보」의 저장한 설계에 자동 저장"],
+            ]}
+          />
         </Section>
 
         <Section id="track" meta="학사운영팀 공지 2건">
@@ -714,29 +666,17 @@ export function Basis() {
           </div>
           <div>
             <h3 className="h3">비교 계산의 전제</h3>
-            <ul className="notes">
-              <li>
-                <b>상호 인정 과목</b> : 새 트랙 교육과정에 이름이 같은 과목이 있으면 상호 인정 과목으로 계산. 상호 인정 과목 목록 자료가 없어 둔 가정이며 실제 인정 여부는 신청 결과에 따름
-              </li>
-              <li>
-                <b>일반선택으로 바뀐 과목</b> : 졸업학점에는 포함
-              </li>
-              <li>
-                <b>학점인정프로그램</b> : 현장실습, 교환학생 등으로 받은 전공학점은 별도 신청 필요
-              </li>
-              <li>
-                <b>과목 배치</b> : 후보 트랙의 계획은 지금 트랙의 계획과 같은 학기에 과목을 두고 꼭 달라지는 과목만 변경
-              </li>
-              <li>
-                <b>다른 트랙 찾기</b> : 이미 이수한 과목이 많이 인정되는 순서이며 추천 순서가 아님. 판정은 남은 정규 학기 기준이고 초과학기 수는 비교에 넣은 뒤 계산
-              </li>
-              <li>
-                <b>트랙 변경 반영</b> : 앱 안의 설계만 변경. 실제 변경은 정해진 기간에 종합정보시스템에서 신청. 변경 전의 설계는 「내 정보」의 저장한 설계에 자동 저장
-              </li>
-              <li>
-                <b>공지 원문</b> : <Out href={OFFICIAL_LINKS.notices}>한성대학교 홈페이지 「공지사항」</Out>
-              </li>
-            </ul>
+            <Defs
+              items={[
+                ["상호 인정 과목", "새 트랙 교육과정에 이름이 같은 과목이 있으면 상호 인정 과목으로 계산. 상호 인정 과목 목록 자료가 없어 둔 가정이며 실제 인정 여부는 신청 결과에 따름"],
+                ["일반선택으로 바뀐 과목", "졸업학점에는 포함"],
+                ["학점인정프로그램", "현장실습, 교환학생 등으로 받은 전공학점은 별도 신청 필요"],
+                ["과목 배치", "후보 트랙의 계획은 지금 트랙의 계획과 같은 학기에 과목을 두고 꼭 달라지는 과목만 변경"],
+                ["다른 트랙 찾기", "이미 이수한 과목이 많이 인정되는 순서이며 추천 순서가 아님. 판정은 남은 정규 학기 기준이고 초과학기 수는 비교에 넣은 뒤 계산"],
+                ["트랙 변경 반영", "앱 안의 설계만 변경. 실제 변경은 정해진 기간에 종합정보시스템에서 신청. 변경 전의 설계는 「내 정보」의 저장한 설계에 자동 저장"],
+                ["공지 원문", <Out href={OFFICIAL_LINKS.notices}>한성대학교 홈페이지 「공지사항」</Out>],
+              ]}
+            />
           </div>
         </Section>
 
@@ -867,28 +807,18 @@ export function Basis() {
               </table>
             </div>
           </div>
-          <ul className="notes">
-            {cover.partial.length > 0 && (
-              <li>
-                <b>일부 예시</b> : {cover.partial.map((r) => r.name).join(", ")}
-              </li>
-            )}
-            {cover.sample.length > 0 && (
-              <li>
-                <b>예시</b> : {cover.sample.map((r) => r.name).join(", ")}
-              </li>
-            )}
-            <li>
-              <b>예시 과목</b> : 실제 과목이 아니며 화면에 「예시」 이름표로 표시
-            </li>
-            <li>
-              <b>담당 교수</b> : 이름을 표시하지 않음
-            </li>
-          </ul>
+          <Defs
+            items={[
+              ...(cover.partial.length > 0 ? [["일부 예시", cover.partial.map((r) => r.name).join(", ")] as [string, string]] : []),
+              ...(cover.sample.length > 0 ? [["예시", cover.sample.map((r) => r.name).join(", ")] as [string, string]] : []),
+              ["예시 과목", "실제 과목이 아니며 화면에 「예시」 이름표로 표시"],
+              ["담당 교수", "이름을 표시하지 않음"],
+            ]}
+          />
         </Section>
 
         <Section id="left">
-          <ul className="notes bs-left">
+          <ul className="bs-left">
             <li>비교과 포인트</li>
             <li>트랙별 졸업요건 (졸업작품 등)</li>
             <li>선수과목과 과목별 수강 제한</li>

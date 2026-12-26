@@ -1,5 +1,5 @@
 // 학기별 계획. 트랙마다 학년 열 보드(YearCol, SemBox, CourseRow)를 하나씩 그려 나란히 둔다.
-// 넓은 화면은 세 계획까지, 중간은 둘, 핸드폰은 하나를 보이고 나머지는 탭으로 바꿔 본다.
+// 넓은 화면은 세 계획까지, 중간은 둘, 핸드폰은 하나를 보이고 나머지는 탭으로 바꿔 본다. 인쇄할 때는 모두 싣는다.
 // 학기마다 줄이 있어서 옆 계획과 같은 학기가 같은 높이에 놓인다.
 // 후보 계획에는 지금 트랙 계획과 견준 표시가 붙는다: 신규(지금 계획에 없는 과목), 이동(학기가 바뀐 과목), 제외(지금 계획에만 있는 과목).
 import { useMemo } from "react";
@@ -11,7 +11,8 @@ import { REGULAR, useApp } from "../state/store";
 import type { Course } from "../types";
 import { YearBar } from "../ui/charts";
 import { Board, CourseRow, Empty, Panel, SemBox, Tabs, useNarrow, YearCol } from "../ui/kit";
-import { broken, fullTitle, pickShown, useMedia, viewOf, type Series } from "./compare-data";
+import { Role, TrackName } from "./compare-charts";
+import { broken, fullTitle, pickShown, useMedia, usePrinting, viewOf, type Series } from "./compare-data";
 
 const zeroCats = (): Record<CatKey, number> => Object.fromEntries(CATS.map((c) => [c.key, 0])) as Record<CatKey, number>;
 
@@ -56,7 +57,8 @@ export function PlanBoards({
   const start = saved.current;
   const narrow = useNarrow();
   const wide = useMedia("(min-width: 1200px)");
-  const cols = narrow ? 1 : wide ? 3 : 2;
+  const printing = usePrinting();
+  const cols = printing ? 3 : narrow ? 1 : wide ? 3 : 2;
 
   /** 트랙마다 과목 찾기 표와 과목이 놓인 학기 (과목 이름 → 학기 번호). 두 트랙에 걸친 과목은 id가 달라서 이름으로 견준다 */
   const info = useMemo(() => new Map(cases.map((c) => [c.ref.track.id, { at: anchorOf(c), byId: new Map(c.courses.map((x) => [x.id, x])) }])), [cases]);
@@ -226,7 +228,8 @@ export function PlanBoards({
                 credits={course.credits}
                 badges={
                   <>
-                    {kind === "new" && <small className="cp-mark">신규</small>}
+                    {/* 앞의 빈칸이 줄을 바꿀 자리다. 이름표가 다음 줄로 내려가도 이름과 왼쪽 끝이 맞는다 */}
+                    {kind === "new" && <> <small className="cp-mark">신규</small></>}
                     {course.source === "sample" && <small>예시</small>}
                   </>
                 }
@@ -271,7 +274,7 @@ export function PlanBoards({
         )
       }
     >
-      <dl className="cp-marks" aria-label="표시 설명">
+      <dl className="cp-marks cp-s1" aria-label="표시 설명">
         {basis && (
           <>
             <div>
@@ -310,7 +313,9 @@ export function PlanBoards({
               label: (
                 <>
                   <b>{s?.role}</b>
-                  <small>{c.ref.track.name}</small>
+                  <small>
+                    <TrackName name={c.ref.track.name} />
+                  </small>
                 </>
               ),
             };
@@ -325,12 +330,11 @@ export function PlanBoards({
             const s = seriesById.get(c.ref.track.id);
             const view = viewOf(c);
             return (
-              <section key={c.ref.track.id} className={`cp-plan cp-plan--${perLine}`} style={{ gridRow: `span ${1 + rows}` }} aria-label={`${s?.role ?? ""} ${c.ref.track.name} 학기별 계획`}>
+              <section key={c.ref.track.id} className={`cp-plan cp-plan--${perLine} cp-s${s?.slot ?? 1}`} style={{ gridRow: `span ${1 + rows}` }} aria-label={`${s?.role ?? ""} ${c.ref.track.name} 학기별 계획`}>
                 <div className="cp-plan__hd">
                   <span className="cp-plan__who">
-                    <i className={`cp-dot cp-b${s?.slot ?? 1}`} aria-hidden="true" />
-                    <b>{s?.role}</b>
-                    {c.ref.track.name}
+                    {s && <Role series={s} />}
+                    <b>{c.ref.track.name}</b>
                   </span>
                   <span className={`cp-plan__v cp-v--${view.tone}`}>{fullTitle(view)}</span>
                 </div>

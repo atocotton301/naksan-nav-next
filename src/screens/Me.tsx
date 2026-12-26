@@ -1,6 +1,6 @@
 // 내 정보. 학사 DB가 없어서 학생이 직접 고친다.
-// 놓는 순서: 학생 정보 표(지금 학기, 제2트랙, 관심 분야 고치기) → 저장한 설계(저장, 목록, 되돌리기, 지우기) → 일반선택으로 남은 과목, 자료 지우기.
-// 입력 표와 고르기 부품은 시작 화면(Setup.tsx)의 것을 같이 쓴다.
+// 놓는 순서: 학생 정보 목록(지금 학기, 제2트랙, 관심 분야 고치기) → 저장한 설계(저장, 목록, 되돌리기, 지우기) → 일반선택으로 남은 과목 → 자료 지우기.
+// 넓은 화면에서는 왼쪽 열에 학생 정보가, 오른쪽 열에 나머지가 온다. 입력 목록(.su-form)과 고르기 부품은 시작 화면(Setup.tsx)의 것을 같이 쓴다.
 import "./me.css";
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { go } from "../App";
@@ -32,7 +32,7 @@ interface Row {
 
 /**
  * 학기별 학점 막대. 한 칸이 한 학기이고 윗선이 학기당 한도다. current는 지금 학기의 칸이다.
- * 채움은 다른 그래프와 같다: 이수 남색, 수강 중 하늘, 계획 빗금. 숫자는 label과 「표로 보기」에 그대로 있다.
+ * 채움은 다른 그래프와 같다: 이수 진한 파랑, 수강 중 하늘, 계획 빗금. 숫자는 label과 「표로 보기」에 그대로 있다.
  */
 function Spark({ credits, current, cap, label }: { credits: number[]; current: number; cap: number; label: string }) {
   const hatch = `s${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -157,28 +157,37 @@ export function Me() {
   };
 
   return (
-    <>
-      <Panel title="학생 정보">
-        <div className="su-form su-form--2">
-          <span className="su-k">학번</span>
-          <div className="su-v">{saved.studentId.slice(0, 2)}학번</div>
-          <span className="su-k">적용 졸업요건</span>
-          <div className="su-v">{requirementVersion(student.entryYear)} 기준</div>
-
-          <span className="su-k">제1트랙</span>
-          <div className="su-v">
-            <p>
+    <div className="me-cols">
+      <Panel title="학생 정보" className="me-info">
+        <div className="su-form me-form">
+          <div className="su-row su-row--say">
+            <span className="su-k">학번</span>
+            <div className="su-v">{saved.studentId.slice(0, 2)}학번</div>
+          </div>
+          <div className="su-row su-row--say">
+            <span className="su-k">적용 졸업요건</span>
+            <div className="su-v">{requirementVersion(student.entryYear)} 기준</div>
+          </div>
+          <div className="su-row su-row--say">
+            <span className="su-k">제1트랙</span>
+            <div className="su-v">
               {student.track1.track.name}
-              <small className="me-sub">
+              <small>
                 {student.track1.college} · {student.track1.unit}
               </small>
-            </p>
+            </div>
           </div>
-          <label className="su-k" htmlFor={ids.track2}>
-            제2트랙
-          </label>
-          <div className="su-v field">
-            <div className="su-line">
+
+          <div className="su-row">
+            <label className="su-k" htmlFor={ids.track2}>
+              제2트랙
+            </label>
+            <div className="su-act">
+              <Button size="sm" className="btn--quiet" icon="compare" onClick={() => go("compare")}>
+                트랙 비교
+              </Button>
+            </div>
+            <div className="su-v field">
               <TrackSelect
                 id={ids.track2}
                 value={pick ?? current2}
@@ -189,81 +198,74 @@ export function Me() {
                   setMoved(null);
                 }}
               />
-              <Button size="sm" icon="compare" onClick={() => go("compare")}>
-                트랙 비교
-              </Button>
+              {!pending && (
+                <p className="said" role="status">
+                  {moved}
+                </p>
+              )}
             </div>
-            {!pending && (
-              <p className="said" role="status">
-                {moved}
-              </p>
-            )}
-          </div>
-          {pending && (
-            <div className="su-v su-v--full">
-              <div className="confirm" role="group" aria-label="제2트랙 변경 확인">
-                <b>
-                  제2트랙 변경 : {nameOf(saved.track2)} → {nameOf(pick || null)}
-                </b>
-                <ul className="notes">
-                  <li>
-                    <b>학업계획</b> : 그대로 유지
-                  </li>
-                  {saved.track2 && (
+            {pending && (
+              <div className="su-more">
+                <div className="confirm" role="group" aria-label="제2트랙 변경 확인">
+                  <b>
+                    제2트랙 변경 : {nameOf(saved.track2)} → {nameOf(pick || null)}
+                  </b>
+                  <ul className="notes">
                     <li>
-                      <b>이전 제2트랙 과목</b> : {pick ? "새 트랙" : "제1트랙"}에 같은 과목이 있으면 인정, 없으면 일반선택으로 남음
+                      <b>학업계획</b> : 그대로 유지
                     </li>
-                  )}
-                  <li>
-                    <b>변경 전 설계</b> : 저장한 설계에 자동 저장
-                  </li>
-                </ul>
-                <div className="confirm__btns">
-                  <Button
-                    variant="pri"
-                    onClick={() => {
-                      app.changeTrack2(pick || null);
-                      closePick();
-                      setMoved("제2트랙을 바꾸고 변경 전 설계를 저장했습니다.");
-                    }}
-                  >
-                    제2트랙만 바꾸기
-                  </Button>
-                  <Button onClick={() => go("compare")}>트랙 비교에서 먼저 보기</Button>
-                  <Button className="btn--quiet" onClick={closePick}>
-                    취소
-                  </Button>
+                    {saved.track2 && (
+                      <li>
+                        <b>이전 제2트랙 과목</b> : {pick ? "새 트랙" : "제1트랙"}에 같은 과목이 있으면 인정, 없으면 일반선택으로 남음
+                      </li>
+                    )}
+                    <li>
+                      <b>변경 전 설계</b> : 저장한 설계에 자동 저장
+                    </li>
+                  </ul>
+                  <div className="confirm__btns">
+                    <Button
+                      variant="pri"
+                      onClick={() => {
+                        app.changeTrack2(pick || null);
+                        closePick();
+                        setMoved("제2트랙을 바꾸고 변경 전 설계를 저장했습니다.");
+                      }}
+                    >
+                      제2트랙만 바꾸기
+                    </Button>
+                    <Button onClick={() => go("compare")}>트랙 비교에서 먼저 보기</Button>
+                    <Button className="btn--quiet" onClick={closePick}>
+                      취소
+                    </Button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
-
-          <span className="su-k" id={ids.term}>
-            지금 학기
-            <small>휴학 시 수정</small>
-          </span>
-          <div className="su-v su-v--wide field" role="group" aria-labelledby={ids.term}>
-            <TermPair current={saved.current} onCurrent={app.setCurrent} cal={nowCal} cals={[-3, -2, -1, 0, 1, 2, 3].map((d) => nowCal + d)} onCal={app.setAnchor} />
-            <Note>지금 학기보다 앞 학기는 이수한 학기로 계산합니다.</Note>
+            )}
           </div>
 
-          <span className={editing ? "su-k su-k--top" : "su-k"}>
-            관심 분야
-            <small>
-              선택 {saved.interests.length} / {MAX_INTERESTS}
-            </small>
-          </span>
-          <div className="su-v su-v--wide">
-            <div className="su-line">
-              <ul className="me-tags" aria-label="선택한 관심 분야">
-                {saved.interests.map((tag) => (
-                  <li key={tag} className="badge">
-                    {tag}
-                  </li>
-                ))}
-              </ul>
+          <div className="su-row">
+            <span className="su-k" id={ids.term}>
+              지금 학기
+              <small>휴학 시 수정</small>
+            </span>
+            <div className="su-v field" role="group" aria-labelledby={ids.term}>
+              <TermPair current={saved.current} onCurrent={app.setCurrent} cal={nowCal} cals={[-3, -2, -1, 0, 1, 2, 3].map((d) => nowCal + d)} onCal={app.setAnchor} />
+              <Note>지금 학기보다 앞 학기는 이수한 학기로 계산합니다.</Note>
+            </div>
+          </div>
+
+          <div className="su-row">
+            <span className="su-k">
+              관심 분야
+              <small>
+                선택 {saved.interests.length} / {MAX_INTERESTS}
+              </small>
+            </span>
+            <div className="su-act">
               <Button
                 size="sm"
+                className="btn--quiet"
                 icon={editing ? undefined : "edit"}
                 expanded={editing}
                 controls={ids.tags}
@@ -275,7 +277,14 @@ export function Me() {
                 {editing ? "닫기" : "고치기"}
               </Button>
             </div>
-            <div id={ids.tags} className="me-pick" hidden={!editing}>
+            <ul className="su-v me-tags" aria-label="선택한 관심 분야">
+              {saved.interests.map((tag) => (
+                <li key={tag} className="badge">
+                  {tag}
+                </li>
+              ))}
+            </ul>
+            <div id={ids.tags} className="su-more me-pick" hidden={!editing}>
               <InterestPicker value={saved.interests} onToggle={toggle} said={tagSaid} />
               <Note>
                 {MIN_INTERESTS}개 이상 {MAX_INTERESTS}개 이하. 요건이 같은 과목 가운데 관심 분야 과목을 자동 설계가 먼저 배정합니다.
@@ -285,14 +294,16 @@ export function Me() {
         </div>
       </Panel>
 
-      <div className="cols cols--7-5 me-cols">
+      <div className="stack me-saved">
         <Panel title="저장한 설계" meta={`${saved.versions.length}개`}>
           <form className="me-save" onSubmit={save}>
-            <label className="sr" htmlFor={ids.name}>
-              저장할 설계의 이름
-            </label>
-            <input id={ids.name} value={name} maxLength={30} placeholder="이름 (예: 웹공학으로 가는 안)" autoComplete="off" onChange={(e) => setName(e.target.value)} />
-            <button type="submit" className="btn">
+            <div className="field">
+              <label className="sr" htmlFor={ids.name}>
+                저장할 설계의 이름
+              </label>
+              <input id={ids.name} value={name} maxLength={30} placeholder="이름 (예: 웹공학으로 가는 안)" autoComplete="off" onChange={(e) => setName(e.target.value)} />
+            </div>
+            <button type="submit" className="btn btn--soft">
               <Icon name="save" />
               지금 설계 저장
             </button>
@@ -331,15 +342,15 @@ export function Me() {
                       {r.name}
                       {r.time && <small>{r.time} 저장</small>}
                     </th>
-                    <td role="cell" className="me-list__track" data-label="제2트랙">
-                      {r.track2}
+                    <td role="cell" className="me-list__track">
+                      <span className="me-list__k">제2트랙</span> {r.track2}
                     </td>
                     <td role="cell" className="me-list__spark">
                       <Spark credits={r.credits} current={saved.current} cap={cap} label={sparkText(r)} />
                     </td>
                     <td role="cell" className="n me-list__sum">
-                      {r.total}
-                      <span className="only-n">학점</span>
+                      <b>{r.total}</b>
+                      <span className="me-list__k">학점</span>
                     </td>
                     <td role="cell" className="me-list__acts">
                       {/* 버튼 둘의 자리는 그대로 두고 글만 바꾼다. 초점이 두 번째 버튼(취소)에 남는다 */}
@@ -379,7 +390,7 @@ export function Me() {
                           </button>
                           <button
                             type="button"
-                            className="btn btn--sm btn--quiet"
+                            className="btn btn--sm btn--quiet me-drop"
                             aria-label={`${r.name} 지우기`}
                             onClick={() => setDropping(r.id)}
                           >
@@ -457,57 +468,55 @@ export function Me() {
           <Note>자동 설계를 담거나 트랙을 바꾸면 이전 설계가 자동으로 저장됩니다.</Note>
         </Panel>
 
-        <div className="stack">
-          {generals.length > 0 && <Extra courses={generals} />}
-
-          <Panel level="sub" title="자료 지우기" className="me-wipe">
-            <ul className="notes">
-              <li>
-                <b>지워지는 것</b> : 학번, 트랙, 관심 분야, 학업계획, 저장한 설계, 받은 로드맵, 커뮤니티에 쓴 글
-              </li>
-              <li>
-                <b>학번 · 제1트랙 변경</b> : 자료를 지운 뒤 시작 화면에서 다시 입력
-              </li>
-            </ul>
-            {asking ? (
-              <div className="confirm me-danger" role="group" aria-label="자료 지우기 확인">
-                <b>모든 자료를 지웁니다. 되돌릴 수 없습니다.</b>
-                {wiping.why && (
-                  <p className="error" role="alert">
-                    커뮤니티에 올린 글을 지우지 못했습니다. {wiping.why} 이 기기의 자료만 먼저 지우면 올린 글은 더 지울 수 없습니다.
-                  </p>
-                )}
-                <div className="confirm__btns">
-                  <Button className="btn--danger" icon="trash" disabled={wiping.busy} onClick={() => void wipe(false)}>
-                    {wiping.busy ? "지우는 중" : wiping.why ? "다시 지우기" : "모두 지우고 다시 시작"}
-                  </Button>
-                  {wiping.why && (
-                    <Button className="btn--danger" onClick={() => void wipe(true)}>
-                      이 기기의 자료만 지우기
-                    </Button>
-                  )}
-                  <Button
-                    disabled={wiping.busy}
-                    onClick={() => {
-                      setAsking(false);
-                      setWiping({ busy: false, why: "" });
-                    }}
-                  >
-                    취소
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="me-reset">
-                <Button className="btn--danger" icon="trash" onClick={() => setAsking(true)}>
-                  자료 지우기
-                </Button>
-              </div>
-            )}
-          </Panel>
-        </div>
+        {generals.length > 0 && <Extra courses={generals} />}
       </div>
-    </>
+
+      <Panel level="sub" title="자료 지우기" className="me-wipe">
+        <ul className="notes">
+          <li>
+            <b>지워지는 것</b> : 학번, 트랙, 관심 분야, 학업계획, 저장한 설계, 받은 로드맵, 커뮤니티에 쓴 글
+          </li>
+          <li>
+            <b>학번 · 제1트랙 변경</b> : 자료를 지운 뒤 시작 화면에서 다시 입력
+          </li>
+        </ul>
+        {asking ? (
+          <div className="confirm me-danger" role="group" aria-label="자료 지우기 확인">
+            <b>모든 자료를 지웁니다. 되돌릴 수 없습니다.</b>
+            {wiping.why && (
+              <p className="error" role="alert">
+                커뮤니티에 올린 글을 지우지 못했습니다. {wiping.why} 이 기기의 자료만 먼저 지우면 올린 글은 더 지울 수 없습니다.
+              </p>
+            )}
+            <div className="confirm__btns">
+              <Button className="btn--danger" icon="trash" disabled={wiping.busy} onClick={() => void wipe(false)}>
+                {wiping.busy ? "지우는 중" : wiping.why ? "다시 지우기" : "모두 지우고 다시 시작"}
+              </Button>
+              {wiping.why && (
+                <Button className="btn--danger" onClick={() => void wipe(true)}>
+                  이 기기의 자료만 지우기
+                </Button>
+              )}
+              <Button
+                disabled={wiping.busy}
+                onClick={() => {
+                  setAsking(false);
+                  setWiping({ busy: false, why: "" });
+                }}
+              >
+                취소
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="me-reset">
+            <Button className="btn--danger" icon="trash" onClick={() => setAsking(true)}>
+              자료 지우기
+            </Button>
+          </div>
+        )}
+      </Panel>
+    </div>
   );
 }
 
@@ -517,7 +526,7 @@ function Extra({ courses }: { courses: Saved["extraCourses"] }) {
   return (
     <Panel level="sub" title="일반선택으로 남은 과목" meta={`${courses.length}과목`}>
       <div className="table-wrap">
-        <table className="tbl">
+        <table className="tbl me-extra">
           <caption className="sr">트랙 변경으로 전공 인정이 되지 않아 일반선택으로 남은 과목</caption>
           <thead>
             <tr>

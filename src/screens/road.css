@@ -1,21 +1,25 @@
-/* 로드맵 화면. 이수체계도(.rf)와 영역별 표(.rl).
-   영역 색은 남색과 파랑, 청록, 회청색 네 가지이고 영역마다 진한 색(이름 칸) / 본색(막대) / 옅은 색(계획)을 쓴다. 흰 글자 대비는 모두 4.5 이상이다. */
+/* 로드맵 화면. 이수체계도(.rf)와 영역별 표(.rl), 핸드폰의 영역별 목록(.rl-list).
+   영역 색은 파랑(제1트랙), 보라(제2트랙), 민트(교양), 회색(일반선택)이고 영역마다 진한 글 / 채움 / 옅음 셋을 쓴다.
+   상태는 같은 색의 진하기로 말한다. 이수는 옅은 카드, 수강 중은 채운 카드에 흰 글자, 계획은 흰 바탕에 점선이다. */
 .rd-panel,
 .rl-panel {
-  --lib-1: #0b5a57;
-  --lib-2: #16827d;
-  --lib-3: #e4f2f1;
-  --t1-1: #032e6e;
-  --t1-2: #0a4da1;
-  --t1-3: #e6eefa;
-  --t2-1: #07608f;
-  --t2-2: #0b78b8;
-  --t2-3: #e2f1fa;
-  --gen-1: #46525f;
-  --gen-2: #64717f;
-  --gen-3: #edf0f3;
-  --mark: #cb2026;
-  --road-left: #b4c6df;
+  --lib-1: #006159;
+  --lib-2: var(--c-pg); /* 흰 글자를 얹으므로 민트 가운데 대비가 4.5를 넘는 색을 쓴다 */
+  --lib-3: #e1f5f2;
+  --t1-1: #0050a8;
+  --t1-2: #0071e3;
+  --t1-3: #e6f2ff;
+  --t2-1: #5b3fd1;
+  --t2-2: #7c5cf0;
+  --t2-3: #efebff;
+  --gen-1: #55555c;
+  --gen-2: #75757b;
+  --gen-3: #efeff2;
+  /* 줄기 선: 지나온 곳과 남은 곳 */
+  --road: #b9b9c1;
+  --road-left: #dedee4;
+  /* 남은 가지는 같은 색을 옅게 긋는다 */
+  --left: 0.3;
 }
 .rd-g--lib,
 .rl-a--lib {
@@ -41,27 +45,59 @@
   --a2: var(--gen-2);
   --a3: var(--gen-3);
 }
+.rd-g--trunk {
+  --a1: var(--ink);
+}
+
+/* 내 로드맵 / 로드맵 비교 */
+.rd-tabs {
+  max-width: 420px;
+}
+
+/* ───────── 과목 카드. 이수체계도와 영역별 표가 같이 쓴다 ───────── */
+.rf-box,
+.rl-bar {
+  border: 1.5px solid transparent;
+  background: var(--a3);
+  color: var(--ink);
+  font-size: var(--fs-1);
+  line-height: 1.38;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.rf-box.is-now,
+.rl-bar.is-now {
+  background: var(--a2);
+  color: var(--white);
+}
+.rf-box.is-plan,
+.rl-bar.is-plan {
+  border: 1.5px dashed var(--a2);
+  background: var(--white);
+}
 
 /* ───────── 이수체계도 ───────── */
-.rd-g--trunk {
-  --a1: #34465e;
-}
+/* 쌓는 순서: 지금 학기의 바탕, 선, 글과 카드 */
 .rf {
   position: relative;
-  display: grid;
+  isolation: isolate;
 }
 .rf-svg {
   position: absolute;
+  z-index: 1;
   left: 0;
   top: 0;
   pointer-events: none;
 }
 .rf-line {
   fill: none;
-  stroke-width: 5;
+  stroke-width: 3;
 }
 .rf-line--trunk {
-  stroke: #6c80a0;
+  stroke: var(--road);
+}
+.rf-line--trunk.is-left {
+  stroke: var(--road-left);
 }
 .rf-line--t1 {
   stroke: var(--t1-2);
@@ -69,22 +105,17 @@
 .rf-line--t2 {
   stroke: var(--t2-2);
 }
-.rf-line--trunk.is-left {
-  stroke: #cfd8e5;
-}
-.rf-line--t1.is-left {
-  stroke: #b3c8e8;
-}
+.rf-line--t1.is-left,
 .rf-line--t2.is-left {
-  stroke: #b5d8ec;
+  stroke-opacity: var(--left);
 }
 .rf-fork {
   fill: var(--white);
-  stroke: #6c80a0;
+  stroke: var(--road);
   stroke-width: 3;
 }
 .rf-fork.is-left {
-  stroke: #b7c4d6;
+  stroke: var(--road-left);
 }
 /* 입학과 졸업 */
 .rf-at {
@@ -98,7 +129,7 @@
   place-items: center;
   width: 46px;
   height: 46px;
-  border: 3px solid #b7c4d6;
+  border: 2px solid var(--road);
   border-radius: 50%;
   background: var(--white);
   font-size: var(--fs-1);
@@ -106,12 +137,13 @@
   color: var(--ink-2);
 }
 .rf-end.is-on {
-  border-color: var(--navy);
-  background: var(--navy);
+  border-color: var(--ink);
+  background: var(--ink);
   color: var(--white);
 }
 .rf-goal {
   position: absolute;
+  top: 52px;
   white-space: nowrap;
   color: var(--blue);
 }
@@ -125,11 +157,12 @@
   align-items: baseline;
   gap: 0 8px;
   font-size: var(--fs-1);
-  color: var(--ink-2);
+  color: var(--ink-3);
 }
 .rf-name b {
-  font-size: var(--fs-2);
-  font-weight: 700;
+  font-size: var(--fs-3);
+  font-weight: 800;
+  letter-spacing: -0.03em;
   color: var(--a1);
 }
 .rf-cr {
@@ -141,42 +174,47 @@
 }
 /* 상자 */
 .rf-cell {
-  position: relative;
   display: grid;
   align-content: center;
-  gap: 6px;
+  min-width: 0;
+}
+.rf-stack {
+  position: relative;
   min-width: 0;
 }
 .rf-box {
-  padding: 8px 9px;
-  border: 1px solid var(--a2);
-  border-radius: var(--r-ctl);
-  background: var(--a2);
-  color: var(--white);
-  font-size: var(--fs-1);
-  font-weight: 500;
-  line-height: 1.35;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
+  padding: 9px 9px 10px;
+  border-radius: 14px;
 }
-.rf-box.is-plan {
-  border-style: dashed;
-  background: var(--a3);
-  color: var(--a1);
+/* 교양과 일반선택이 한 학기에 같이 있으면 한 카드의 두 칸으로 붙인다. 떨어뜨리면 줄기가 두 상자 사이의 틈을 지나간다 */
+.rf-box:not(:last-of-type) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.rf-box + .rf-box {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.rf-box.is-plan + .rf-box.is-plan {
+  margin-top: -1.5px;
 }
 .rf-box > b {
   display: block;
-  margin-bottom: 4px;
+  margin-bottom: 5px;
   font-weight: 700;
+  color: var(--a1);
+}
+.rf-box.is-now > b {
+  color: inherit;
 }
 .rf-box ul {
   display: grid;
   gap: 5px;
 }
 .rf-none {
-  padding: 7px 8px;
-  border: 1px dashed #b7c4d6;
-  border-radius: var(--r-ctl);
+  padding: 8px;
+  border: 1.5px dashed var(--road-left);
+  border-radius: 14px;
   background: var(--white);
   font-size: var(--fs-1);
   text-align: center;
@@ -193,8 +231,8 @@
   color: var(--a1);
 }
 .rf-met .i {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 .rf-term b,
 .rf-sum b {
@@ -203,33 +241,34 @@
 
 /* 왼쪽에서 오른쪽으로 */
 .rf--wide {
-  column-gap: 16px;
+  display: grid;
 }
 .rf-lane {
   display: contents;
 }
-.rf-now {
-  margin: 0 -7px;
-  background: var(--soft);
-}
 .rf--wide > *,
 .rf--wide .rf-lane > * {
+  z-index: 2;
+}
+.rf--wide > .rf-svg {
   z-index: 1;
 }
-.rf--wide > .rf-now,
-.rf--wide > .rf-svg {
+.rf--wide > .rf-now {
   z-index: 0;
+  margin: 0 calc(var(--rf-gap) * -0.4) -8px;
+  border-radius: var(--r-box);
+  background: var(--soft);
 }
 .rf-year {
-  margin: 0 -7px;
-  padding: 6px 0;
-  color: var(--white);
-  font-size: var(--fs-2);
-  font-weight: 700;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--ink);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
   text-align: center;
 }
 .rf--wide .rf-term {
-  padding: 8px 0;
+  padding: 10px 0 12px;
   font-size: var(--fs-1);
   color: var(--ink-3);
   text-align: center;
@@ -243,52 +282,49 @@
 .rf--wide .rf-term.is-now,
 .rf--wide .rf-term.is-now b {
   font-weight: 700;
-  color: var(--accent);
+  color: var(--blue);
+}
+/* 줄 사이의 옅은 선. 이름은 가지 앞까지만 차지하므로 선을 따로 긋는다 */
+.rf-rule {
+  grid-column: 1 / -1;
+  align-self: start;
+  height: 1px;
+  background: var(--line);
+}
+.rf--wide .rf-lane > .rf-rule {
+  z-index: 0;
 }
 .rf--wide .rf-name {
-  grid-column: 1 / -1;
-  padding: 10px 0 6px;
-  border-top: 1px solid var(--line);
+  align-content: start;
+  padding: 14px 0 10px;
 }
-/* 아래 줄로 내려오는 가지가 이름을 가로지르지 않게 두 줄로 접는다 */
-.rf--wide .rf-name.is-low {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  justify-items: start;
-}
-/* 첫 학기부터 갈라지면 가지가 이름 자리를 지나므로 이름을 가지 오른쪽에 둔다 (입학 칸 46px, 틈 16px) */
-.rf--wide .rf-name.is-first {
-  padding-left: 66px;
-}
-.rf--wide .is-low .rf-cr {
-  grid-area: 1 / 2;
-}
+/* 제2트랙의 트랙 이름은 아래 줄로 내린다. 이름과 학점을 한 줄에 붙여 두 트랙의 숫자를 견주기 쉽게 한다 */
 .rf--wide .is-low .rf-track {
-  grid-area: 2 / 1 / 3 / -1;
-}
-/* 가지가 이름 옆을 지나도 글이 읽히게 바탕을 깐다 */
-.rf--wide .rf-lane:not(:first-of-type) .rf-name > * {
-  background: var(--white);
+  order: 1;
+  width: 100%;
 }
 .rf--wide .rf-cell {
-  padding-bottom: 26px;
+  min-height: 84px;
+  padding-bottom: 30px;
 }
 .rf--wide [data-lane],
 .rf--wide .rf-at {
-  margin-bottom: 26px;
+  margin-bottom: 30px;
 }
 .rf--wide .rf-met {
   position: absolute;
+  top: calc(100% + 5px);
   left: 0;
   right: 0;
-  bottom: 4px;
 }
-.rf--wide .rf-goal {
-  top: 48px;
+/* 초과학기가 있거나 폭이 좁아 학기 칸이 100px보다 좁을 때. 여섯 글자 낱말이 한 줄에 들어가게 여백과 글자 사이를 줄인다 */
+.rf--tight .rf-box {
+  padding: 8px 5px 9px;
+  letter-spacing: -0.04em;
 }
 .rf-sum {
   position: relative;
-  padding: 10px 0 2px;
+  padding: 6px 0 2px;
   font-size: var(--fs-1);
   text-align: center;
   color: var(--ink-2);
@@ -296,6 +332,7 @@
 }
 .rf-sum b {
   font-size: var(--fs-3);
+  font-weight: 800;
   color: var(--ink);
 }
 .rf-sum span {
@@ -303,61 +340,90 @@
   color: var(--ink-3);
 }
 
-/* 위에서 아래로 */
-.rf--tall {
+/* 위에서 아래로. 이름 줄이 머리 아래에 붙게 줄마다 따로 격자를 짠다 (격자 하나로 묶으면 이름 줄이 제 칸을 벗어나지 못한다) */
+.rf-heads,
+.rf-subs,
+.rf-tip,
+.rf-row {
+  display: grid;
   grid-template-columns: repeat(var(--rf-n), minmax(0, 1fr));
   column-gap: 8px;
 }
-.rf--tall > *:not(.rf-svg) {
-  position: relative;
-  z-index: 1;
-}
 .rf-heads,
-.rf-rows,
-.rf-row {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
+.rf-subs,
+.rf-tip,
+.rf--tall .rf-term,
+.rf--tall .rf-cell {
+  position: relative;
+  z-index: 2;
+}
+.rf-heads {
+  position: sticky;
+  z-index: 3;
+  top: 60px;
+  margin: 0 -8px;
+  padding: 9px 8px 7px;
+  background: var(--white);
+}
+.rf-heads b {
+  font-size: var(--fs-2);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--a1);
 }
 .rf--tall .rf-name {
   flex-flow: column nowrap;
   align-items: center;
-  align-content: start;
-  padding-bottom: 14px;
   text-align: center;
   word-break: keep-all;
 }
-.rf--tall > .rf-at {
-  padding-bottom: 22px;
+.rf-subs {
+  padding-bottom: 18px;
 }
-.rf--tall .rf-goal {
-  top: 50px;
+/* 줄 사이 28px의 한가운데에서 갈라지고 만난다 (road-flow.tsx의 half) */
+.rf-subs + .rf-tip {
+  padding-bottom: 28px;
+}
+.rf-rows + .rf-tip {
+  padding-bottom: 30px;
 }
 .rf-row {
-  padding-bottom: 22px;
+  position: relative;
+  padding-bottom: 28px;
 }
 .rf--tall .rf-term {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   grid-column: 1 / -1;
-  margin-bottom: 10px;
-  padding: 5px 10px;
+  min-height: 36px;
+  margin-bottom: 12px;
+  padding: 0 14px;
   border-radius: var(--r-ctl);
-  background: #e8eef6;
+  background: var(--bg);
   font-size: var(--fs-1);
-  color: var(--ink-2);
+  color: var(--ink-3);
 }
 .rf--tall .rf-term > b {
   font-size: var(--fs-2);
+  font-weight: 800;
   color: var(--ink);
 }
 .rf--tall .rf-term > span {
   margin-left: auto;
+  color: var(--ink-2);
+}
+.rf--tall .rf-term > span b {
+  font-size: var(--fs-2);
+  color: var(--ink);
 }
 .rf--tall .is-now .rf-term,
-.rf--tall .is-now .rf-term > b {
+.rf--tall .is-now .rf-term b,
+.rf--tall .is-now .rf-term > span {
   background: var(--accent);
+  font-weight: 700;
   color: var(--white);
 }
 .rf--tall .rf-cell {
@@ -368,73 +434,62 @@
 }
 .rf--tall .rf-met {
   flex-wrap: wrap;
-  padding: 1px 0;
+  padding: 6px 0 0;
   background: var(--white);
 }
-@media (max-width: 719px) {
-  .rf-box {
-    padding: 7px;
-  }
-}
 
-.rd-year--0,
-.rl-year--0 {
-  background: #032e6e;
-}
-.rd-year--1,
-.rl-year--1 {
-  background: #073e88;
-}
-.rd-year--2,
-.rl-year--2 {
-  background: #0a4da1;
-}
-.rd-year--3,
-.rl-year--3 {
-  background: #1d63b8;
-}
-.rd-year--4,
-.rl-year--4 {
-  background: #46525f;
-}
-.rd-key {
+/* 색과 모양의 뜻. 영역은 점, 상태는 카드 모양이다 */
+.rd-key,
+.rd-key ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 18px;
-  margin-top: 16px;
-  padding-top: 14px;
+  gap: 8px 16px;
+}
+.rd-key {
+  column-gap: 36px;
+  margin-top: 24px;
+  padding-top: 18px;
   border-top: 1px solid var(--line);
   font-size: var(--fs-1);
   color: var(--ink-2);
+}
+/* 카드 본문에 바로 놓이면 본문의 줄 사이(16px)가 더해진다 */
+.panel__body > .rd-key {
+  margin-top: 8px;
 }
 .rd-key li {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-.rd-key small {
-  font-size: var(--fs-1);
-  color: var(--ink-3);
-}
 .rd-key i {
-  width: 12px;
-  height: 12px;
-  border-radius: 3px;
-  background: var(--a2, var(--t1-2));
-}
-.rd-key .is-dash {
-  border: 1px dashed var(--t1-2);
-  background: var(--t1-3);
-}
-.rd-key .is-mark {
   width: 10px;
   height: 10px;
-  border-radius: 1px;
+  border-radius: 50%;
+  background: var(--a2);
+}
+.rd-key .is-box {
+  width: 18px;
+  height: 12px;
+  border-radius: 4px;
+}
+.rd-key .is-done {
+  background: #cfe6ff;
+}
+.rd-key .is-now {
   background: var(--accent);
-  transform: rotate(45deg);
+}
+.rd-key .is-plan {
+  border: 1.5px dashed var(--accent);
+  background: var(--white);
+}
+.rd-key .is-mark {
+  border-radius: 1.5px;
+  background: var(--accent);
+  transform: rotate(45deg) scale(0.85);
 }
 
-/* ───────── 영역별 표 ───────── */
+/* ───────── 영역별 표. 바탕을 칠하지 않고 옅은 줄로 나눈다. 지금 학기의 열만 옅은 파랑이다 ───────── */
 .rl-box {
   position: relative;
   overflow-x: auto;
@@ -442,46 +497,43 @@
 }
 .rl {
   width: 100%;
-  min-width: calc(178px + var(--rl-n) * 104px);
+  min-width: calc(176px + var(--rl-n) * 92px);
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
   font-size: var(--fs-1);
 }
 .rl-c1 {
-  width: 90px;
+  width: 92px;
 }
 .rl-c2 {
-  width: 88px;
+  width: 84px;
 }
 .rl th,
 .rl td {
-  padding: 4px;
+  padding: 6px 4px;
+  font-weight: 400;
   text-align: left;
-  vertical-align: middle;
+  vertical-align: top;
 }
-.rl-corner {
-  border-bottom: 1px solid var(--line);
-  background: var(--white);
-  font-weight: 500;
+.rl .rl-corner {
+  padding: 0 0 12px;
+  vertical-align: bottom;
   color: var(--ink-3);
 }
 .rl .rl-year {
-  padding: 7px 8px;
-  border-left: 2px solid var(--white);
-  color: var(--white);
-  font-size: var(--fs-2);
-  font-weight: 700;
+  padding: 0 4px 10px;
+  font-size: var(--fs-3);
+  font-weight: 800;
+  letter-spacing: -0.03em;
   text-align: center;
 }
 .rl .rl-term {
-  padding: 6px 4px;
-  border-left: 2px solid var(--white);
-  border-bottom: 1px solid var(--line);
-  background: var(--bg);
+  padding: 8px 4px 12px;
   font-weight: 700;
   text-align: center;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .rl-term small {
   margin-left: 5px;
@@ -489,81 +541,79 @@
   font-weight: 400;
   color: var(--ink-3);
 }
+.rl .is-now {
+  background: var(--soft);
+}
 .rl .rl-term.is-now {
-  background: var(--accent);
-  color: var(--white);
+  border-radius: 14px 14px 0 0;
+  color: var(--blue);
 }
 .rl-term.is-now small {
-  color: var(--white);
+  font-weight: 700;
+  color: inherit;
 }
-.rl td {
-  border-left: 2px solid var(--white);
-  border-bottom: 1px solid var(--white);
-  background: #f5f8fb;
+.rl tfoot .is-now {
+  border-radius: 0 0 14px 14px;
 }
-.rl td.is-now {
-  background: #e6effc;
+.rl .rl-bar.is-now {
+  background: var(--a2);
 }
-/* 영역 사이의 틈 */
+/* 영역의 첫 줄 위는 조금 진한 줄, 영역 안의 줄은 옅은 줄 */
 .rl tbody > tr:first-child > *,
 .rl tfoot > tr > * {
-  border-top: 8px solid var(--white);
+  border-top: 1px solid var(--road-left);
+}
+.rl tbody > tr + tr > * {
+  border-top: 1px solid var(--fill);
 }
 .rl .rl-g {
-  padding: 8px;
-  background: var(--a1);
-  color: var(--white);
-  font-weight: 700;
-  line-height: 1.4;
+  padding: 15px 8px 12px 0;
+  font-size: var(--fs-2);
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: -0.03em;
+  color: var(--a1);
 }
 .rl-g small {
   display: block;
+  margin-top: 2px;
   font-size: var(--fs-1);
   font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--ink-3);
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
 .rl .rl-s {
-  padding: 8px;
-  border-bottom: 1px solid var(--white);
-  background: var(--a2);
-  color: var(--white);
-  font-weight: 500;
+  padding: 15px 6px 12px 0;
   line-height: 1.35;
 }
 .rl-s small {
   display: block;
+  margin-top: 2px;
   font-size: var(--fs-1);
-  font-weight: 400;
+  color: var(--ink-3);
   font-variant-numeric: tabular-nums;
+}
+.rl-s small.is-lack {
+  font-weight: 700;
+  color: var(--red);
 }
 .rl .rl-g--mark,
 .rl .rl-g--sum {
-  background: var(--bg);
+  padding: 11px 8px 11px 0;
   color: var(--ink);
-}
-.rl-g--sum small {
-  color: var(--ink-3);
 }
 .rl ul {
   display: grid;
-  gap: 4px;
+  gap: 5px;
 }
 .rl-bar {
-  padding: 5px 7px;
-  border: 1px solid var(--a2);
-  border-radius: var(--r-tag);
-  background: var(--a2);
-  color: var(--white);
-  font-weight: 500;
-  line-height: 1.35;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
+  padding: 6px 8px;
+  border-radius: 10px;
 }
-.rl-bar.is-plan {
-  border-style: dashed;
-  background: var(--a3);
-  color: var(--a1);
+.rl .rl-marks td {
+  padding: 11px 6px;
 }
 .rl-marks li {
   display: flex;
@@ -576,9 +626,9 @@
 }
 .rl-marks i {
   flex: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 1px;
+  width: 8px;
+  height: 8px;
+  border-radius: 1.5px;
   background: var(--accent);
   transform: rotate(45deg);
 }
@@ -587,19 +637,34 @@
   background: var(--white);
 }
 .rl tfoot td {
+  padding: 11px 4px;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
 .rl tfoot b {
   display: block;
-  font-size: var(--fs-2);
-  font-weight: 700;
+  font-size: var(--fs-3);
+  font-weight: 800;
+  line-height: 1.3;
 }
 .rl tfoot small {
   font-size: var(--fs-1);
   color: var(--ink-3);
 }
-
+/* 초과학기가 있으면 칸이 좁다. 여섯 글자 낱말이 한 줄에 들어가게 여백과 글자 사이를 줄인다. 폭이 좁을 때도 같다 (아래 1199px) */
+.rl--long .rl-bar {
+  padding: 6px 5px;
+  letter-spacing: -0.04em;
+}
+.rl--long td,
+.rl--long .rl-marks td {
+  padding-left: 3px;
+  padding-right: 3px;
+}
+.rl--long .rl-marks li {
+  gap: 4px;
+  letter-spacing: -0.04em;
+}
 /* 옆으로 넘길 때 이름 칸을 왼쪽에 붙여 둔다 */
 .rl-corner,
 .rl .rl-g,
@@ -607,53 +672,244 @@
   position: sticky;
   left: 0;
   z-index: 1;
+  background: var(--white);
 }
 .rl .rl-s {
-  left: 90px;
+  left: 92px;
 }
 
-@media (max-width: 719px) {
+/* ───────── 핸드폰의 영역별 목록 ───────── */
+.rl-list {
+  display: none;
+}
+.rl-sec {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 10px;
+}
+.rl-sec h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  padding-bottom: 10px;
+  font-size: var(--fs-3);
+  color: var(--a1, var(--ink));
+}
+.rl-sec h3 small {
+  font-size: var(--fs-1);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--ink-3);
+}
+.rl-met {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--fs-1);
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--blue);
+}
+.rl-met .i {
+  width: 16px;
+  height: 16px;
+}
+.rl-rows,
+.rl-terms {
+  grid-column: 1 / -1;
+}
+.rl-rows > li {
+  padding: 12px 0 14px;
+  border-top: 1px solid var(--fill);
+}
+.rl-rows > li:first-child {
+  border-top-color: var(--road-left);
+}
+.rl-rows > li:last-child {
+  padding-bottom: 0;
+}
+.rl-rows p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  font-size: var(--fs-2);
+  font-weight: 700;
+}
+.rl-cr {
+  margin-left: auto;
+  font-size: var(--fs-2);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.rl-cr.is-lack {
+  font-weight: 700;
+  color: var(--red);
+}
+.rl-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+/* 과목은 카드 하나, 듣는 학기는 카드 오른쪽의 작은 글 */
+.rl-chips .rl-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border-radius: 11px;
+}
+.rl-chips small {
+  flex: none;
+  font-size: var(--fs-1);
+  font-variant-numeric: tabular-nums;
+  color: var(--a1);
+}
+.rl-chips .is-now small {
+  color: inherit;
+}
+.rl-terms {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--r-box);
+  background: var(--bg);
+}
+.rl-terms li {
+  display: grid;
+  justify-items: center;
+  padding: 8px 2px 9px;
+  border-radius: 12px;
+  font-size: var(--fs-1);
+  line-height: 1.35;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.rl-terms b {
+  font-size: var(--fs-3);
+  font-weight: 800;
+  color: var(--ink);
+}
+.rl-terms small {
+  font-size: var(--fs-1);
+}
+.rl-terms .is-now {
+  background: var(--accent);
+}
+.rl-terms .is-now,
+.rl-terms .is-now b {
+  color: var(--white);
+}
+
+/* ───────── 좁은 화면 ───────── */
+@media (max-width: 1199px) {
+  .rl .rl-bar {
+    padding: 6px 5px;
+    letter-spacing: -0.04em;
+  }
+  .rl td,
+  .rl .rl-marks td {
+    padding-left: 3px;
+    padding-right: 3px;
+  }
+  .rl .rl-marks li {
+    gap: 4px;
+    letter-spacing: -0.04em;
+  }
+  /* 옆으로 넘기는 폭: 붙여 둔 이름 칸과 지나가는 과목 사이에 줄 하나 */
+  .rl--long .rl-corner,
+  .rl--long .rl-s,
+  .rl--long .rl-g[colspan] {
+    border-right: 1px solid var(--line);
+  }
+}
+@media (max-width: 1015px) {
+  /* 어차피 옆으로 넘기므로 칸을 넓혀 과목 이름이 덜 접히게 한다 */
   .rl {
-    min-width: calc(94px + var(--rl-n) * 100px);
+    min-width: calc(176px + var(--rl-n) * 110px);
   }
-  .rl-c1 {
-    width: 28px;
+  .rl .rl-corner,
+  .rl .rl-s,
+  .rl .rl-g[colspan] {
+    border-right: 1px solid var(--line);
   }
-  .rl-c2 {
-    width: 66px;
+}
+@media (max-width: 899px) {
+  .rf-heads {
+    top: 54px;
   }
-  .rl .rl-g {
-    padding: 6px 4px;
-    text-align: center;
+}
+@media (max-width: 719px) {
+  .rd-tabs {
+    max-width: none;
   }
-  .rl .rl-g[rowspan] > span {
-    writing-mode: vertical-rl;
-    text-orientation: upright;
-    white-space: nowrap;
+  .rf-box {
+    padding: 8px 7px 9px;
   }
-  .rl-a .rl-g small {
+  .rf-none {
+    padding: 7px 4px;
+  }
+  /* 표 대신 영역마다 묶은 목록. 충족은 마름모가 아니라 글로 적으므로 설명에서도 뺀다 */
+  .rd-key .only-w,
+  .rl-box {
     display: none;
   }
-  .rl .rl-a--gen .rl-g > span {
-    writing-mode: horizontal-tb;
-    white-space: normal;
+  .rl-list {
+    display: grid;
+    gap: 30px;
   }
-  .rl .rl-s {
-    left: 28px;
-    padding: 6px;
+}
+/* 320px: 여섯 글자 낱말(커뮤니케이션)이 한 줄에 들어가게 틈과 여백을 줄인다 */
+@media (max-width: 374px) {
+  .rf-subs,
+  .rf-heads,
+  .rf-tip,
+  .rf-row {
+    column-gap: 5px;
   }
-  .rl .rl-g--mark,
-  .rl .rl-g--sum {
-    padding: 6px;
-    text-align: left;
+  .rf-box {
+    padding: 8px 4px 9px;
+    letter-spacing: -0.04em;
   }
-  .rl-box {
-    margin-right: calc(var(--pad) * -1);
-    padding-bottom: 4px;
+  .rf-heads b {
+    font-size: var(--fs-1);
+  }
+  .rd-key ul {
+    column-gap: 10px;
   }
 }
 
 @media print {
+  /* 흑백으로도 이수(옅은 회색) / 수강 중(진한 회색) / 계획(점선)이 갈리게 한다 */
+  .rd-panel,
+  .rl-panel {
+    --lib-1: #000;
+    --lib-2: #333;
+    --lib-3: #ececec;
+    --t1-1: #000;
+    --t1-2: #1a1a1a;
+    --t1-3: #ececec;
+    --t2-1: #000;
+    --t2-2: #4d4d4d;
+    --t2-3: #ececec;
+    --gen-1: #000;
+    --gen-2: #6b6b6b;
+    --gen-3: #ececec;
+    --road: #8a8a8a;
+    --road-left: #c4c4c4;
+  }
+  .rf-rule {
+    background: var(--road-left);
+  }
+  .rl tbody > tr + tr > * {
+    border-top-color: #dcdcdc;
+  }
   /* 가로 종이에 찍는다. 이수체계도는 화면에서 잰 그림이라 크기를 다시 재지 않고 종이 폭으로 줄인다 */
   .site:has(.rd-panel) {
     page: wide;
@@ -661,7 +917,7 @@
   .rd-panel .rf--wide {
     width: calc(var(--rf-w) * 1px);
     margin: 0 auto;
-    zoom: min(1000 / var(--rf-w), 480 / var(--rf-h, 480));
+    zoom: min(1000 / var(--rf-w), 560 / var(--rf-h, 560));
     /* 줄이면 글자 폭이 반올림되어 줄이 하나 더 생기고 선이 상자 가운데를 벗어난다. 글자 사이를 조금 좁혀 화면과 같은 줄로 둔다 */
     letter-spacing: -0.03em;
   }
@@ -672,32 +928,31 @@
   .rd-panel {
     break-inside: avoid;
   }
-  .rd-panel + .panel:has(.rl-box) {
+  .rd-panel:has(.rf--wide) + .panel:has(.rl-box) {
     break-before: page;
   }
-  /* 핸드폰에서는 그림이 세로로 길어서 표만 찍는다 */
+  /* 핸드폰에서는 그림이 세로로 길어서 표만 찍는다. 색 설명은 흑백에서 뜻이 없고 학기 이름 옆에 상태가 글로 있어서 뺀다 */
   .rd-panel:has(.rf:not(.rf--wide)),
   .rd-tabs,
-  .rl-box ~ .rd-key {
+  .rl-list,
+  .rd-key {
     display: none !important;
   }
   .site:has(.rd-panel) .pg {
     margin: 4pt 0 6pt;
   }
   .rl-box {
+    display: block;
     overflow: visible;
   }
+  /* 표는 두 쪽에 들어가게 조금 줄인다 */
   .rl {
     min-width: 0;
+    zoom: 0.82;
   }
-}
-
-/* 내 로드맵 / 로드맵 비교 */
-.rd-tabs {
-  max-width: 420px;
-}
-@media (max-width: 719px) {
-  .rd-tabs {
-    max-width: none;
+  .rl .rl-corner,
+  .rl .rl-s,
+  .rl .rl-g[colspan] {
+    border-right: 0;
   }
 }

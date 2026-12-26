@@ -93,6 +93,7 @@ export function Term({
           : undefined
       }
       tone={t.state === "now" ? "now" : t.extra ? "extra" : undefined}
+      className={[t.state === "plan" && "rm-todo", t.extra && "rm-x"].filter(Boolean).join(" ")}
       foldable={narrow}
       defaultOpen={t.state !== "done" || empty}
       foot={
@@ -156,27 +157,28 @@ export function Term({
                 actions={
                   editing && (
                     <>
-                      <select
-                        className="rm-move"
-                        aria-label={`${c.name} 옮길 학기`}
-                        value=""
-                        onChange={(e) => {
-                          if (e.target.value === "") return;
-                          const why = app.moveCourse(c.id, t.index, Number(e.target.value));
-                          onAlert(why ? { courseId: c.id, text: why } : null);
-                        }}
-                      >
-                        <option value="">옮길 학기</option>
-                        {targets.map((i) => {
-                          const why = blockOf(app, i, c);
-                          return (
-                            <option key={i} value={i} disabled={why !== null}>
-                              {labelOf(i)}
-                              {why && ` (${why})`}
-                            </option>
-                          );
-                        })}
-                      </select>
+                      <span className="field rm-move">
+                        <select
+                          aria-label={`${c.name} 옮길 학기`}
+                          value=""
+                          onChange={(e) => {
+                            if (e.target.value === "") return;
+                            const why = app.moveCourse(c.id, t.index, Number(e.target.value));
+                            onAlert(why ? { courseId: c.id, text: why } : null);
+                          }}
+                        >
+                          <option value="">옮길 학기</option>
+                          {targets.map((i) => {
+                            const why = blockOf(app, i, c);
+                            return (
+                              <option key={i} value={i} disabled={why !== null}>
+                                {labelOf(i)}
+                                {why && ` (${why})`}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </span>
                       <button
                         type="button"
                         className="btn btn--sm"
@@ -202,10 +204,10 @@ export function Term({
               badges={<> <small>과목 미지정</small></>}
               actions={
                 editing && (
-                  <>
+                  <span className="rm-step">
                     <button
                       type="button"
-                      className="btn btn--sm btn--icon rm-step"
+                      className="btn btn--sm btn--icon"
                       aria-label={`${t.label} 자유 선택 1학점 줄이기`}
                       disabled={t.free <= 0}
                       onClick={() => {
@@ -217,7 +219,7 @@ export function Term({
                     </button>
                     <button
                       type="button"
-                      className="btn btn--sm btn--icon rm-step"
+                      className="btn btn--sm btn--icon"
                       aria-label={`${t.label} 자유 선택 1학점 늘리기`}
                       disabled={t.total >= t.cap}
                       onClick={() => {
@@ -227,7 +229,7 @@ export function Term({
                     >
                       <Icon name="add" />
                     </button>
-                  </>
+                  </span>
                 )
               }
             />

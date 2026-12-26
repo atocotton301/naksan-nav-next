@@ -1,19 +1,19 @@
-/* 자동 설계. 조건 칸과 「설계」 버튼, 판정과 요건 그림, 학기별 학점 그래프, 학년 열 보드 순서로 놓는다.
-   판 사이 간격은 틀(.page)이 준다. 색과 글자 크기는 app.css의 변수만 쓴다. */
+/* 자동 설계. 설계 조건, 설계 결과(가장 큰 글과 「계획에 담기」), 졸업요건 막대, 학기별 학점, 설계 과목 순서로 놓는다.
+   카드 사이 간격은 틀(.page)이 준다. 색과 글자 크기는 app.css의 변수를 쓴다. */
 
 /* ───────── 설계 조건: 조건 칸 셋과 「설계」 버튼 ───────── */
 .au-form {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 16px 24px;
+  gap: 16px 32px;
 }
 .au-form[hidden] {
   display: none;
 }
 /* 칸 이름의 높이를 정해 두어 고르기와 버튼의 윗선이 맞게 한다 */
 .au-form .field > span {
-  line-height: 22px;
+  line-height: 20px;
 }
 .au-form__start {
   flex: 1 1 280px;
@@ -21,257 +21,476 @@
 }
 .au-form__go {
   margin-left: auto;
-  padding-top: 28px;
+  padding-top: 27px;
 }
 .au-form__go .btn {
-  min-width: 120px;
+  min-width: 128px;
+  min-height: 46px;
+  border-radius: 23px;
 }
-/* 담은 과목 유지: 다른 고르기와 같은 높이의 칸 */
-.check.au-keep {
-  min-height: 44px;
-  padding: 0 16px 0 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-ctl);
-  background: var(--white);
+/* 켜고 끄기. 체크 상자를 아이폰 설정 앱의 스위치 모양으로 그린다 (눌러 고르는 것과 읽어 주는 것은 체크 상자 그대로다) */
+.check.au-switch {
+  gap: 10px;
+  min-height: 46px;
   font-weight: 400;
   color: var(--ink);
 }
-/* 조건 칸(.field) 안의 체크 상자에 글 상자 모양이 얹히지 않게 한다 */
-.check.au-keep input {
-  width: 18px;
+.check.au-switch input {
+  position: relative;
+  width: 50px;
+  height: 30px;
   min-height: 0;
+  margin: 0;
   padding: 0;
   border: 0;
+  border-radius: 15px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: var(--c-is);
+  cursor: inherit;
+  transition: background-color 0.15s;
 }
-.check.au-keep.is-off {
-  background: var(--bg);
+.check.au-switch input::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--white);
+  box-shadow: var(--lift);
+}
+.check.au-switch input:checked {
+  background: var(--accent);
+}
+.check.au-switch input:checked::before {
+  left: 22px;
+}
+.check.au-switch.is-off {
   color: var(--ink-3);
   cursor: default;
 }
+.check.au-switch input:disabled {
+  background: var(--track);
+}
 /* 핸드폰에서 접어 둔 조건과 인쇄: 설계에 쓴 조건 한 줄 */
-.au-cond__used {
-  font-size: var(--fs-2);
-  color: var(--ink-2);
+.au-cond__used,
+.au-judge__text .au-used {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
+/* 조건 하나는 줄 사이에서 갈리지 않는다 */
+.au-cond__used span,
+.au-used span {
+  display: inline-block;
+}
 
-/* ───────── 설계 결과: 판정 띠와 요건 그림 ───────── */
-/* 판정은 가로로 눕는다: 판정 글, 설계 학기와 과목 수, 버튼. 요건 그림은 그 아래에서 폭을 다 쓴다 */
-.au-res__judge {
+/* ───────── 설계 결과: 판정 한 줄을 가장 크게, 그 옆에 「계획에 담기」 ───────── */
+.au-res.panel {
+  padding-top: 32px;
+}
+.au-res > .panel__body {
+  gap: 28px;
+}
+.au-judge {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 24px 32px;
   min-width: 0;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--line);
+  /* 「설계」를 누르면 초점이 여기로 온다. 붙어 있는 머리에 가리지 않게 한다 */
+  scroll-margin: 88px 0 calc(var(--tab-h) + 24px);
 }
-.au-res__judge:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
+/* 계산 중에는 단추와 숫자 칸이 없다. 높이를 맞춰 아래의 그림이 튀지 않게 한다 */
+.au-judge.is-busy {
+  align-content: start;
+  min-height: 230px;
 }
-.au-res__judge:focus {
+.au-judge:focus {
   outline: none;
 }
-.au-res .judge {
+.au-judge > .empty {
+  grid-column: 1 / -1;
+}
+.au-judge__text {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  justify-items: start;
+  gap: 4px;
+  min-width: 0;
+  font-size: var(--fs-2);
+  color: var(--ink-2);
+}
+.au-judge__label {
+  display: flex;
   align-items: center;
-  column-gap: 28px;
+  gap: 5px;
+  font-size: var(--fs-1);
+  color: var(--ink-3);
 }
-.au-res .judge > * {
-  grid-column: 1;
+.au-judge__label .i {
+  width: 18px;
+  height: 18px;
 }
-.au-res .judge__facts {
-  grid-column: 2;
-  grid-row: 1 / span 3;
-  margin: 0;
-  padding-left: 28px;
-  border-left: 1px solid var(--line);
+.au-judge__text strong {
+  font-size: var(--fs-6);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.045em;
+  color: var(--ink-3);
 }
-.au-res .judge__acts {
-  grid-column: 3;
-  grid-row: 1 / span 3;
-  min-width: 180px;
-  margin: 0;
+.au-judge__text.is-ok strong,
+.au-judge__text.is-ok .i {
+  color: var(--blue);
+}
+.au-judge__text.is-bad strong,
+.au-judge__text.is-bad .i {
+  color: var(--red);
+}
+.au-judge__acts {
+  display: grid;
+  gap: 8px;
+}
+/* 설계한 범위와 과목 수. 회색 상자 하나를 옅은 줄로 나눈다 */
+.au-facts {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  padding: 16px 0;
+  border-radius: var(--r-box);
+  background: var(--bg);
+}
+.au-facts > div {
+  min-width: 0;
+  padding: 0 22px;
+}
+.au-facts > div + div {
+  border-left: 1px solid var(--au-hair);
+}
+.au-facts dt {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+.au-facts dd {
+  font-size: var(--fs-4);
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+.au-facts dd span {
+  display: inline-block;
+  margin-left: 2px;
+  font-size: var(--fs-2);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--ink-2);
 }
 /* 다시 계산하는 동안 이전 결과는 흐리게 남겨 둔다 */
 .au-stale {
   opacity: 0.5;
 }
-/* 계산 중. 판정과 같은 자리에 같은 짜임으로 두고 높이를 맞춰 아래의 그림이 튀지 않게 한다 */
-.au-wait {
-  display: grid;
-  align-content: center;
-  gap: 2px;
-  min-height: 88px;
+
+/* ───────── 막대: 조각마다 모서리를 둥글리고 2px씩 띄운다 ───────── */
+.au-res,
+.au-req {
+  --au-hair: rgba(0, 0, 0, 0.07);
+  --au-rest: var(--track);
+  /* 계획은 옅은 하늘색에 넓은 빗금 */
+  --au-plan: repeating-linear-gradient(-45deg, #9fd0ff 0 4px, #cfe6ff 4.7px 9.3px, #9fd0ff 10px);
 }
-.au-wait b {
-  font-size: var(--fs-5);
-  font-weight: 700;
-  line-height: 1.3;
-  color: var(--ink-2);
+.au-bar {
+  position: relative;
+  display: block;
+  height: 12px;
 }
-.au-wait > span:last-child {
-  font-size: var(--fs-2);
-  color: var(--ink-2);
+.au-bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 3px;
+  border-radius: 3px;
+}
+.au-bar i:first-child {
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 6px;
+}
+.au-bar i:last-child {
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
+}
+.au-bar .is-done,
+.au-lead__key i.is-done {
+  background: var(--navy);
+}
+.au-bar .is-now,
+.au-lead__key i.is-now {
+  background: var(--sky);
+}
+.au-bar .is-plan,
+.au-lead__key i.is-plan {
+  background: var(--au-plan);
+}
+.au-bar .is-rest,
+.au-lead__key i.is-rest {
+  background: var(--au-rest);
+}
+/* 가는 막대: 지금 계획 */
+.au-bar--thin {
+  height: 5px;
+}
+.au-bar--thin i:first-child {
+  border-top-left-radius: 3px;
+  border-bottom-left-radius: 3px;
+}
+.au-bar--thin i:last-child {
+  border-top-right-radius: 3px;
+  border-bottom-right-radius: 3px;
 }
 
-/* 요건 그림: 줄마다 구분, 막대, 「지금 → 설계 뒤 / 기준」, 판정 */
-.au-fig {
+/* 졸업학점: 큰 숫자, 색 이름, 굵은 막대 */
+.au-lead {
   min-width: 0;
 }
-.au-fig__hd,
-.au-pair {
-  display: grid;
-  grid-template-columns: 232px minmax(0, 1fr) 152px 88px;
-  align-items: center;
-  column-gap: 16px;
+.au-lead__hd {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 16px;
 }
-.au-fig__hd {
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--line);
-  font-size: var(--fs-1);
-  color: var(--ink-3);
+.au-lead__hd h3 {
+  font-size: var(--fs-3);
 }
-.au-fig__hd .key {
-  gap: 2px 14px;
+.au-lead__num {
+  font-size: var(--fs-3);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
 }
-.au-fig__n,
-.au-fig__v {
-  text-align: right;
+.au-lead__now {
+  display: inline-block;
   white-space: nowrap;
 }
-.au-twobar {
-  flex: none;
-}
-.au-pair {
-  min-height: 38px;
-}
-/* 맨 위 졸업학점 줄: 이름과 숫자와 판정이 한 줄, 그 아래에 폭을 다 쓰는 흐름 막대 */
-.au-pair--lead {
-  grid-template-areas:
-    "name . num v"
-    "bar bar bar bar";
-  row-gap: 6px;
-  margin-bottom: 6px;
-  padding: 12px 0 8px;
-  border-bottom: 1px solid var(--line);
-}
-.au-pair--lead .au-pair__name {
-  grid-area: name;
-}
-.au-pair--lead .au-flow {
-  grid-area: bar;
-}
-.au-pair--lead .au-pair__num {
-  grid-area: num;
-}
-.au-pair--lead .au-pair__v {
-  grid-area: v;
-}
-.au-pair__name {
-  font-size: var(--fs-2);
-  font-weight: 500;
-}
-.au-pair--lead .au-pair__name {
-  font-weight: 700;
-}
-/* 트랙 이름은 한 덩어리로 내려간다. 「제1트랙」과 「전공」 사이에서 줄이 바뀌지 않게 한다 */
-.au-pair__name small {
-  display: inline-block;
+.au-lead__num small {
   font-size: var(--fs-1);
-  font-weight: 400;
   color: var(--ink-3);
 }
-.au-pair--sub .au-pair__name {
-  padding-left: 14px;
-  font-weight: 400;
+.au-lead__num i {
+  margin: 0 2px;
+  font-style: normal;
+  color: var(--ink-3);
+}
+.au-lead__num b {
+  font-size: var(--fs-5);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  color: var(--ink);
+}
+.au-lead__hd .au-v {
+  margin-left: auto;
+}
+/* 막대 위의 글. 칸을 막대의 조각만큼 벌려 글이 제 조각 위에 온다. 조각이 글보다 좁으면 글만큼 자리를 낸다 */
+.au-lead__key {
+  display: flex;
+  gap: 2px;
+  margin-top: 14px;
+  font-size: var(--fs-1);
   color: var(--ink-2);
 }
-.au-pair__bars {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
+.au-lead__key li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 0;
+  min-width: max-content;
+  padding-right: 8px;
+  white-space: nowrap;
 }
-/* 가는 막대: 지금 */
-.au-pair__bars .bar + .bar {
-  height: 4px;
-  border-radius: 2px;
-}
-.au-flow {
-  min-width: 0;
-  overflow: hidden;
-}
-.au-arrow path {
-  fill: none;
-  stroke: var(--blue);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.au-plus {
-  font-size: var(--fs-1);
+.au-lead__key b {
+  font-size: var(--fs-2);
   font-weight: 700;
-  fill: var(--blue);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
-.au-pair__num {
+.au-lead__key i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.au-lead__key li.is-rest,
+.au-lead__key li.is-rest b {
+  color: var(--red);
+}
+.au-lead__bars {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.au-lead .au-bar:first-child {
+  height: 30px;
+}
+.au-lead .au-bar:first-child i {
+  border-radius: 5px;
+}
+.au-lead .au-bar:first-child i:first-child {
+  border-top-left-radius: 11px;
+  border-bottom-left-radius: 11px;
+}
+.au-lead .au-bar:first-child i:last-child {
+  border-top-right-radius: 11px;
+  border-bottom-right-radius: 11px;
+}
+/* 졸업 기준을 넘긴 설계: 기준 자리의 금 */
+.au-lead__need {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink);
+}
+.au-lead__ft {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.au-lead__ft span:last-child {
+  margin-left: auto;
+}
+
+/* 요건 묶음: 제1트랙, 제2트랙, 교양이 상자 하나씩 */
+.au-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+}
+.au-group {
+  padding: 18px 20px 20px;
+}
+.au-group h3 {
+  font-size: var(--fs-3);
+}
+.au-group h3 small {
+  display: inline-block;
+  margin-left: 2px;
+  font-size: var(--fs-1);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--ink-3);
+}
+.au-group .au-bar .is-rest {
+  background: var(--au-rest-box);
+}
+.au-req {
+  --au-rest-box: #dedee4;
+}
+.au-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "name num v"
+    "bars bars bars";
+  align-items: baseline;
+  gap: 8px 10px;
+  margin-top: 20px;
+}
+h3 + div > .au-row:first-child {
+  margin-top: 14px;
+}
+.au-row__name {
+  grid-area: name;
+  font-size: var(--fs-2);
+  color: var(--ink);
+}
+.au-row__num {
+  grid-area: num;
   font-size: var(--fs-2);
   text-align: right;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.au-pair__num b {
-  font-weight: 700;
+.au-row__num b {
+  font-weight: 800;
   color: var(--ink);
 }
-.au-pair__num i {
+.au-row__num i {
   margin: 0 4px;
   font-style: normal;
   color: var(--ink-3);
 }
-.au-pair--lead .au-pair__num b {
-  font-size: var(--fs-3);
+.au-row__bars {
+  grid-area: bars;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
 }
-.au-pair__v {
-  font-size: var(--fs-2);
+.au-v {
+  font-size: var(--fs-1);
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-
-/* 설계 뒤에도 못 채우는 요건: 요건 / 부족 / 원인 */
-.au-short {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
+.au-row .au-v {
+  grid-area: v;
 }
-.au-short__hd {
+.au-fig__key {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
-}
-.au-short__hd span {
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
   font-size: var(--fs-1);
-  color: var(--ink-2);
+  color: var(--ink-3);
+}
+.au-twobar {
+  display: grid;
+  gap: 2px;
+  width: 20px;
+}
+.au-twobar i {
+  height: 7px;
+  border-radius: 3.5px;
+  background: var(--navy);
+}
+.au-twobar i + i {
+  height: 3px;
+  border-radius: 1.5px;
+}
+
+/* ───────── 못 채우는 요건: 요건, 원인, 부족 ───────── */
+.au-short .tbl th:first-child {
+  padding-left: 0;
+}
+.au-short .tbl th:last-child,
+.au-short .tbl td:last-child {
+  width: 1%;
+  padding-right: 0;
 }
 .au-short .tbl tbody th {
-  width: 34%;
+  width: 32%;
+  font-weight: 700;
 }
-.au-short .tbl .n {
-  width: 7em;
+.au-short .tbl tbody td:not(.n) {
+  color: var(--ink-2);
 }
 /* 초과학기를 넣으면 채워지는 부족분 */
 .au-later {
   font-weight: 700;
   color: var(--ink);
 }
-/* 「표로 보기」의 요건 표: 머리가 두 줄이다 (설계 뒤 아래에 취득과 계획 포함). 머리 글은 아랫줄에 맞추고 「설계 뒤」 밑에 두 칸을 묶는 줄을 긋는다 */
+
+/* 「표로 보기」의 요건 표: 머리가 두 줄이다 (설계 뒤 아래에 취득과 계획 포함). 머리 글은 아랫줄에 맞춘다 */
 .au-cmp thead th {
   vertical-align: bottom;
-}
-.au-cmp thead tr + tr th {
-  border-top: 0;
 }
 .tv .au-cmp .au-cmp__grp {
   text-align: center;
@@ -297,7 +516,7 @@
   margin-left: 8px;
   font-size: var(--fs-1);
   font-weight: 400;
-  color: var(--ink-2);
+  color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 
@@ -314,18 +533,23 @@
 /* 줄에 혼자 남는 학년(하나뿐인 학년, 다섯째 초과학기)은 그 학기들을 옆으로 놓아 폭을 다 쓴다. --n은 그 학년의 학기 수다 */
 .au-board:is([data-cols="1"], [data-cols="5"]) .yr:last-child {
   grid-column: 1 / -1;
-  display: grid;
   grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 10px 14px;
 }
 .au-board:is([data-cols="1"], [data-cols="5"]) .yr:last-child .yr__hd {
   grid-column: 1 / -1;
 }
-.au-board:is([data-cols="1"], [data-cols="5"]) .yr:last-child .sem + .sem {
-  border-left: 1px solid var(--line);
+/* 학기 머리는 두 줄이다. 둘째 줄의 왼쪽은 달력 학기, 오른쪽은 새 과목 수 */
+.au-plan .sem__when {
+  grid-column: 1;
+}
+.au-plan .sem__agg {
+  grid-column: 2;
+  justify-content: flex-end;
 }
 /* 새로 넣은 과목. 이름표 상자 없이 파란 글로만 적는다 (트랙 비교의 「신규」와 같은 약속) */
 .au-plan .au-mark {
-  font-weight: 500;
+  font-weight: 700;
   color: var(--blue);
 }
 .au-plan .panel__meta,
@@ -338,39 +562,29 @@
 }
 /* 한도를 넘는 학기: 빨간 숫자와 「한도 초과」 글 (학업계획의 학기 칸과 같은 약속) */
 .au-plan .au-over {
-  font-weight: 700;
   color: var(--red);
 }
 .au-plan .au-warn {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-weight: 500;
+  font-weight: 700;
   color: var(--red);
 }
 .au-plan .au-warn .i {
   width: 14px;
   height: 14px;
 }
-/* 안내 한 줄과 「계획에 담기」 */
-.au-apply {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 24px;
-}
-.au-apply .note {
-  flex: 1 1 320px;
-  min-width: 0;
-}
-.au-apply .btn {
-  min-width: 160px;
-}
 
 /* ───────── 전제 ───────── */
 .au-premise {
   padding: 0 4px;
+}
+.au-premise .tv__btn {
+  min-height: 44px;
+}
+.au-premise .note-list {
+  gap: 8px;
 }
 
 @media (max-width: 1199px) {
@@ -380,36 +594,32 @@
   }
   .au-board:is([data-cols="1"], [data-cols="3"], [data-cols="5"]) .yr:last-child {
     grid-column: 1 / -1;
-    display: grid;
     grid-template-columns: repeat(min(var(--n), 2), minmax(0, 1fr));
+    gap: 10px 14px;
   }
   .au-board[data-cols="3"] .yr:last-child .yr__hd {
     grid-column: 1 / -1;
   }
-  .au-board:is([data-cols="1"], [data-cols="3"], [data-cols="5"]) .yr:last-child .sem:nth-of-type(even) {
-    border-left: 1px solid var(--line);
-  }
-  .au-board:is([data-cols="1"], [data-cols="5"]) .yr:last-child .sem:nth-of-type(odd) {
-    border-left: 0;
-  }
   .au-board .yr:last-child .sem:nth-of-type(odd):last-child {
+    grid-column: 1 / -1;
+  }
+  /* 묶음이 셋이면 두 트랙을 나란히, 교양은 그 아래에 폭을 다 쓴다 */
+  .au-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .au-group:nth-child(odd):last-child {
     grid-column: 1 / -1;
   }
 }
 
 @media (min-width: 900px) {
-  /* 누르는 높이 40px은 두고 판 머리의 제목 줄은 높아지지 않게 한다 */
+  /* 누르는 높이는 두고 판 머리의 제목 줄은 높아지지 않게 한다 */
   .check.au-whycheck {
-    margin: -8px 0;
+    margin: -10px 0;
   }
 }
 
 @media (max-width: 899px) {
-  .au-fig__hd,
-  .au-pair {
-    grid-template-columns: 172px minmax(0, 1fr) 152px 88px;
-  }
-
   /* 조건 칸 둘씩 두 줄. 「설계」가 혼자 다음 줄로 내려가지 않게 한다 */
   .au-form {
     display: grid;
@@ -435,142 +645,231 @@
 }
 
 @media (max-width: 719px) {
+  /* 접어 둔 조건은 제목과 조건 한 줄, 오른쪽에 「조건 변경」 */
+  .au-cond--shut.panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 12px;
+    padding: 14px 14px 14px var(--pad);
+  }
+  .au-cond--shut .panel__hd {
+    display: contents;
+  }
+  .au-cond--shut .panel__hd h2 {
+    font-size: var(--fs-3);
+  }
+  .au-cond--shut .panel__body {
+    grid-column: 1 / -1;
+  }
+  /* 조건을 여닫는 버튼은 엄지로 누르는 자리라 44px로 */
+  .au-cond .btn--sm.btn {
+    min-height: 44px;
+    border-radius: 22px;
+  }
   .au-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  /* 스위치는 설정 앱처럼 이름을 왼쪽에, 스위치를 오른쪽 끝에 둔다 */
+  .au-plan .panel__aside,
+  .au-whycheck {
+    width: 100%;
+  }
+  .check.au-switch {
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    padding: 0 12px 0 14px;
+    border-radius: var(--r-ctl);
+    background: var(--bg);
+  }
+  .au-form__go {
+    padding-top: 2px;
+  }
+  .au-form__go .btn {
+    min-height: 50px;
+    border-radius: 25px;
+    font-size: var(--fs-3);
+  }
+
+  .au-res.panel {
+    padding-top: 22px;
+  }
+  .au-res > .panel__body {
+    gap: 24px;
+  }
+  .au-judge {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .au-judge.is-busy {
+    min-height: 266px;
+  }
+  .au-judge__text strong {
+    font-size: 34px;
+  }
+  .au-judge__acts {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+  .au-judge__acts .btn--lg {
+    min-width: 0;
+    padding: 0 12px;
+  }
+  .au-facts {
+    padding: 14px 0;
+  }
+  .au-facts > div {
+    padding: 0 8px 0 14px;
+  }
+  .au-facts dd {
+    font-size: var(--fs-3);
+  }
+  .au-facts dd span {
+    display: block;
+    margin-left: 0;
+    font-size: var(--fs-1);
+    line-height: 1.3;
+  }
+
+  .au-lead__hd h3 {
+    flex: 1 1 auto;
+  }
+  .au-lead__num {
+    order: 3;
+    width: 100%;
+  }
+  .au-groups {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
-  .au-form__go {
-    padding-top: 4px;
+  .au-group {
+    padding: 16px 16px 18px;
   }
 
-  .au-res .judge {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .au-res .judge__facts,
-  .au-res .judge__acts {
-    grid-column: 1;
-    grid-row: auto;
-  }
-  .au-res .judge__facts {
-    margin-top: 8px;
-    padding-left: 0;
-    border-left: 0;
-  }
-  .au-res .judge__acts {
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    min-width: 0;
-    margin-top: 12px;
-  }
-  .au-wait {
-    min-height: 200px;
-    align-content: start;
-  }
   .tv .au-cmp .sub th {
     padding-left: 12px;
   }
-
-  /* 요건 줄: 이름과 숫자와 판정이 한 줄, 막대가 그 아래 */
-  .au-fig__hd {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px 12px;
-  }
-  .au-pair {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      "name num v"
-      "bar bar bar";
-    column-gap: 10px;
-    row-gap: 6px;
-    min-height: 0;
-    padding: 9px 0;
-  }
-  .au-pair--lead {
-    grid-template-areas:
-      "name num v"
-      "bar bar bar";
-    padding: 12px 0 8px;
-  }
-  .au-pair__name {
-    grid-area: name;
-  }
-  .au-pair__bars,
-  .au-flow {
-    grid-area: bar;
-  }
-  .au-pair__num {
-    grid-area: num;
-  }
-  .au-pair__v {
-    grid-area: v;
-  }
-  .au-short .tbl tbody th {
-    width: auto;
-  }
-  .au-short .tbl .n {
-    width: 1%;
-  }
-
   .au-board[data-cols] .board,
   .au-board[data-cols] .yr:last-child {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .au-board[data-cols] .yr:last-child .sem:nth-of-type(n) {
-    border-left: 0;
-  }
-  .au-apply .btn {
-    flex: 1 1 100%;
   }
   .au-premise {
     padding: 0;
   }
 }
 
-/* 인쇄: 조건은 설계에 쓴 값 한 줄로, 판정과 요건 줄은 넓은 화면의 꼴로 찍는다 */
+/* 핸드폰: 못 채우는 요건은 이름 아래에 원인을, 오른쪽에 부족을 둔다 */
+@media screen and (max-width: 719px) {
+  .au-short .tbl,
+  .au-short .tbl tbody,
+  .au-short .tbl tbody :is(th, td) {
+    display: block;
+  }
+  .au-short .tbl thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .au-short .tbl tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 12px;
+    padding: 12px 0;
+  }
+  .au-short .tbl tbody tr + tr {
+    border-top: 1px solid var(--line);
+  }
+  .au-short .tbl tbody tr :is(th, td) {
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+  .au-short .tbl tbody td:not(.n) {
+    font-size: var(--fs-1);
+    color: var(--ink-3);
+  }
+  .au-short .tbl tbody td.n {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+/* 아주 좁은 폭: 큰 글을 한 단계 줄이고 요건의 숫자를 막대 아래로 내린다 */
+@media (max-width: 374px) {
+  .au-judge__text strong {
+    font-size: 28px;
+  }
+  .au-facts > div {
+    padding: 0 4px 0 10px;
+  }
+  .au-facts dd {
+    font-size: var(--fs-2);
+  }
+  .au-lead__key i {
+    display: none;
+  }
+  .au-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name v"
+      "bars bars"
+      "num num";
+  }
+}
+
+/* 인쇄: 조건은 설계에 쓴 값 한 줄로, 판정과 요건 묶음은 넓은 화면의 꼴로 찍는다 */
 @media print {
+  .au-res,
+  .au-req {
+    --au-hair: var(--line);
+    --au-rest: var(--track);
+    --au-rest-box: var(--track);
+    --au-plan: repeating-linear-gradient(-45deg, #1a1a1a 0 1.5px, #fff 1.5px 5px);
+  }
   .au-form,
   .au-form[hidden],
-  .au-whycheck {
+  .au-whycheck,
+  .au-judge__acts {
     display: none;
+  }
+  .au-cond--shut.panel,
+  .au-cond--shut .panel__hd {
+    display: block;
   }
   .au-cond__used {
     margin: 0;
     font-size: var(--fs-2);
   }
-  .au-res .judge {
-    grid-template-columns: minmax(0, 1fr) auto;
+  .au-judge {
+    gap: 8pt;
   }
-  .au-res .judge__facts {
-    grid-column: 2;
-    grid-row: 1 / span 3;
-    margin: 0;
+  .au-facts {
+    padding: 6pt 0;
+    border: 1px solid var(--line);
   }
-  .au-res .judge__acts {
-    display: none;
+  .au-res > .panel__body {
+    gap: 12pt;
   }
-  .au-flow svg {
-    width: 100%;
-    height: auto;
+  .au-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8pt;
   }
-  .au-fig__hd,
-  .au-pair {
-    display: grid;
-    grid-template-columns: 172px minmax(0, 1fr) 152px 88px;
-    grid-template-areas: none;
-    padding: 2pt 0;
+  .au-group {
+    padding: 8pt 10pt;
   }
-  .au-pair:not(.au-pair--lead) > * {
-    grid-area: auto;
+  .au-group:nth-child(odd):last-child {
+    grid-column: 1 / -1;
   }
-  .au-pair--lead {
-    grid-template-areas:
-      "name . num v"
-      "bar bar bar bar";
+  .au-row {
+    margin-top: 8pt;
   }
-  .au-pair,
+  .au-judge,
+  .au-lead,
+  .au-group,
   .au-short {
     break-inside: avoid;
   }

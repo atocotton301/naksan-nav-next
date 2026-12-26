@@ -150,12 +150,12 @@ export function SharedOnly() {
     <>
       <Panel className="pr-hello">
         <div className="pr-hello__in">
-          <div>
+          <div className="pr-hello__who">
             <h2>{peer.name || entryText(peer)}의 로드맵</h2>
             <p>
               <Dots parts={[entryText(peer), whenText(peer)]} />
             </p>
-            <p>
+            <p className="pr-hello__track">
               <CourseName
                 name={refsOf(peer)
                   .map((r) => r.track.name)
@@ -164,7 +164,7 @@ export function SharedOnly() {
             </p>
             {peer.note && <p className="pr-hello__note">“{peer.note}”</p>}
           </div>
-          <Button variant="pri" icon="map" href="#/home">
+          <Button variant="pri" icon="map" className="btn--lg" href="#/home">
             내 로드맵 만들기
           </Button>
         </div>

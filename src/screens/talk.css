@@ -1,141 +1,216 @@
-/* 트랙 커뮤니티. 영역 색은 로드맵(road.css)과 같은 값이다: 제1트랙 남색, 제2트랙 하늘. 두 줄이 만난 뒤는 짙은 남색이다. */
-.tk-map {
-  --t1-1: #032e6e;
-  --t1-2: #0a4da1;
-  --t1-left: #b3c8e8;
-  --t2-1: #07608f;
-  --t2-2: #0b78b8;
-  --t2-left: #b5d8ec;
-  --out-left: #cfd8e5;
-  --gap-y: 12px;
+/* 트랙 커뮤니티. 영역 색은 로드맵(road.css)과 같은 값이다: 제1트랙 파랑, 제2트랙 보라. 색마다 진한 글 / 채움 / 옅음 셋을 쓴다.
+   고른 창구만 채움 색에 흰 글자이고 나머지는 옅은 카드다. */
+.tk-map,
+.tk-dlg {
+  --t1-1: #0050a8;
+  --t1-2: #0071e3;
+  --t1-3: #e6f2ff;
+  --t2-1: #5b3fd1;
+  --t2-2: #7c5cf0;
+  --t2-3: #efebff;
 }
 
-/* ───────── 창구 고르기: 두 줄이 만나는 그림 ───────── */
+/* ───────── 창구 고르기: 두 줄이 모이는 그림 ───────── */
 .tk-map {
+  /* 고르지 않은 창구의 줄은 같은 색을 옅게 긋는다 */
+  --left: 0.3;
+  --gap-y: 12px;
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(110px, 3fr) minmax(0, 5fr);
+  grid-template-columns: minmax(0, 1fr) 180px minmax(0, 1fr);
   grid-template-rows: 1fr 1fr;
   row-gap: var(--gap-y);
 }
 .tk-node {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-content: center;
-  gap: 2px;
+  align-items: center;
+  gap: 3px 16px;
   min-width: 0;
-  padding: 12px 16px;
-  border: 2px solid var(--a2);
-  border-radius: var(--r-ctl);
-  background: var(--white);
-  color: var(--a1);
+  min-height: 84px;
+  padding: 16px 20px;
+  border-radius: var(--r-box);
+  background: var(--a3);
+  color: var(--ink);
 }
 .tk-node--1 {
   --a1: var(--t1-1);
   --a2: var(--t1-2);
+  --a3: var(--t1-3);
   grid-area: 1 / 1;
 }
 .tk-node--2 {
   --a1: var(--t2-1);
   --a2: var(--t2-2);
+  --a3: var(--t2-3);
   grid-area: 2 / 1;
 }
 .tk-node--both {
-  --a1: var(--navy);
-  --a2: var(--navy);
+  --a1: var(--ink);
+  --a3: var(--bg);
   grid-area: 1 / 3 / 3 / 4;
   align-self: center;
-  padding: 20px;
-}
-.tk-node:hover {
-  background: var(--soft);
-}
-.tk-node[aria-current] {
-  background: var(--a2);
-  color: var(--white);
+  row-gap: 12px;
 }
 .tk-node__slot {
   font-size: var(--fs-1);
-}
-.tk-node > b {
-  font-size: var(--fs-3);
   font-weight: 700;
+  color: var(--a1);
+}
+.tk-node__name {
+  grid-column: 1;
+  font-size: var(--fs-3);
+  font-weight: 800;
   line-height: 1.35;
+  letter-spacing: -0.03em;
 }
 .tk-node__n {
+  grid-column: 2;
+  grid-row: 1 / span 2;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 10px;
+  align-items: baseline;
+  gap: 2px 10px;
   font-size: var(--fs-1);
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.tk-node__n > b {
-  margin-left: -7px;
+.tk-node__n b {
+  margin-left: 1px;
+  font-size: var(--fs-4);
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--ink);
 }
+.tk-node--1[aria-current],
+.tk-node--2[aria-current] {
+  background: var(--a2);
+}
+.tk-node--1[aria-current] *,
+.tk-node--2[aria-current] * {
+  color: var(--white);
+}
+/* 두 트랙 창구: 이름표와 수가 윗줄, 트랙마다 한 칸씩이 아랫줄 */
+.tk-node--both .tk-node__slot {
+  font-size: var(--fs-2);
+  font-weight: 800;
+}
+.tk-node--both .tk-node__n {
+  grid-row: 1;
+}
+.tk-node--both .tk-node__name {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-2);
+}
+.tk-node--both .tk-node__name > span {
+  display: grid;
+  place-content: center;
+  height: 100%;
+  min-height: 48px;
+  padding: 6px 10px;
+  border-radius: var(--r-ctl);
+  background: var(--t1-3);
+  text-align: center;
+  color: var(--t1-1);
+}
+.tk-node--both .tk-node__name > span:last-child {
+  background: var(--t2-3);
+  color: var(--t2-1);
+}
+.tk-node--both .tk-node__name > i {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.tk-node--both[aria-current] .tk-node__name > span {
+  background: var(--t1-2);
+  color: var(--white);
+}
+.tk-node--both[aria-current] .tk-node__name > span:last-child {
+  background: var(--t2-2);
+}
+/* 제2트랙을 고르지 않은 자리 */
 .tk-node--none {
-  --a1: var(--ink-2);
-  --a2: #b7c4d6;
-  border-style: dashed;
+  border: 1.5px dashed #b9b9c1;
+  background: none;
+}
+.tk-node--none .tk-node__slot {
+  color: var(--ink-3);
+}
+.tk-node--none .tk-node__n {
+  color: var(--blue);
+}
+@media (hover: hover) {
+  .tk-node:not([aria-current]):hover {
+    filter: brightness(0.97);
+  }
 }
 
-/* 줄. 상자의 한가운데에서 나와 둥글게 꺾여 만나는 점으로 간다. 고른 창구의 줄만 진하다 */
+/* 줄. 카드의 한가운데에서 나와 두 번 꺾이고, 가운데부터는 두 줄이 나란히 간다. 줄마다 앞 토막과 뒤 토막이 이어진다.
+   이어지는 곳이 1px 어긋나지 않게 그 방향의 길이를 px로 정하고 가운데에서 정수만 뺀다 */
 .tk-wire {
-  --w1: var(--t1-left);
-  --w2: var(--t2-left);
-  --w3: var(--out-left);
+  --y1: calc((100% - var(--gap-y)) / 4 - 1.5px); /* 카드의 한가운데 */
   position: relative;
   grid-area: 1 / 2 / 3 / 3;
 }
-.tk-map.is-1 .tk-wire,
-.tk-map.is-both .tk-wire {
-  --w1: var(--t1-2);
+.tk-wire > * {
+  position: absolute;
+  inset: 0;
 }
-.tk-map.is-2 .tk-wire,
-.tk-map.is-both .tk-wire {
-  --w2: var(--t2-2);
+.tk-wire__1 {
+  color: var(--t1-2);
 }
-.tk-map.is-both .tk-wire {
-  --w3: var(--navy);
+.tk-wire__2 {
+  color: var(--t2-2);
+}
+.is-1 .tk-wire__2,
+.is-2 .tk-wire__1 {
+  opacity: var(--left);
 }
 .tk-wire i {
   position: absolute;
+  border: 0 solid;
 }
-.tk-wire__1,
-.tk-wire__2 {
+.tk-wire i:first-child {
   left: 0;
-  right: calc(50% - 2.5px);
-  border: 0 solid var(--w1);
-  border-right-width: 5px;
+  right: calc(50% - 2px);
+  border-right-width: 3px;
 }
-.tk-wire__1 {
-  top: calc((100% - var(--gap-y)) / 4 - 2.5px);
-  bottom: 50%;
-  border-top-width: 5px;
+.tk-wire i:last-child {
+  left: calc(50% - 1px);
+  right: 0;
+  border-left-width: 3px;
+}
+.tk-wire__1 i:first-child {
+  top: var(--y1);
+  bottom: 62%;
+  border-top-width: 3px;
   border-top-right-radius: 14px;
 }
-.tk-wire__2 {
-  top: 50%;
-  bottom: calc((100% - var(--gap-y)) / 4 - 2.5px);
-  border-color: var(--w2);
-  border-bottom-width: 5px;
+.tk-wire__1 i:last-child {
+  top: 37%;
+  bottom: calc(50% + 1.5px);
+  border-bottom-width: 3px;
+  border-bottom-left-radius: 14px;
+}
+.tk-wire__2 i:first-child {
+  top: 62%;
+  bottom: var(--y1);
+  border-bottom-width: 3px;
   border-bottom-right-radius: 14px;
 }
-.tk-wire__out {
-  top: calc(50% - 2.5px);
-  left: 50%;
-  right: 0;
-  height: 5px;
-  background: var(--w3);
-}
-.tk-wire__dot {
-  top: calc(50% - 8px);
-  left: calc(50% - 8px);
-  width: 16px;
-  height: 16px;
-  border: 3px solid var(--w3);
-  border-radius: 50%;
-  background: var(--white);
+.tk-wire__2 i:last-child {
+  top: calc(50% + 1.5px);
+  bottom: 37%;
+  border-top-width: 3px;
+  border-top-left-radius: 14px;
 }
 
-/* 트랙이 하나면 창구도 하나다. 제2트랙 자리는 점선으로 둔다 */
+/* 트랙이 하나면 창구도 하나다. 제2트랙 자리와 그리로 가는 줄은 점선으로 둔다 */
 .tk-map--one {
   grid-template-rows: auto;
 }
@@ -144,15 +219,9 @@
 }
 .tk-map--one .tk-wire {
   grid-area: 1 / 2;
-}
-.tk-map--one .tk-wire > :not(.tk-wire__out) {
-  display: none;
-}
-.tk-map--one .tk-wire__out {
-  left: 0;
+  align-self: center;
   height: 0;
-  border-top: 5px dashed var(--out-left);
-  background: none;
+  border-top: 3px dashed #dedee4;
 }
 
 /* ───────── 글 목록과 곁 ───────── */
@@ -163,76 +232,87 @@
   align-items: start;
   min-width: 0;
 }
+/* 목록이 길면 곁의 판은 따라 내려온다 */
+@media (min-width: 900px) and (min-height: 820px) {
+  .tk-side {
+    position: sticky;
+    top: 80px;
+  }
+}
+.tk-main .panel__hd {
+  margin-bottom: 10px;
+}
+/* 읽지 못했을 때의 「다시 불러오기」 */
+.tk-main .tk-again {
+  justify-self: start;
+}
 .tk-tools {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px 24px;
-  scroll-margin-top: 12px;
+  gap: 10px 16px;
+  scroll-margin-top: 72px;
 }
 .tk-tools .tabs {
-  flex: 1 1 260px;
-  max-width: 340px;
+  flex: 1 1 230px;
+  max-width: 330px;
 }
 .tk-sort {
   display: flex;
   gap: 8px;
   min-width: 0;
 }
-.tk-sort select {
-  min-width: 0;
-  max-width: 240px;
-  min-height: 44px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-ctl);
-  background: var(--white);
+.tk-sort .field {
+  flex: 0 1 220px;
 }
 .tk-sort .seg {
   flex: none;
 }
 
+/* 옅은 줄로만 나눈다. 첫 글의 위와 끝 글의 아래에는 긋지 않는다 */
 .tk-list {
-  border-top: 1px solid var(--ink);
+  margin-bottom: -12px;
 }
-.tk-post {
-  border-bottom: 1px solid var(--line);
+.tk-post + .tk-post {
+  border-top: 1px solid var(--line);
 }
 .tk-post__hd {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 20px;
-  gap: 3px 12px;
-  padding: 15px 0 14px;
+  gap: 4px 14px;
+  padding: 18px 0;
+}
+.tk-post:first-child .tk-post__hd {
+  padding-top: 8px;
 }
 .tk-post__hd > * {
   grid-column: 1;
 }
 .tk-post__hd > .i {
   grid-column: 2;
-  grid-row: 2 / span 2;
-  align-self: center;
+  grid-row: 2;
+  margin-top: 3px;
   color: var(--ink-3);
 }
 .is-open .tk-post__hd > .i {
   transform: rotate(180deg);
 }
 .tk-post__hd > .tk-post__kind,
+.tk-post__hd > .tk-post__peek,
 .tk-post__hd > .tk-post__ft {
   grid-column: 1 / -1;
 }
 .tk-post__kind {
   display: flex;
-  align-items: start;
+  align-items: center;
   gap: 0 8px;
+  margin-bottom: 4px;
   font-size: var(--fs-1);
   color: var(--ink-2);
 }
-.tk-post__kind b {
-  flex: none;
-  font-weight: 700;
-}
+/* 쓴 때나 「예시 글」이 오른쪽 끝에 온다 */
 .tk-post__kind > :last-child {
   flex: none;
   margin-left: auto;
@@ -240,17 +320,27 @@
 .tk-post__kind time {
   color: var(--ink-3);
 }
+.tk-post__kind > :last-child.badge {
+  background: none;
+  padding: 0;
+  font-weight: 400;
+  color: var(--ink-3);
+}
 .tk-post__kind .is-review {
+  background: var(--soft);
   color: var(--blue);
 }
 .tk-post__kind .is-ask {
-  color: var(--c-sg);
+  background: var(--l-pg);
+  color: var(--d-pg);
 }
 .tk-post h3 {
   font-size: var(--fs-3);
   line-height: 1.4;
 }
 .tk-post h3 button {
+  /* 방금 올린 글로 초점을 옮길 때 위에 붙은 머리와 폰의 아래 메뉴에 가리지 않게 한다 */
+  scroll-margin: 112px 0 calc(var(--tab-h) + 80px);
   padding: 0;
   border: 0;
   background: none;
@@ -261,22 +351,27 @@
 .tk-post h3 button::after {
   content: "";
   position: absolute;
-  inset: 0 -8px;
+  inset: 0 -10px;
+  border-radius: var(--r-ctl);
 }
 .tk-post h3 button:focus-visible {
   outline: 0;
 }
 .tk-post h3 button:focus-visible::after {
   outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  outline-offset: -3px;
 }
-.tk-post__hd:hover h3 button {
-  color: var(--blue);
+@media (hover: hover) {
+  .tk-post__hd:hover h3 button {
+    color: var(--blue);
+  }
 }
+/* 접은 글은 두 줄까지 보인다 */
 .tk-post__peek {
+  display: -webkit-box;
   overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--ink-2);
 }
 .tk-post__ft {
@@ -285,18 +380,18 @@
   align-items: center;
   justify-content: space-between;
   gap: 4px 16px;
-  margin-top: 3px;
+  margin-top: 6px;
 }
 .tk-post__n {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   font-size: var(--fs-1);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 .tk-post__n b {
-  font-weight: 500;
-  color: var(--ink);
+  font-weight: 700;
+  color: var(--ink-2);
 }
 .tk-by {
   display: flex;
@@ -309,18 +404,19 @@
 }
 .tk-by__who {
   display: flex;
-  gap: 8px;
+  gap: 6px;
 }
 .tk-by b {
-  font-weight: 500;
+  font-weight: 700;
   color: var(--ink-2);
 }
 
 /* 펼친 글 */
 .tk-post__in {
   display: grid;
-  gap: 16px;
-  padding: 2px 0 20px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding: 0 0 24px;
 }
 .tk-text {
   white-space: pre-line;
@@ -337,102 +433,130 @@
 .tk-acts .tk-del {
   margin-left: auto;
 }
+.tk-acts .tk-confirm {
+  margin-top: 10px;
+}
+/* 지우기 확인은 파란 안내와 갈리게 회색 상자로 둔다 */
 .tk-post .tk-confirm {
   width: 100%;
-  border-color: var(--red);
+  background: var(--bg);
 }
 .tk-replies {
   display: grid;
-  gap: 14px;
-  padding: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 18px;
   border-radius: var(--r-box);
   background: var(--bg);
 }
-.tk-replies ul {
-  display: grid;
-  gap: 14px;
+.tk-replies li + li,
+.tk-replies ul + .tk-reply {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
 .tk-replies li + li {
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
+  margin-top: 16px;
 }
-.tk-replies .badge {
-  background: var(--white);
+.tk-replies li .tk-text {
+  margin-top: 4px;
+}
+.tk-replies .tk-by > :last-child {
+  margin-left: auto;
+}
+.tk-replies .tk-by .badge {
+  background: none;
+  padding: 0;
+  font-weight: 400;
+  color: var(--ink-3);
 }
 .tk-replies .tk-del {
-  margin-left: -6px;
+  margin: 0 0 -8px -8px;
 }
-.tk-replies ul + .tk-reply {
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
+.tk-replies .tk-confirm {
+  margin-top: 10px;
+  background: var(--white);
+}
+.tk-replies .tk-confirm .btn:not(.btn--danger) {
+  background: var(--fill);
 }
 .tk-reply {
   display: grid;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
 }
 .tk-reply__ft {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
 }
 .tk-reply__ft label {
   display: flex;
-  flex: 0 1 180px;
+  flex: 0 1 200px;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
   white-space: nowrap;
   font-size: var(--fs-1);
+  font-weight: 700;
   color: var(--ink-2);
 }
+/* 여러 줄 칸과 답글의 별명 칸. 모양은 app.css의 .field input과 같고, 회색 상자 위에서는 희다 */
 .tk-reply__ft input,
 .tk-field textarea {
+  display: block;
+  width: 100%;
   min-width: 0;
-  border: 1px solid var(--line);
+  min-height: 46px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
   border-radius: var(--r-ctl);
   background: var(--white);
   font-size: var(--fs-2);
   font-weight: 400;
   color: var(--ink);
 }
-.tk-reply__ft input {
-  width: 100%;
-  min-height: 44px;
-  padding: 0 12px;
-}
 .tk-field textarea {
-  display: block;
-  width: 100%;
-  min-height: 44px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   line-height: 1.6;
   resize: vertical;
+}
+.tk-dlg textarea {
+  background: var(--fill);
 }
 .tk-field [aria-invalid="true"],
 .tk-reply__ft [aria-invalid="true"] {
   border-color: var(--red);
 }
+/* 칸에 붙는 이유는 상자 없이 칸 바로 아래에 적는다 */
+.tk-field .error,
+.tk-reply .error {
+  padding: 0;
+  background: none;
+  font-size: var(--fs-1);
+}
 
 /* 과목별 후기 */
+.tk-bars {
+  display: grid;
+  gap: 2px;
+  margin: -6px -12px;
+}
 .tk-bars button {
   display: grid;
-  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr) 1.5em;
-  align-items: center;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 7px 12px;
   width: 100%;
   min-height: 44px;
-  padding: 6px 8px;
+  padding: 10px 12px 12px;
   border: 0;
   border-radius: var(--r-ctl);
   background: none;
   text-align: left;
 }
-.tk-bars {
-  margin: 0 -8px;
-}
-.tk-bars button:hover span {
-  color: var(--blue);
+.tk-bars .bar {
+  grid-column: 1 / -1;
 }
 .tk-bars button[aria-pressed="true"] {
   background: var(--soft);
@@ -443,55 +567,88 @@
 }
 .tk-bars b {
   font-weight: 700;
-  text-align: right;
 }
 .tk-bar {
-  fill: var(--blue);
+  fill: var(--accent);
+}
+@media (hover: hover) {
+  .tk-bars button:hover span {
+    color: var(--blue);
+  }
 }
 
 /* 학과 사무실 */
 .tk-office {
   display: grid;
-  gap: 12px;
+  gap: 18px;
 }
 .tk-office dt {
   font-weight: 700;
 }
 .tk-office dd {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 14px;
   color: var(--ink-2);
 }
-.tk-office a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.tk-office a:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.tk-office .tk-office__tel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
 }
 
-/* 글쓰기 창 */
+/* 글쓰기 창. 바탕을 창이 아니라 안쪽에 칠한다. 창에 칠하면 긴 글을 쓰고 내렸을 때 크롬이 모서리 뒤의 어두운 막을 지운다 */
 .tk-dlg {
   width: min(560px, calc(100vw - 32px));
+  background: none;
 }
-.tk-dlg .seg {
-  justify-self: start;
+/* 글이 길어도 제목과 닫기는 위에, 올리기는 아래에 남는다 */
+.tk-dlg .dlg__in {
+  --x: 26px;
+  --b: 24px;
+  padding: 24px var(--x) var(--b);
+  border-radius: inherit;
+  background: var(--white);
+}
+.tk-dlg .dlg__hd,
+.tk-dlg .dlg__btns {
+  position: sticky;
+  z-index: 1;
+  background: var(--white);
+}
+.tk-dlg .dlg__hd {
+  top: 0;
+  margin: -24px calc(-1 * var(--x)) -8px;
+  padding: 24px var(--x) 12px;
+  border-radius: 28px 28px 0 0;
+}
+.tk-dlg .dlg__btns {
+  bottom: 0;
+  margin: 0 calc(-1 * var(--x)) calc(-1 * var(--b));
+  padding: 14px var(--x) var(--b);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 28px 28px;
 }
 .tk-dlg__room {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 8px;
-  color: var(--ink-3);
+  align-items: center;
+  gap: 4px 8px;
 }
 .tk-dlg__room b {
   font-weight: 700;
-  color: var(--ink);
+}
+.tk-dlg__room .is-1 {
+  background: var(--t1-3);
+  color: var(--t1-1);
+}
+.tk-dlg__room .is-2 {
+  background: var(--t2-3);
+  color: var(--t2-1);
+}
+.tk-dlg .seg {
+  display: flex;
+}
+.tk-dlg .seg button {
+  flex: 1;
 }
 .tk-field > label {
   display: flex;
@@ -499,20 +656,31 @@
   justify-content: space-between;
   gap: 8px;
 }
-/* 틀린 칸으로 옮겨 갈 때 칸 이름도 함께 보인다 */
+/* 틀린 칸으로 옮겨 갈 때 위아래에 붙은 줄에 가리지 않고 칸 이름과 이유도 함께 보인다 */
 .tk-dlg :is(input, textarea) {
-  scroll-margin: 56px 0;
+  scroll-margin: 104px 0 124px;
 }
 .tk-dlg .tk-check {
   align-items: start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--r-ctl);
+  background: var(--bg);
+  color: var(--ink);
 }
 .tk-dlg .tk-check input {
-  margin: 2px 0 0;
+  margin: 1px 0 0;
 }
 .tk-check small {
   display: block;
   font-size: var(--fs-1);
   color: var(--ink-3);
+}
+
+@media (max-width: 1023px) {
+  .tk-map {
+    grid-template-columns: minmax(0, 1fr) 100px minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 899px) {
@@ -522,19 +690,31 @@
 }
 
 @media (max-width: 719px) {
-  /* 위의 두 상자에서 내려와 만난다 */
+  /* 위의 두 카드에서 내려와 나란히 들어간다 */
   .tk-map {
-    --gap-x: 8px;
+    --gap-x: 10px;
     grid-template-columns: 1fr 1fr;
-    grid-template-rows: auto 48px auto;
+    grid-template-rows: auto 44px auto;
     gap: 0 var(--gap-x);
   }
   .tk-node {
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
-    padding: 10px 12px;
+    min-height: 0;
+    padding: 14px;
   }
-  .tk-node > b {
+  .tk-node__name {
     font-size: var(--fs-2);
+  }
+  .tk-node__n {
+    grid-column: 1;
+    grid-row: auto;
+    flex-direction: row-reverse;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .tk-node__n b {
+    font-size: var(--fs-3);
   }
   .tk-node--1 {
     grid-area: 1 / 1;
@@ -544,54 +724,59 @@
   }
   .tk-node--both {
     grid-area: 3 / 1 / 4 / 3;
-    padding: 12px;
-    justify-items: center;
-    text-align: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .tk-node--both .tk-node__n {
+    grid-column: 2;
   }
   .tk-wire {
+    --x1: calc((100% - var(--gap-x)) / 4 - 1.5px);
     grid-area: 2 / 1 / 3 / 3;
   }
-  .tk-wire__1,
-  .tk-wire__2 {
-    top: 0;
-    bottom: calc(50% - 2.5px);
-    border-width: 0 0 5px;
+  .tk-wire i {
+    border-width: 0;
     border-radius: 0;
   }
-  .tk-wire__1 {
-    left: calc((100% - var(--gap-x)) / 4 - 2.5px);
-    right: 50%;
-    border-left-width: 5px;
+  .tk-wire__1 i:first-child,
+  .tk-wire__2 i:first-child {
+    top: 0;
+    bottom: calc(50% - 2px);
+    border-width: 0 0 3px;
+  }
+  .tk-wire__1 i:last-child,
+  .tk-wire__2 i:last-child {
+    top: calc(50% - 1px);
+    bottom: 0;
+    border-width: 3px 0 0;
+  }
+  .tk-wire__1 i:first-child {
+    left: var(--x1);
+    right: 62%;
+    border-left-width: 3px;
     border-bottom-left-radius: 14px;
   }
-  .tk-wire__2 {
-    left: 50%;
-    right: calc((100% - var(--gap-x)) / 4 - 2.5px);
-    border-right-width: 5px;
+  .tk-wire__1 i:last-child {
+    left: 37%;
+    right: calc(50% + 1.5px);
+    border-right-width: 3px;
+    border-top-right-radius: 14px;
+  }
+  .tk-wire__2 i:first-child {
+    left: 62%;
+    right: var(--x1);
+    border-right-width: 3px;
     border-bottom-right-radius: 14px;
   }
-  .tk-wire__out {
-    top: 50%;
-    bottom: 0;
-    left: calc(50% - 2.5px);
-    right: auto;
-    width: 5px;
-    height: auto;
+  .tk-wire__2 i:last-child {
+    left: calc(50% + 1.5px);
+    right: 37%;
+    border-left-width: 3px;
+    border-top-left-radius: 14px;
   }
   .tk-map--one {
     grid-template-columns: 1fr 24px 1fr;
     grid-template-rows: auto;
     gap: 0;
-  }
-  .tk-map--one .tk-wire {
-    grid-area: 1 / 2;
-  }
-  .tk-map--one .tk-wire__out {
-    top: calc(50% - 2.5px);
-    bottom: auto;
-    left: 0;
-    width: 100%;
-    height: 0;
   }
 
   .tk-tools .tabs {
@@ -601,15 +786,19 @@
   .tk-sort {
     width: 100%;
   }
-  .tk-sort select {
+  .tk-sort .field {
     flex: 1;
-    max-width: none;
   }
+  /* 고른 과목 이름이 덜 잘리게 정렬 칸을 좁힌다 */
   .tk-sort .seg {
     margin-left: auto;
   }
-  .tk-post__hd {
-    padding: 14px 0;
+  .tk-sort .seg button {
+    padding: 0 12px;
+  }
+  .tk-sort .field select {
+    padding-right: 32px;
+    background-position: right 8px center;
   }
   /* 별명과 수가 한 줄, 트랙이 다음 줄이다. 트랙 이름의 길이에 따라 수의 자리가 바뀌지 않는다 */
   .tk-post__ft {
@@ -628,15 +817,70 @@
   .tk-post__ft .tk-by__tracks {
     grid-area: 2 / 1 / 3 / 3;
   }
-  .tk-post__in {
-    padding: 0 0 18px;
+  .tk-main .tk-again {
+    justify-self: stretch;
   }
   .tk-replies {
-    padding: 14px;
+    padding: 16px 14px;
+  }
+  .tk-replies .tk-by > :last-child {
+    margin-left: 0;
+  }
+  /* 아이폰은 16px보다 작은 칸을 누르면 화면을 키운다 */
+  .tk-sort .field select,
+  .tk-dlg .field input,
+  .tk-dlg .field select,
+  .tk-field textarea,
+  .tk-reply__ft input {
+    font-size: var(--fs-3);
+  }
+
+  /* 글쓰기 창은 아래에서 올라온 판처럼 폭을 다 쓴다 */
+  .tk-dlg {
+    width: 100%;
+    max-height: calc(100dvh - 24px);
+    margin: auto 0 0;
+    border-radius: 24px 24px 0 0;
+  }
+  .tk-dlg .dlg__in {
+    --x: 18px;
+    --b: calc(14px + env(safe-area-inset-bottom));
+    gap: 18px;
+    padding-top: 20px;
+  }
+  .tk-dlg .dlg__hd {
+    margin-top: -20px;
+    padding: 20px var(--x) 10px;
+    border-radius: 24px 24px 0 0;
+  }
+  .tk-dlg .dlg__btns {
+    border-radius: 0;
+  }
+}
+
+/* 별명 칸과 단추가 한 줄이면 별명이 잘리는 폭 */
+@media (max-width: 374px) {
+  .tk-reply__ft {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media print {
+  .tk-map {
+    --t1-1: #000;
+    --t1-2: #1a1a1a;
+    --t1-3: #fff;
+    --t2-1: #000;
+    --t2-2: #6e6e6e;
+    --t2-3: #fff;
+  }
+  .tk-node {
+    border: 1px solid var(--line);
+  }
+  .tk-node--both .tk-node__name > span {
+    border: 1px solid var(--line);
+  }
   /* 제목은 버튼이지만 내용이라서 찍는다 */
   .tk-post h3 button {
     display: inline !important;
@@ -647,17 +891,38 @@
   .tk-reply {
     display: none;
   }
+  .tk-post__kind .is-review,
+  .tk-post__kind .is-ask {
+    background: #fff;
+  }
+  .tk-post .tk-post__kind > :last-child.badge,
+  .tk-replies .tk-by .badge {
+    border: 0;
+  }
+  /* 방금 한 일을 알리는 말과 하지 못한 까닭은 찍지 않는다 */
+  .tk .said,
+  .tk .tk-post .error {
+    display: none;
+  }
+  .tk-replies {
+    border: 1px solid var(--line);
+  }
+  /* 달린 답글이 없으면 상자도 없다 */
+  .tk-replies:not(:has(li)) {
+    display: none;
+  }
   /* 접은 글도 끝까지 찍는다 */
   .tk-post__peek {
+    display: block;
     white-space: pre-line;
   }
-  .tk-post {
+  /* 펼친 글은 길어서 쪽을 넘길 수 있다. 머리와 본문만 떨어지지 않게 한다 */
+  .tk-post:not(.is-open),
+  .tk-post__hd,
+  .tk-replies li {
     break-inside: avoid;
   }
-  .tk-map {
-    --t1-1: #000;
-    --t1-2: #444;
-    --t2-1: #000;
-    --t2-2: #6b6b6b;
+  .is-open .tk-post__hd {
+    break-after: avoid;
   }
 }

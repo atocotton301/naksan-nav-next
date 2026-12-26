@@ -134,7 +134,7 @@ function ShareDialog({ onClose }: { onClose: () => void }) {
                 {note.length} / {NOTE_MAX}자
               </small>
             </div>
-            <div className="pr-dlg__what rl-panel">
+            <div className="pr-dlg__what">
               <TermStack road={road} />
               <AreaTotals road={road} planKey />
               <dl>
@@ -176,7 +176,7 @@ function ShareDialog({ onClose }: { onClose: () => void }) {
                 {state === "copied" ? "복사함" : "링크 복사"}
               </Button>
               {canSend && (
-                <Button disabled={!!found} onClick={send}>
+                <Button variant="soft" disabled={!!found} onClick={send}>
                   보내기
                 </Button>
               )}

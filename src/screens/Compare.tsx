@@ -1,4 +1,4 @@
-// 트랙 비교. 조건 → 요건별 묶음 막대와 같은 숫자의 표(맨 아래 판정) → 졸업 시점과 누적 학점 → 인정이 달라지는 과목 → 학기별 계획 → 다른 트랙 찾기 → 전제와 확인처.
+// 트랙 비교. 조건 → 지금 트랙과 후보 트랙을 나란히 놓은 비교표(이름, 판정, 요건마다 숫자와 막대) → 졸업 시점과 누적 학점 → 인정이 달라지는 과목 → 학기별 계획 → 다른 트랙 찾기 → 전제와 확인처.
 // 계산은 lib/trackSwitch.ts를 그대로 쓴다. 표와 그래프의 값은 compare-data에서 같이 받는다.
 import "./compare.css";
 import { ACADEMIC_OFFICE } from "../data/hansung";
@@ -10,9 +10,10 @@ import { anchorOf, evaluateCase, type SwitchContext, type TakenMove, type TrackC
 import { REGULAR, TRACK_GROUPS, useApp } from "../state/store";
 import type { TrackRef } from "../types";
 import { TableView } from "../ui/charts";
-import { Button, CatTag, Empty, Note, Panel, Seg, Tabs, useNarrow } from "../ui/kit";
+import { Icon } from "../ui/icons";
+import { Button, CatTag, Empty, Note, Panel, Seg, Stat, Tabs, useNarrow } from "../ui/kit";
 import { PlanBoards } from "./compare-board";
-import { ReqBars, SeriesKey, TrackLines } from "./compare-charts";
+import { FillKey, ReqBar, Role, TrackLines, TrackName } from "./compare-charts";
 import { barGroups, broken, CAUSE, factsOf, fullTitle, graduates, landed, lineData, seriesOf, signed, stateOf, sumCredits, termNames, viewOf, withRo, type LineData, type Series, type TermName } from "./compare-data";
 import { Finder } from "./compare-finder";
 
@@ -292,7 +293,9 @@ export function Compare() {
                 </tr>
                 {offices.map((r) => (
                   <tr key={r.track.id}>
-                    <th scope="row">{r.track.name} 사무실</th>
+                    <th scope="row">
+                      <TrackName name={r.track.name} /> 사무실
+                    </th>
                     <td className="only-w">{r.track.room}</td>
                     <td className="cp-tel">
                       {r.track.phone}
@@ -310,7 +313,61 @@ export function Compare() {
   );
 }
 
-/* ───────── 비교 결과: 묶음 막대, 표, 판정, 바꾸기 ───────── */
+/* ───────── 비교표의 틀: 왼쪽에 줄 이름, 오른쪽에 트랙마다 한 칸 ───────── */
+
+/** 비교표 하나. 폭에 따라 줄을 격자로 다시 놓아서(핸드폰은 줄 이름 아래에 트랙마다 한 칸) 표의 역할을 role로 한 번 더 적는다 */
+function VsTable({ caption, count, head, className = "", children }: { caption: string; count: number; head: ReactNode[]; className?: string; children: ReactNode }) {
+  return (
+    <table className={`cp-vs cp-vs--${count} ${className}`} role="table">
+      <caption className="sr">{caption}</caption>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader" className="cp-vs__corner">
+            <span className="sr">구분</span>
+          </th>
+          {head.map((node, i) => (
+            <th key={i} scope="col" role="columnheader">
+              {node}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      {children}
+    </table>
+  );
+}
+
+function VsRow({ label, note, cells, className }: { label: ReactNode; note?: ReactNode; cells: ReactNode[]; className?: string }) {
+  return (
+    <tr role="row" className={className}>
+      <th scope="row" role="rowheader">
+        {label}
+        {note && <small>{note}</small>}
+      </th>
+      {cells.map((node, i) => (
+        <td key={i} role="cell">
+          {node}
+        </td>
+      ))}
+    </tr>
+  );
+}
+
+/** 묶음 이름 줄 */
+function VsGroup({ label, note, span }: { label: string; note?: string; span: number }) {
+  return (
+    <tr role="row" className="cp-vs__grp">
+      <th colSpan={span} scope="rowgroup" role="columnheader">
+        {label}
+        {note && <small>{note}</small>}
+      </th>
+    </tr>
+  );
+}
+
+/* ───────── 비교 결과: 트랙 이름, 판정, 요건, 바꾸기 ───────── */
+
+const TONE_ICON = { ok: "check", bad: "alert", hold: "info" } as const;
 
 function Result({
   cases,
@@ -337,169 +394,128 @@ function Result({
   const base = cases.find((c) => c.current);
   const groups = barGroups(cases, series);
   const cols = cases.map((c, i) => ({ c, s: series[i]!, view: viewOf(c), dead: broken(c), ...factsOf(c, base) }));
-  type Col = (typeof cols)[number];
-  const span = cols.length + 2;
+  const span = cols.length + 1;
   /** 계획을 다 들어도 못 채우는 요건 가운데 제2트랙 전공 요건이 아닌 것. 제2트랙 요건은 위의 줄에 부족한 학점과 까닭을 함께 적는다 */
   const shorts = [...new Map(cols.flatMap((x) => (x.dead ? [] : x.c.final.shortfalls.filter((s) => !s.key.startsWith("t2-")).map((s) => [s.key, s.label] as const)))).entries()];
   const candidates = cols.filter((x) => !x.c.current && !x.dead);
   const asked = candidates.find((x) => x.s.id === asking);
   const verb = hasTrack2 ? "변경" : "선택";
-  /** 「정규 학기 내」. 좁은 화면에서는 판정 줄의 머리에 한 번만 적는다 */
-  const lead = cols.find((x) => x.view.lead)?.view.lead;
-
-  const line = (label: ReactNode, cell: (x: Col) => ReactNode, cls?: string, key?: string) => (
-    <tr key={key} className={cls}>
-      <th scope="row">{label}</th>
-      <td className="n" />
-      {cols.map((x) => (
-        <td key={x.s.id} className="n">
-          {cell(x)}
-        </td>
-      ))}
-    </tr>
-  );
-  const head = (label: string, note?: string) => (
-    <tr className="grp">
-      <th colSpan={span} scope="rowgroup">
-        {label}
-        {note && <span>{note}</span>}
-      </th>
-    </tr>
-  );
 
   return (
     <>
-      <SeriesKey series={series} />
-
-      <div className={`cp-result cp-result--${cols.length}`}>
-        {groups.some((g) => g.rows.length > 0) && <ReqBars groups={groups} planFrom={labelOf(saved.current)} />}
-
-        <div className="table-wrap">
-          <table className={`tbl cp-cmp cp-cmp--${cols.length} cp-vs`}>
-            <caption className="sr">제2트랙 전공 요건과 졸업 판정 비교</caption>
-            <thead>
-              <tr>
-                <th scope="col">구분</th>
-                <th scope="col" className="n">
-                  기준
-                </th>
-                {cols.map(({ s }) => (
-                  <th key={s.id} scope="col" className="n">
-                    <span className="cp-vs__role">
-                      <i className={`cp-dot cp-b${s.slot}`} aria-hidden="true" />
-                      {s.role}
-                    </span>
-                    <small className="only-w">{s.name}</small>
-                  </th>
+      <VsTable
+        caption="제2트랙 졸업 판정과 전공 요건 비교"
+        count={cols.length}
+        className="cp-vs--main"
+        head={cols.map(({ s }) => (
+          <>
+            <Role series={s} />
+            <b>
+              <TrackName name={s.name} />
+            </b>
+            <small>{s.unit}</small>
+          </>
+        ))}
+      >
+        <tbody role="rowgroup">
+          <VsRow
+            className="cp-vs__judge"
+            label="판정"
+            cells={cols.map(({ s, view }) => (
+              <div className={`cp-j cp-j--${view.tone}`}>
+                <Role series={s} />
+                <b>
+                  <Icon name={TONE_ICON[view.tone]} />
+                  {view.title}
+                </b>
+                {view.lead && <small>{view.lead}</small>}
+                {view.detail?.split(", ").map((d) => (
+                  <small key={d}>{d}</small>
                 ))}
-              </tr>
-            </thead>
+              </div>
+            ))}
+          />
+        </tbody>
 
-            <tbody>
-              {head("제2트랙 전공 요건", "계획 포함 학점")}
-              {groups.map((g) => (
-                <tr key={g.key} className={g.key === "total" ? undefined : "sub"}>
-                  <th scope="row">{g.label}</th>
-                  <td className="n">
-                    {g.need}
-                    <span className="only-w">학점</span>
-                  </td>
-                  {cols.map(({ c, s, dead, count }) => {
-                    const p = c.progress.find((x) => x.key === g.key);
-                    if (!p || dead)
-                      return (
-                        <td key={s.id} className="n">
-                          {dash}
-                        </td>
-                      );
-                    const lack = Math.max(0, p.need - p.end);
-                    const cause = c.final.shortfalls.find((x) => x.key === `t2-${g.key}`)?.cause;
-                    return (
-                      <td key={s.id} className={`n ${lack > 0 ? "cp-lack" : ""}`}>
-                        <b>{p.end}</b>
-                        <span className="only-w">학점</span>
-                        <small>
-                          이수 {p.now}
-                          {g.key === "total" && (
-                            <>
-                              {" "}
-                              <span className="cp-nb">({count}과목)</span>
-                            </>
-                          )}
-                        </small>
-                        {lack > 0 && (
-                          <em className="v-lack">
-                            {lack}
-                            <span className="cp-u">학점</span> 부족
-                          </em>
-                        )}
-                        {lack > 0 && cause && <small>{CAUSE[cause]}</small>}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
+        <tbody role="rowgroup">
+          <VsGroup label="제2트랙 전공 요건" note="계획 포함 학점" span={span} />
+          {groups.map((g) => (
+            <VsRow
+              key={g.key}
+              label={g.label}
+              note={`기준 ${g.need}학점`}
+              cells={cols.map(({ c, s, dead, count }) => {
+                const row = g.rows.find((r) => r.series.id === s.id);
+                if (!row || dead) return dash;
+                const lack = Math.max(0, g.need - row.end);
+                const cause = c.final.shortfalls.find((x) => x.key === `t2-${g.key}`)?.cause;
+                return (
+                  <>
+                    <p className={`cp-val ${lack > 0 ? "cp-val--lack" : ""}`}>
+                      <b>{row.end}</b>
+                      <span>학점</span>
+                      {lack > 0 && (
+                        <em className="v-lack">
+                          {lack}
+                          <span className="cp-u">학점</span> 부족
+                        </em>
+                      )}
+                    </p>
+                    <ReqBar row={row} need={g.need} max={Math.max(g.need, ...g.rows.map((r) => r.end))} />
+                    <small>
+                      이수 {row.now} {g.key === "total" && <span className="cp-nb">({count}과목)</span>}
+                    </small>
+                    {lack > 0 && cause && <small>{CAUSE[cause]}</small>}
+                  </>
+                );
+              })}
+            />
+          ))}
+        </tbody>
 
-            {shorts.length > 0 && (
-              <tbody>
-                {head("그 밖의 미충족 요건")}
-                {shorts.map(([key, label]) =>
-                  line(
-                    label,
-                    ({ c, dead }) => {
-                      const s = dead ? undefined : c.final.shortfalls.find((x) => x.key === key);
-                      return s ? (
-                        <>
-                          <em className="v-lack">
-                            {s.short}
-                            <span className={s.unit === "학점" ? "cp-u" : undefined}>{s.unit}</span> 부족
-                          </em>
-                          <small>{CAUSE[s.cause]}</small>
-                        </>
-                      ) : (
-                        dash
-                      );
-                    },
-                    "sub",
-                    key,
-                  ),
-                )}
-              </tbody>
-            )}
+        {shorts.length > 0 && (
+          <tbody role="rowgroup">
+            <VsGroup label="그 밖의 미충족 요건" span={span} />
+            {shorts.map(([key, label]) => (
+              <VsRow
+                key={key}
+                label={label}
+                cells={cols.map(({ c, dead }) => {
+                  const s = dead ? undefined : c.final.shortfalls.find((x) => x.key === key);
+                  return s ? (
+                    <>
+                      <em className="v-lack">
+                        {s.short}
+                        {s.unit} 부족
+                      </em>
+                      <small>{CAUSE[s.cause]}</small>
+                    </>
+                  ) : (
+                    dash
+                  );
+                })}
+              />
+            ))}
+          </tbody>
+        )}
+      </VsTable>
 
-            <tfoot>
-              <tr>
-                <th scope="row">
-                  판정
-                  {lead && <small className="only-n">{lead}</small>}
-                </th>
-                <td />
-                {cols.map(({ s, view }) => (
-                  <td key={s.id} className={`n cp-j cp-j--${view.tone}`}>
-                    <b>
-                      {view.lead && <span className="cp-j__lead">{view.lead} </span>}
-                      {view.title}
-                    </b>
-                    {view.detail?.split(", ").map((d) => (
-                      <small key={d}>{d}</small>
-                    ))}
-                  </td>
-                ))}
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      </div>
+      {groups.some((g) => g.rows.length > 0) && <FillKey planFrom={labelOf(saved.current)} />}
 
       {candidates.length > 0 && (
-        <div ref={actsRef} className="cp-acts" role="group" aria-label={`제2트랙 ${verb}`}>
-          {candidates.map(({ s }) => {
+        <div ref={actsRef} className={`cp-acts cp-acts--${cols.length}`} role="group" aria-label={`제2트랙 ${verb}`}>
+          {cols.map(({ c, s, dead }, i) => {
+            if (c.current || dead) return null;
             const open = asking === s.id;
             return (
-              <Button key={s.id} expanded={open} controls={open ? boxId : undefined} onClick={() => onAsk(open ? null : s.id)}>
-                {hasTrack2 ? `${withRo(s.name)} 변경` : `${s.name} 선택`}
-              </Button>
+              // 넓은 화면에서는 버튼을 그 후보의 칸 아래에 둔다 (첫 칸은 줄 이름).
+              <div key={s.id} style={{ gridColumn: i + 2 }}>
+                <Button variant="soft" expanded={open} controls={open ? boxId : undefined} onClick={() => onAsk(open ? null : s.id)}>
+                  <span>
+                    <TrackName name={hasTrack2 ? withRo(s.name) : s.name} /> {verb}
+                  </span>
+                </Button>
+              </div>
             );
           })}
         </div>
@@ -539,8 +555,8 @@ function Moves({ cases, series, tab, onTab }: { cases: TrackCase[]; series: Seri
   type Row = (typeof rows)[number];
   /** 어디에 세어지는지로 묶는다: 제2트랙 전공, 제1트랙 전공, 일반선택 */
   const parts = [
-    { key: "t2", label: "제2트랙", list: rows.filter((r) => r.to.trackSlot === 2) },
-    { key: "t1", label: "제1트랙", list: rows.filter((r) => r.to.trackSlot === 1) },
+    { key: "t2", label: "제2트랙 인정", list: rows.filter((r) => r.to.trackSlot === 2) },
+    { key: "t1", label: "제1트랙 인정", list: rows.filter((r) => r.to.trackSlot === 1) },
     { key: "is", label: "일반선택", list: rows.filter((r) => !r.to.trackSlot) },
   ].filter((p) => p.list.length > 0);
   const total = sumCredits(rows.map((r) => r.m.from));
@@ -576,7 +592,9 @@ function Moves({ cases, series, tab, onTab }: { cases: TrackCase[]; series: Seri
             label: (
               <>
                 <b>{s.role}</b>
-                <small>{s.name}</small>
+                <small>
+                  <TrackName name={s.name} />
+                </small>
               </>
             ),
           }))}
@@ -588,66 +606,65 @@ function Moves({ cases, series, tab, onTab }: { cases: TrackCase[]; series: Seri
         (rows.length === 0 ? (
           <Empty title="이수한 제2트랙 과목 없음" />
         ) : (
-          <div className="table-wrap">
-            <table className="tbl cp-mv">
-              <caption className="sr">{shown.s.name} 기준으로 다시 센 이수 제2트랙 과목</caption>
-              <thead>
-                <tr>
-                  <th scope="col">과목명</th>
-                  <th scope="col" className="n">
-                    학점
-                  </th>
-                  <th scope="col" className="only-w">
-                    지금
-                  </th>
-                  <th scope="col">
-                    {shown.s.role} <small className="only-w">{shown.s.name}</small>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {parts
-                  .flatMap((p) => p.list)
-                  .map((r) => (
-                    <tr key={r.m.from.id} className={lost(r) ? "is-lack" : undefined}>
-                      <th scope="row">
-                        {r.m.from.name}
-                        <small className="only-n">지금 {r.m.from.category}</small>
-                      </th>
-                      <td className="n">{r.m.from.credits}</td>
-                      <td className="only-w">{r.m.from.category}</td>
-                      <td>
-                        <span className="cp-fate">
-                          <CatTag category={r.to.category} short />
-                          <span>{fate(r)}</span>
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <th scope="row">합계 {rows.length}과목</th>
-                  <td className="n">{total}</td>
-                  <td className="only-w" />
-                  <td>
-                    <span className="cp-sums">
-                      {parts.map((p) => (
-                        <span key={p.key}>
-                          {p.label} {p.list.length}과목 {sumCredits(p.list.map((r) => r.to))}학점
-                          {p.key === "is" && already > 0 && <small> 기존 {already}과목 포함</small>}
-                        </span>
-                      ))}
-                    </span>
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+          <>
+            {/* 과목마다의 인정 결과를 묶음으로 더한 값. 표의 합계 줄이다 */}
+            <div className="stats cp-sums">
+              {parts.map((p) => (
+                <Stat
+                  key={p.key}
+                  label={p.label}
+                  value={sumCredits(p.list.map((r) => r.to))}
+                  unit="학점"
+                  sub={`${p.list.length}과목${p.key === "is" && already > 0 ? ` (기존 ${already}과목 포함)` : ""}`}
+                />
+              ))}
+            </div>
+            <div className="table-wrap">
+              <table className="tbl cp-mv">
+                <caption className="sr">{shown.s.name} 기준으로 다시 센 이수 제2트랙 과목</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">과목명</th>
+                    <th scope="col" className="n only-w">
+                      학점
+                    </th>
+                    <th scope="col" className="only-w">
+                      지금
+                    </th>
+                    <th scope="col">
+                      {shown.s.role} <small className="only-w">{shown.s.name}</small>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {parts
+                    .flatMap((p) => p.list)
+                    .map((r) => (
+                      <tr key={r.m.from.id}>
+                        <th scope="row">
+                          {r.m.from.name}
+                          <small className="only-n">
+                            지금 {r.m.from.category} · {r.m.from.credits}학점
+                          </small>
+                        </th>
+                        <td className="n only-w">{r.m.from.credits}</td>
+                        <td className="only-w">{r.m.from.category}</td>
+                        <td>
+                          <span className="cp-fate">
+                            <CatTag category={r.to.category} short />
+                            <span>{fate(r)}</span>
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         ))}
       {swaps.length > 0 && (
         <>
-          <dl className="cp-facts cp-swaps">
+          <dl className="cp-swaps">
             {swaps.map((x) => (
               <div key={x.role}>
                 <dt>{x.role} 인정 변경</dt>
@@ -668,39 +685,15 @@ function Timing({ cases, series, lines, terms, need, start }: { cases: TrackCase
   const { labelOf, gradOf } = useApp();
   const base = cases.find((c) => c.current);
   const cols = cases.map((c, i) => ({ c, s: series[i]!, dead: broken(c), line: lines.find((l) => l.series.id === series[i]!.id), ...factsOf(c, base) }));
-  type Col = (typeof cols)[number];
-  const line = (label: ReactNode, cell: (x: Col) => ReactNode) => (
-    <tr>
-      <th scope="row">{label}</th>
-      {cols.map((x) => (
-        <td key={x.s.id} className="n">
-          {cell(x)}
-        </td>
-      ))}
-    </tr>
-  );
   return (
     <Panel title="졸업 시점" meta={`졸업 기준 ${need}학점`} className="cp-cum">
-      <div className="cp-time">
+      <div className={`cp-time cp-time--${cols.length}`}>
         <TrackLines lines={lines} terms={terms} need={need} start={start} />
-        <div className="table-wrap">
-          <table className={`tbl cp-cmp cp-cmp--${cols.length}`}>
-            <caption className="sr">트랙별 졸업 예정과 남은 학기 계획</caption>
-            <thead>
-              <tr>
-                <th scope="col">구분</th>
-                {cols.map(({ s }) => (
-                  <th key={s.id} scope="col" className="n">
-                    <span className="cp-vs__role">
-                      <i className={`cp-dot cp-b${s.slot}`} aria-hidden="true" />
-                      {s.role}
-                    </span>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {line("졸업 예정", ({ c, gap }) =>
+        <VsTable caption="트랙별 졸업 예정과 남은 학기 계획" count={cols.length} className="cp-vs--side" head={cols.map(({ s }) => <Role series={s} />)}>
+          <tbody role="rowgroup">
+            <VsRow
+              label="졸업 예정"
+              cells={cols.map(({ c, gap }) =>
                 graduates(c) ? (
                   <>
                     <b>{gradOf(c.lastSemester)}</b>
@@ -721,11 +714,14 @@ function Timing({ cases, series, lines, terms, need, start }: { cases: TrackCase
                   dash
                 ),
               )}
-              {line("누적 학점", ({ c, line: l }) =>
+            />
+            <VsRow
+              label="누적 학점"
+              cells={cols.map(({ c, line: l }) =>
                 l ? (
                   <>
                     <b>{l.total}</b>
-                    <span className="only-w">학점</span>
+                    <span>학점</span>
                     {/* 졸업 시기가 정해진 트랙은 바로 위 줄에 마지막 학기가 있다 */}
                     {!graduates(c) && <small>{labelOf(l.last)}까지</small>}
                   </>
@@ -733,21 +729,38 @@ function Timing({ cases, series, lines, terms, need, start }: { cases: TrackCase
                   dash
                 ),
               )}
-              {line("추가 이수 전공", ({ c, dead, more }) =>
+            />
+            <VsRow
+              label="추가 이수 전공"
+              cells={cols.map(({ c, dead, more }) =>
                 dead ? (
                   dash
                 ) : (
                   <>
                     <b>{c.toTake}</b>
-                    <span className="only-w">학점</span>
+                    <span>학점</span>
                     {more !== null && <small>{more === 0 ? "지금과 같음" : `지금 대비 ${signed(more)}`}</small>}
                   </>
                 ),
               )}
-              {line("예시 과목", ({ c, dead }) => (dead ? dash : c.sampleCount > 0 ? <b>{c.sampleCount}개</b> : "없음"))}
-            </tbody>
-          </table>
-        </div>
+            />
+            <VsRow
+              label="예시 과목"
+              cells={cols.map(({ c, dead }) =>
+                dead ? (
+                  dash
+                ) : c.sampleCount > 0 ? (
+                  <>
+                    <b>{c.sampleCount}</b>
+                    <span>개</span>
+                  </>
+                ) : (
+                  <span>없음</span>
+                ),
+              )}
+            />
+          </tbody>
+        </VsTable>
       </div>
       <TableView label="학기별 표로 보기">
         <div className="table-wrap">
