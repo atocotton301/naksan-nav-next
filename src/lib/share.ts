@@ -231,3 +231,10 @@ function saveReceived(list: SharedRoadmap[]): SharedRoadmap[] {
 /** 맨 앞에 넣는다. 이미 있으면 앞으로 옮긴다 */
 export const addReceived = (s: SharedRoadmap) => saveReceived([s, ...loadReceived().filter((x) => x.id !== s.id)].slice(0, LIMIT));
 export const removeReceived = (id: string) => saveReceived(loadReceived().filter((x) => x.id !== id));
+export function clearReceived() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // 막혀 있으면 지울 것도 없다.
+  }
+}
