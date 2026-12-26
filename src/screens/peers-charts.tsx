@@ -2,6 +2,7 @@
 // 목록의 작은 그래프만 로드맵의 영역 색(road.css)을 쓴다.
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { AREA_LABEL, type Road } from "../lib/roadmapData";
+import { CourseName } from "../ui/words";
 import { shortTerm, type AreaRow, type AreaSide, type LineSide } from "./peers-data";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -27,7 +28,8 @@ function useWidth(): [React.RefObject<HTMLDivElement>, number] {
 /** 학기마다 영역별 학점을 쌓은 막대. 계획은 옅은 칸이다 */
 export function TermStack({ road }: { road: Road }) {
   const max = Math.max(18, ...road.stops.map((s) => s.total));
-  const label = `학기별 학점. ${road.stops.map((s) => `${s.short} ${s.total}`).join(", ")}. 영역별 합계 ${road.areas.map((a) => `${a.label} ${a.have}`).join(", ")}학점.`;
+  const plan = road.stops.find((s) => s.state === "plan" && s.total > 0);
+  const label = `학기별 학점. ${road.stops.map((s) => `${s.short} ${s.total}`).join(", ")}. ${plan ? `${plan.short}부터 계획. ` : ""}영역별 합계 ${road.areas.map((a) => `${a.label} ${a.have}`).join(", ")}학점.`;
   const years = Array.from({ length: Math.ceil(road.stops.length / 2) }, (_, y) => road.stops.slice(y * 2, y * 2 + 2));
   return (
     <div className="pr-stack" role="img" aria-label={label}>
@@ -49,8 +51,18 @@ export function TermStack({ road }: { road: Road }) {
   );
 }
 
+/** 작은 그래프에서 옅은 칸의 뜻 */
+export function PlanKey() {
+  return (
+    <span className="is-plan rd-g--t1">
+      <i aria-hidden="true" />
+      계획
+    </span>
+  );
+}
+
 /** 영역별 학점 합계 한 줄. 색 칸이 작은 그래프의 색 설명을 겸한다 */
-export function AreaTotals({ road }: { road: Road }) {
+export function AreaTotals({ road, planKey }: { road: Road; planKey?: boolean }) {
   return (
     <p className="pr-tot">
       {road.areas.map((a) => (
@@ -59,6 +71,7 @@ export function AreaTotals({ road }: { road: Road }) {
           {AREA_LABEL[a.key]} <b>{a.have}</b>
         </span>
       ))}
+      {planKey && road.stops.some((s) => s.state === "plan" && s.total > 0) && <PlanKey />}
     </p>
   );
 }
@@ -138,6 +151,14 @@ export function Overlap({ mine, both, theirs }: { mine: number; both: number; th
 
 /* ───────── 영역별 짝 막대 ───────── */
 
+/** 트랙 순서가 서로 반대라 상대의 다른 트랙과 짝지었을 때 그 트랙이 몇째인지 */
+const swapped = (r: AreaRow) => (r.theirs?.slot && r.key !== `t${r.theirs.slot}` ? `제${r.theirs.slot}트랙` : "");
+const trackText = (r: AreaRow): string[] => {
+  const [m, t] = [r.mine?.track, r.theirs?.track];
+  if (!m && !t) return [];
+  if (m === t) return swapped(r) ? [m!, `상대는 ${swapped(r)}`] : [m!];
+  return [`나 ${m ?? "미선택"}`, `상대 ${t ?? "미선택"}${swapped(r) ? ` (${swapped(r)})` : ""}`];
+};
 const sideText = (s: AreaSide | null) => (s ? `${s.track ? `${s.track} ` : ""}${s.have}${s.need !== undefined ? ` / 기준 ${s.need}` : ""}학점` : "없음");
 
 export function AreaPairs({ rows }: { rows: AreaRow[] }) {
@@ -166,12 +187,16 @@ export function AreaPairs({ rows }: { rows: AreaRow[] }) {
   return (
     <ul className="pr-areas">
       {rows.map((r) => {
-        const [m, t] = [r.mine?.track, r.theirs?.track];
+        const names = trackText(r);
         return (
           <li key={r.key}>
             <p className="pr-areas__name">
               <b>{r.label}</b>
-              {(m || t) && <span>{m === t ? m : `나 ${m ?? "미선택"} · 상대 ${t ?? "미선택"}`}</span>}
+              {names.map((n) => (
+                <span key={n}>
+                  <CourseName name={n} />
+                </span>
+              ))}
             </p>
             <div role="img" aria-label={`${r.label}. 나 ${sideText(r.mine)}, 상대 ${sideText(r.theirs)}`}>
               {bar("me", r.mine)}
@@ -195,7 +220,7 @@ function LinesSvg({ mine, theirs, count, width }: { mine: LineSide; theirs: Line
   const x = (i: number) => r1(left + slot * (i + 0.5));
   const y = (v: number) => r1(base - (v / yTop) * (base - top));
   // 세 자리 숫자가 서로 붙으면 끝 학기를 기준으로 한 칸 걸러 적는다
-  const every = slot >= 25 ? 1 : 2;
+  const every = slot >= 28 ? 1 : 2;
   const shown = (i: number) => (count - 1 - i) % every === 0;
   const path = (values: number[], from: number, to: number) =>
     values

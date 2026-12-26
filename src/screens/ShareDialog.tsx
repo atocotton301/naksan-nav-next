@@ -2,11 +2,13 @@
 import "./peers.css";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { roadData } from "../lib/roadmapData";
-import { NAME_MAX, NOTE_MAX, shareOf, shareUrl } from "../lib/share";
+import { entryText, NAME_MAX, NOTE_MAX, shareOf, shareUrl } from "../lib/share";
+import { privateText } from "../lib/talk";
 import { useApp } from "../state/store";
 import { Icon } from "../ui/icons";
 import { Button, Note } from "../ui/kit";
 import { AreaTotals, TermStack } from "./peers-charts";
+import { longTerm } from "./peers-data";
 
 /** 공유 아이콘 (Remix Icon 4 share-line, Apache License 2.0) */
 function ShareIcon() {
@@ -34,7 +36,7 @@ function ShareDialog({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const id = useId();
-  const entry = `${app.student.entryYear % 100}학번`;
+  const entry = entryText(app.student.entryYear);
   const [name, setName] = useState(entry);
   const [note, setNote] = useState("");
   /** copied: 복사함. blocked: 막혀서 주소를 직접 고르게 함 */
@@ -42,6 +44,8 @@ function ShareDialog({ onClose }: { onClose: () => void }) {
   const road = useMemo(() => roadData(app), [app]);
   const url = useMemo(() => shareUrl(shareOf(app, name.trim() || entry, note)), [app, name, note, entry]);
   const empty = app.lastPlanned < 0;
+  /** 별명이나 한마디에 연락처나 학번처럼 보이는 글이 있으면 무엇인지 */
+  const found = privateText(name) ?? privateText(note);
   const canSend = typeof navigator.share === "function" && window.matchMedia("(pointer: coarse)").matches;
   const tracks = [app.student.track1, app.student.track2].flatMap((r) => (r ? [r.track.name] : []));
 
@@ -132,12 +136,19 @@ function ShareDialog({ onClose }: { onClose: () => void }) {
             </div>
             <div className="pr-dlg__what rl-panel">
               <TermStack road={road} />
-              <AreaTotals road={road} />
+              <AreaTotals road={road} planKey />
               <dl>
                 <div>
                   <dt>담는 것</dt>
                   <dd>
-                    입학년도({entry}), 트랙({tracks.join(" + ")}), 학기별 과목
+                    <ul>
+                      <li>
+                        {entry} {longTerm(app.current)}
+                      </li>
+                      <li>{tracks.join(" + ")}</li>
+                      <li>학기별 과목</li>
+                      <li>별명과 한마디</li>
+                    </ul>
                   </dd>
                 </div>
                 <div>
@@ -146,8 +157,14 @@ function ShareDialog({ onClose }: { onClose: () => void }) {
                 </div>
               </dl>
             </div>
-            <Note>별명과 한마디에 실명과 전화번호를 적지 않습니다.</Note>
-            {state === "blocked" && (
+            {found ? (
+              <p className="error" role="alert">
+                {found}처럼 보이는 글자가 있어 공유할 수 없습니다.
+              </p>
+            ) : (
+              <Note>별명과 한마디에 실명과 연락처를 적지 않습니다.</Note>
+            )}
+            {state === "blocked" && !found && (
               <div className="field">
                 <label htmlFor={`${id}-url`}>공유 주소</label>
                 <textarea ref={field} id={`${id}-url`} className="pr-dlg__url" rows={3} readOnly value={url} onFocus={(e) => e.target.select()} />
@@ -155,10 +172,14 @@ function ShareDialog({ onClose }: { onClose: () => void }) {
               </div>
             )}
             <div className={canSend ? "dlg__btns" : "dlg__btns pr-dlg__one"}>
-              <Button variant="pri" icon={state === "copied" ? "check" : undefined} onClick={copy}>
+              <Button variant="pri" icon={state === "copied" ? "check" : undefined} disabled={!!found} onClick={copy}>
                 {state === "copied" ? "복사함" : "링크 복사"}
               </Button>
-              {canSend && <Button onClick={send}>보내기</Button>}
+              {canSend && (
+                <Button disabled={!!found} onClick={send}>
+                  보내기
+                </Button>
+              )}
             </div>
             <p className="sr" role="status">
               {state === "copied" ? "공유 링크를 복사했습니다." : ""}

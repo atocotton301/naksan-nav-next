@@ -2,22 +2,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { requirementVersion } from "../lib/requirements";
 import { roadData, type Road } from "../lib/roadmapData";
-import type { SharedRoadmap } from "../lib/share";
+import { entryText as entryName, type SharedRoadmap } from "../lib/share";
 import { useApp, type App } from "../state/store";
 import { Icon } from "../ui/icons";
 import { Button, CatTag, countsAs, Empty, Note, Notes, Panel } from "../ui/kit";
+import { CourseName } from "../ui/words";
 import { AreaPairs, Overlap, PairLines } from "./peers-charts";
-import { addAfterNow, areaRows, entryText, lineOf, longTerm, pairRoads, picksOf, refsOf, roadOf, shortTerm, sumCredits, termPairs, viewOfShare, whenText, type Pick, type TermCourse } from "./peers-data";
-import { RoadKey } from "./Road";
-import { RoadFlow } from "./road-flow";
+import { addAfterNow, areaRows, creditsIn, Dots, entryText, lineOf, longTerm, pairRoads, picksOf, refsOf, roadOf, shortTerm, sumCredits, termPairs, useQuick, viewOfShare, whenText, type Pick, type TermCourse } from "./peers-data";
+import { RoadFlow, RoadKey } from "./road-flow";
 
 /** 담을 수 있는 과목을 처음에 보이는 수 */
 const FIRST_PICKS = 5;
 
 export const SAMPLE_NOTE = "예시 로드맵은 실제 졸업생의 기록이 아닙니다. 자동 설계로 짜서 졸업요건을 모두 채운 예시입니다.";
 
-/** 한 사람. 이름, 학번과 학기, 트랙, 덧붙인 말 */
-function Side({ who, name, when, tracks, extra, count, credits }: { who: "me" | "you"; name: string; when: string; tracks: string[]; extra?: string; count: number; credits: number }) {
+/** 한 사람. 이름, 학번과 학기, 트랙, 관심 분야 */
+function Side({ who, name, when, tracks, interests, count, credits }: { who: "me" | "you"; name: string; when: string[]; tracks: string[]; interests?: string[]; count: number; credits: number }) {
   return (
     <div className={`pr-side pr-side--${who}`}>
       <p className="pr-side__who">
@@ -25,14 +25,24 @@ function Side({ who, name, when, tracks, extra, count, credits }: { who: "me" | 
         {who === "me" ? "나" : "상대"}
       </p>
       <h3>{name}</h3>
-      <p>{when}</p>
+      <p>
+        <Dots parts={when} />
+      </p>
       <ul>
         {tracks.map((t) => (
-          <li key={t}>{t}</li>
+          <li key={t}>
+            <CourseName name={t} />
+          </li>
         ))}
       </ul>
       {/* 비어 있어도 자리를 둔다. 두 사람의 줄이 서로 맞게 놓인다 */}
-      <p className="pr-side__extra">{extra}</p>
+      <p className="pr-side__extra">
+        {interests && interests.length > 0 && (
+          <>
+            관심 분야 <Dots parts={interests} />
+          </>
+        )}
+      </p>
       <p className="pr-side__n">
         {who === "me" ? "나만" : "상대만"} 담은 과목 <b>{count}개</b> <span>{credits}학점</span>
       </p>
@@ -51,7 +61,9 @@ function Alone({ list, who, none }: { list: TermCourse[]; who: "me" | "you"; non
         <ul className="pr-apart">
           {apart.map((c) => (
             <li key={c.id}>
-              {c.name}
+              <span>
+                <CourseName name={c.name} />
+              </span>
               <small>
                 {who === "me" ? "상대" : "나"} {shortTerm(c.other!)}
               </small>
@@ -62,7 +74,9 @@ function Alone({ list, who, none }: { list: TermCourse[]; who: "me" | "you"; non
       {only.length > 0 && (
         <ul className={`pr-only is-${who}`}>
           {only.map((c) => (
-            <li key={c.id}>{c.name}</li>
+            <li key={c.id}>
+              <CourseName name={c.name} />
+            </li>
           ))}
         </ul>
       )}
@@ -118,14 +132,23 @@ function Terms({ mine, theirs, pairs }: { mine: Road; theirs: Road; pairs: Retur
                       </p>
                       <ul>
                         {t.both.map((c) => (
-                          <li key={c.id}>{c.name}</li>
+                          <li key={c.id}>
+                            <CourseName name={c.name} />
+                          </li>
                         ))}
                       </ul>
                     </div>
                   </td>
                 </tr>
               )}
-              {(t.mine.length > 0 || t.theirs.length > 0 || t.both.length === 0) && (
+              {t.mine.length + t.theirs.length + t.both.length === 0 && (
+                <tr>
+                  <td colSpan={2}>
+                    <p className="pr-none">두 로드맵 모두 담은 과목 없음</p>
+                  </td>
+                </tr>
+              )}
+              {t.mine.length + t.theirs.length > 0 && (
                 <tr>
                   <td>
                     <Alone list={t.mine} who="me" none={!has(mine, t.index)} />
@@ -150,6 +173,9 @@ function Picks({ app, picks, others, added, onAdded }: { app: App; picks: Pick[]
   const [said, setSaid] = useState("");
   const shown = all ? picks : picks.slice(0, FIRST_PICKS);
   const listRef = useRef<HTMLUListElement>(null);
+  const quick = useQuick();
+  /** 지금 학기 뒤에 담을 학기가 있는지 */
+  const room = app.plans.length - 1 > app.current;
   // 「더 보기」는 누르면 사라지므로 새로 나온 첫 과목으로 초점을 옮긴다
   useEffect(() => {
     if (all) listRef.current?.children[FIRST_PICKS]?.querySelector<HTMLElement>(".btn")?.focus();
@@ -157,6 +183,7 @@ function Picks({ app, picks, others, added, onAdded }: { app: App; picks: Pick[]
   const placed = (p: Pick) => app.plans.findIndex((t) => t.courseIds.includes(p.course.id));
 
   const add = (p: Pick) => {
+    if (quick(p.key)) return;
     const result = addAfterNow(app, p);
     if ("why" in result) {
       setWhy({ ...why, [p.key]: result.why });
@@ -169,6 +196,7 @@ function Picks({ app, picks, others, added, onAdded }: { app: App; picks: Pick[]
     setSaid(`${p.course.name} ${longTerm(result.semester)}에 담음`);
   };
   const undo = (p: Pick, at: number) => {
+    if (quick(p.key)) return;
     app.removeCourse(at, p.course.id);
     const next = new Set(added);
     next.delete(p.key);
@@ -177,24 +205,25 @@ function Picks({ app, picks, others, added, onAdded }: { app: App; picks: Pick[]
   };
 
   return (
-    <Panel title="상대만 담은 과목" icon="book" meta={picks.length > 0 ? `내 트랙과 교양에서 들을 수 있는 과목 ${picks.length}개` : undefined}>
+    <Panel title="상대만 담은 과목" icon="book" meta={picks.length > 0 ? `내 트랙과 교양에서 들을 수 있는 과목 ${picks.filter((p) => !added.has(p.key)).length}개` : undefined}>
       {picks.length === 0 ? (
-        <Empty title="내 트랙과 교양에서 들을 수 있는 과목 없음">{others > 0 && <span>상대만 담은 과목은 모두 다른 트랙의 과목입니다.</span>}</Empty>
+        <Empty title={others > 0 ? "담을 수 있는 과목 없음" : "상대만 담은 과목 없음"}>{others > 0 && <span>상대만 담은 과목 {others}개는 내 트랙과 교양 목록에 없습니다.</span>}</Empty>
       ) : (
         <ul className="pr-picks" ref={listRef}>
           {shown.map((p) => {
             const at = added.has(p.key) ? placed(p) : -1;
             const c = p.course;
             const as = countsAs(c);
+            const facts = [`${c.credits}학점`, `상대 ${shortTerm(p.theirs)}`, ...(as === c.category ? [] : [as.replace("선택필수교양 · ", "").replace(` ${c.category}`, "")]), ...(c.term ? [`${c.term}학기 개설`] : [])];
             return (
               <li key={p.key}>
                 <CatTag category={c.category} short />
                 <p className="pr-picks__name">
-                  <b>{c.name}</b>
+                  <b>
+                    <CourseName name={c.name} />
+                  </b>
                   <small>
-                    {c.credits}학점 · 상대 {shortTerm(p.theirs)}
-                    {as !== c.category && ` · ${as.replace("선택필수교양 · ", "").replace(` ${c.category}`, "")}`}
-                    {c.term && ` · ${c.term}학기 개설`}
+                    <Dots parts={facts} />
                   </small>
                 </p>
                 <span className={`pr-picks__act ${at >= 0 ? "is-done" : ""}`}>
@@ -210,10 +239,12 @@ function Picks({ app, picks, others, added, onAdded }: { app: App; picks: Pick[]
                       되돌리기
                     </Button>
                   ) : (
-                    <Button size="sm" icon="add" label={`${c.name} 내 계획에 담기`} onClick={() => add(p)}>
-                      <span className="only-w">내 계획에</span>
-                      담기
-                    </Button>
+                    room && (
+                      <Button size="sm" icon="add" label={`${c.name} 내 계획에 담기`} onClick={() => add(p)}>
+                        <span className="only-w">내 계획에</span>
+                        담기
+                      </Button>
+                    )
                   )}
                 </span>
                 {why[p.key] && at < 0 && <p className="pr-picks__why">{why[p.key]}</p>}
@@ -225,16 +256,17 @@ function Picks({ app, picks, others, added, onAdded }: { app: App; picks: Pick[]
       <p className="sr" role="status">
         {said}
       </p>
-      {(picks.length > shown.length || added.size > 0) && (
+      {picks.length > 0 && !room && <Note>지금 학기 뒤에 남은 학기가 없습니다. 학업계획에서 초과학기를 추가하면 담을 수 있습니다.</Note>}
+      {(picks.length > shown.length || added.size > 0 || (picks.length > 0 && !room)) && (
         <div className="pr-more">
           {picks.length > shown.length && (
             <Button onClick={() => setAll(true)}>
               {picks.length - shown.length}개 더 보기
             </Button>
           )}
-          {added.size > 0 && (
+          {(added.size > 0 || !room) && (
             <Button icon="plan" href="#/plan">
-              학업계획에서 확인
+              {room ? "학업계획에서 확인" : "학업계획"}
             </Button>
           )}
         </div>
@@ -257,7 +289,7 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
   const { student } = app;
   const [myRule, theirRule] = [requirementVersion(student.entryYear), requirementVersion(2000 + peer.entry)];
   const sameTerm = pair.both.filter((c) => c.mine === c.theirs).length;
-  const interests = peer.sample?.interests.join(" · ");
+  const [bothMine, bothTheirs] = [creditsIn(mine, pair.both), creditsIn(theirs, pair.both)];
   const view = viewOfShare(peer);
   const [lineMine, lineTheirs] = [lineOf(mine, app), lineOf(theirs, view)];
   const planned = [lineMine, lineTheirs].some((s) => s.values.length - 1 > s.now);
@@ -295,9 +327,9 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
           <Side
             who="me"
             name="내 로드맵"
-            when={`${student.entryYear % 100}학번 · ${longTerm(app.current)}`}
+            when={[entryName(student.entryYear), longTerm(app.current)]}
             tracks={[student.track1, student.track2].flatMap((r) => (r ? [r.track.name] : []))}
-            extra={interests && student.interests.length > 0 ? `관심 분야 ${student.interests.join(" · ")}` : undefined}
+            interests={peer.sample && student.interests}
             count={pair.onlyMine.length}
             credits={sumCredits(pair.onlyMine)}
           />
@@ -305,20 +337,26 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
             {pair.both.length + pair.onlyMine.length + pair.onlyTheirs.length > 0 && <Overlap mine={pair.onlyMine.length} both={pair.both.length} theirs={pair.onlyTheirs.length} />}
             <p className="pr-same">
               <i className="pr-b--both" aria-hidden="true" />
-              같은 과목 <b>{pair.both.length}개</b> <span>{sumCredits(pair.both)}학점</span>
+              같은 과목 <b>{pair.both.length}개</b> <span>{bothMine === bothTheirs ? `${bothMine}학점` : `나 ${bothMine}학점 · 상대 ${bothTheirs}학점`}</span>
               {pair.both.length > 0 && <small>같은 학기에 듣는 과목 {sameTerm}개</small>}
             </p>
           </div>
           <Side
             who="you"
-            name={peer.name || entryText(peer)}
-            when={`${entryText(peer)} · ${whenText(peer)}`}
+            name={peer.name && peer.name !== entryText(peer) ? peer.name : "받은 로드맵"}
+            when={[entryText(peer), whenText(peer)]}
             tracks={refsOf(peer).map((r) => r.track.name)}
-            extra={interests ? `관심 분야 ${interests}` : peer.note ? `“${peer.note}”` : undefined}
+            interests={peer.sample?.interests}
             count={pair.onlyTheirs.length}
             credits={sumCredits(pair.onlyTheirs)}
           />
         </div>
+        {peer.note && (
+          <p className="pr-word">
+            <small>상대의 한마디</small> “{peer.note}”
+          </p>
+        )}
+        {peer.sample && <Note>{SAMPLE_NOTE}</Note>}
         {myRule !== theirRule && (
           <Note>
             졸업요건 기준이 서로 다릅니다. 나는 {myRule}, 상대는 {theirRule} 기준입니다.
@@ -375,7 +413,7 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
         </div>
       </Panel>
 
-      <Notes items={[...(peer.sample ? [SAMPLE_NOTE] : []), "이름이 같은 과목을 같은 과목으로 셉니다. 자유 선택 학점은 과목 수에서 뺐습니다."]} />
+      <Notes items={["이름이 같은 과목을 같은 과목으로 셉니다. 자유 선택 학점은 과목 수에서 뺐습니다."]} />
     </>
   );
 }

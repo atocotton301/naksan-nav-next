@@ -3,16 +3,13 @@ import "./peers.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PEERS } from "../lib/peers";
 import { useHashParts } from "../lib/route";
-import { addReceived, decodeShare, loadReceived, removeReceived, type SharedRoadmap } from "../lib/share";
+import { addReceived, loadReceived, removeReceived, type SharedRoadmap } from "../lib/share";
 import { Button, Empty, Note, Panel } from "../ui/kit";
+import { CourseName } from "../ui/words";
 import { PeerCompare } from "./peers-compare";
-import { entryText, refsOf, roadOf, whenText } from "./peers-data";
+import { Dots, entryText, readCode, refsOf, roadOf, useQuick, whenText } from "./peers-data";
 import { NO_PICK, PeerList, type Pickers } from "./peers-list";
-import { RoadKey } from "./Road";
-import { RoadFlow } from "./road-flow";
-
-/** 메신저가 주소 뒤에 붙인 글자는 떼고 읽는다 */
-const readCode = (text: string | undefined) => decodeShare(/^[\w-]*/.exec(text ?? "")![0]);
+import { RoadFlow, RoadKey } from "./road-flow";
 
 export function Peers() {
   const [head, second, third] = useHashParts();
@@ -22,6 +19,9 @@ export function Peers() {
   const [said, setSaid] = useState("");
   /** 목록에서 방금 지운 것. 되돌릴 수 있게 들고 있다 */
   const [dropped, setDropped] = useState<SharedRoadmap | null>(null);
+  /** 받은 로드맵이 가득 차서 밀려난 것 */
+  const [pushed, setPushed] = useState<SharedRoadmap | null>(null);
+  const quick = useQuick();
   const incoming = useMemo(() => (shared ? readCode(second) : null), [shared, second]);
   const id = shared ? incoming?.id : third;
   const peer: SharedRoadmap | undefined = shared ? (incoming ?? undefined) : id ? (PEERS.find((p) => p.id === id) ?? received.find((p) => p.id === id)) : undefined;
@@ -30,11 +30,29 @@ export function Peers() {
   // 열지 못한 주소는 까닭을 적고 목록으로 보낸다. 뒤로 가기에 깨진 주소가 남지 않게 바꿔 끼운다
   useEffect(() => {
     if (!lost) return;
-    setSaid(shared ? "공유 주소가 잘렸거나 잘못되어 로드맵을 열지 못했습니다." : "지운 로드맵이거나 없는 주소입니다.");
+    // 방금 지운 로드맵의 주소면 잘못된 주소가 아니다. 목록에 「지움」과 「되돌리기」가 있다
+    if (!dropped || dropped.id !== id) setSaid(shared ? "공유 주소가 잘렸거나 잘못되어 로드맵을 열지 못했습니다." : "지운 로드맵이거나 없는 주소입니다.");
     window.location.replace("#/road/peers");
-  }, [lost, shared]);
+  }, [lost, shared, dropped, id]);
+  // 비교를 보고 목록으로 돌아오면 보던 줄로 간다. 주소가 바뀔 때 틀이 맨 위로 올린 다음에 옮긴다
+  const seen = useRef("");
   useEffect(() => {
-    if (peer) setSaid("");
+    setPushed(null);
+    if (peer) {
+      setSaid("");
+      setDropped(null);
+      seen.current = peer.id;
+      return;
+    }
+    const id = seen.current;
+    seen.current = "";
+    if (!id) return;
+    const frame = requestAnimationFrame(() => {
+      const link = document.querySelector<HTMLElement>(`.pr-row__act a[href="#/road/peers/${id}"]`);
+      link?.focus({ preventScroll: true });
+      link?.closest("li")?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [peer]);
   // 누른 버튼이 사라지면 뒤이은 버튼으로 초점을 옮긴다. 키보드로 쓰는 사람이 자리를 잃지 않는다
   const focusAt = useRef("");
@@ -45,27 +63,38 @@ export function Peers() {
     next.focus();
   });
   const drop = (id: string) => {
+    if (quick("받은 로드맵")) return false;
     focusAt.current = ".pr-said .btn";
     setDropped(received.find((p) => p.id === id) ?? null);
     setReceived(removeReceived(id));
+    return true;
   };
 
   if (peer) {
     const sample = !!peer.sample;
     return (
-      <PeerCompare
-        key={peer.id}
-        peer={peer}
-        kept={sample ? null : received.some((p) => p.id === peer.id)}
-        onKeep={() => {
-          focusAt.current = ".pr-drop";
-          setReceived(addReceived(peer));
-        }}
-        onDrop={() => {
-          drop(peer.id);
-          window.location.hash = "/road/peers";
-        }}
-      />
+      <>
+        {pushed && (
+          <p className="said" role="status">
+            받은 로드맵은 {received.length}개까지 저장됩니다. 가장 먼저 받은 {pushed.name || entryText(pushed)} 로드맵을 지웠습니다.
+          </p>
+        )}
+        <PeerCompare
+          key={peer.id}
+          peer={peer}
+          kept={sample ? null : received.some((p) => p.id === peer.id)}
+          onKeep={() => {
+            if (quick("받은 로드맵")) return;
+            focusAt.current = ".pr-drop";
+            const next = addReceived(peer);
+            setPushed(received.find((p) => !next.some((x) => x.id === p.id)) ?? null);
+            setReceived(next);
+          }}
+          onDrop={() => {
+            if (drop(peer.id)) window.location.hash = "/road/peers";
+          }}
+        />
+      </>
     );
   }
   return (
@@ -81,6 +110,7 @@ export function Peers() {
           <Button
             size="sm"
             onClick={() => {
+              if (quick("받은 로드맵")) return;
               focusAt.current = ".pr-row__act .btn";
               setReceived(addReceived(dropped));
               setDropped(null);
@@ -123,9 +153,14 @@ export function SharedOnly() {
           <div>
             <h2>{peer.name || entryText(peer)}의 로드맵</h2>
             <p>
-              {entryText(peer)} · {whenText(peer)} · {refsOf(peer)
-                .map((r) => r.track.name)
-                .join(" + ")}
+              <Dots parts={[entryText(peer), whenText(peer)]} />
+            </p>
+            <p>
+              <CourseName
+                name={refsOf(peer)
+                  .map((r) => r.track.name)
+                  .join(" + ")}
+              />
             </p>
             {peer.note && <p className="pr-hello__note">“{peer.note}”</p>}
           </div>

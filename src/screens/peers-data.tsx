@@ -1,11 +1,53 @@
 // 로드맵 비교의 자료. 공유 형식(lib/share)과 로드맵 자료(lib/roadmapData)에서 꺼내기만 하고 새로 정한 기준은 없다.
+import { Fragment, useRef } from "react";
 import { normName } from "../data/hansung";
 import type { PlanView } from "../lib/planView";
 import { REGULAR } from "../lib/planView";
 import type { AreaKey, Road, RoadBar } from "../lib/roadmapData";
-import { closeness, pairRoads, roadOfShare, viewOfShare, type RoadPair, type SharedRoadmap } from "../lib/share";
+import { closeness, decodeShare, encodeShare, entryText as entryName, pairRoads, roadOfShare, viewOfShare, type RoadPair, type SharedRoadmap } from "../lib/share";
+import { clean, privateText } from "../lib/talk";
 import { trackOf, type App } from "../state/store";
 import type { Category, Course, Student, TrackRef } from "../types";
+
+/* ───────── 공유 주소 읽기 ───────── */
+
+/** 연락처나 학번처럼 보이는 글은 받지 않는다 */
+const cleanWords = (text: string) => (privateText(text) ? "" : clean(text));
+
+/** 공유 주소의 코드를 읽는다. 메신저가 뒤에 붙인 글자는 떼고, 남이 적은 글에서 숨은 글자를 뺀다 */
+export function readCode(text: string | undefined): SharedRoadmap | null {
+  const s = decodeShare(/^[\w-]*/.exec(text ?? "")![0]);
+  if (!s) return null;
+  // 고친 내용으로 다시 만들어야 저장한 것과 id가 같다
+  return decodeShare(encodeShare({ ...s, name: cleanWords(s.name), note: cleanWords(s.note), extra: s.extra.map((e) => ({ ...e, name: clean(e.name) || "이름 없는 과목" })) }));
+}
+
+/* ───────── 화면에서 같이 쓰는 것 ───────── */
+
+/** 같은 단추를 바로 이어 누른 것인지. 「담기」 자리에 「되돌리기」가 들어서는 곳에서 두 번 누르기를 한 번으로 친다 */
+export function useQuick(): (key: string) => boolean {
+  const last = useRef({ key: "", at: 0 });
+  return (key) => {
+    const now = Date.now();
+    const quick = last.current.key === key && now - last.current.at < 600;
+    last.current = { key, at: now };
+    return quick;
+  };
+}
+
+/** 가운뎃점으로 잇는 짧은 말. 줄은 가운뎃점 뒤에서만 바뀐다 */
+export function Dots({ parts }: { parts: string[] }) {
+  return (
+    <>
+      {parts.map((p, i) => (
+        <Fragment key={i}>
+          {i > 0 && " · "}
+          <span className="pr-seg">{p}</span>
+        </Fragment>
+      ))}
+    </>
+  );
+}
 
 /* ───────── 로드맵 하나 ───────── */
 
@@ -22,7 +64,7 @@ export function roadOf(s: SharedRoadmap): Road {
 }
 
 export const refsOf = (s: SharedRoadmap): TrackRef[] => [s.track1, s.track2].flatMap((id) => trackOf(id) ?? []);
-export const entryText = (s: SharedRoadmap) => `${s.entry}학번`;
+export const entryText = (s: SharedRoadmap) => entryName(s.entry);
 
 /** 「3학년 1학기」「초과 1학기」 */
 export const longTerm = (i: number) => (i < REGULAR ? `${Math.floor(i / 2) + 1}학년 ${(i % 2) + 1}학기` : `초과 ${i - REGULAR + 1}학기`);
@@ -59,10 +101,17 @@ export function rankPeers(student: Student, list: SharedRoadmap[]): Ranked[] {
 
 const isFree = (b: RoadBar) => b.id.startsWith("free");
 export const sumCredits = (list: { credits: number }[]) => list.reduce((acc, c) => acc + c.credits, 0);
+/** 이 로드맵에서 센 과목들의 학점. 이름이 같아도 학번에 따라 학점이 다른 과목이 있다 (AI와 SW기초 2학점, 3학점) */
+export function creditsIn(road: Road, list: { name: string }[]): number {
+  const names = new Set(list.map((c) => normName(c.name)));
+  return sumCredits(road.stops.flatMap((s) => s.groups.flatMap((g) => g.bars.filter((b) => !isFree(b) && names.has(normName(b.name))))));
+}
 
 export interface AreaSide {
   /** 트랙 이름 */
   track?: string;
+  /** 그 사람의 제1트랙인지 제2트랙인지 */
+  slot?: 1 | 2;
   have: number;
   need?: number;
 }
@@ -82,7 +131,7 @@ export function areaRows(mine: Road, theirs: Road): AreaRow[] {
   };
   const track = (road: Road, key: "t1" | "t2"): AreaSide | null => {
     const a = area(road, key);
-    return a ? { track: a.note, have: a.have, need: a.need } : null;
+    return a ? { track: a.note, slot: key === "t1" ? 1 : 2, have: a.have, need: a.need } : null;
   };
   const [m1, m2, p1, p2] = [track(mine, "t1"), track(mine, "t2"), track(theirs, "t1"), track(theirs, "t2")];
   const straight = m1?.track === p1?.track || (!!m2 && m2.track === p2?.track);
@@ -180,18 +229,9 @@ export function picksOf(app: App, pair: RoadPair, kept: ReadonlySet<string>): Pi
     .sort((a, b) => PICK_ORDER[a.course.category] - PICK_ORDER[b.course.category] || a.theirs - b.theirs || a.course.name.localeCompare(b.course.name, "ko"));
 }
 
-/** 스토어가 돌려주는 이유(해요체)를 화면의 합니다체로 바꾼다 */
-const plain = (why: string) =>
-  why
-    .replace(/열려요/g, "열립니다")
-    .replace(/있어요/g, "있습니다")
-    .replace(/이에요/g, "입니다")
-    .replace(/못했어요/g, "못했습니다");
-
 /** 지금 학기 뒤의 학기에 담는다. 상대가 듣는 학기를 먼저 보고 안 되면 앞에서부터 찾는다 */
 export function addAfterNow(app: App, pick: Pick): { semester: number } | { why: string } {
   const after = app.plans.map((_, i) => i).filter((i) => i > app.current);
-  if (after.length === 0) return { why: "지금 학기 뒤에 남은 학기가 없습니다." };
   const order = [...after.filter((i) => i === pick.theirs), ...after.filter((i) => i !== pick.theirs)];
   let first = "";
   let full = "";
@@ -202,7 +242,7 @@ export function addAfterNow(app: App, pick: Pick): { semester: number } | { why:
     // 열리는 학기인데 자리가 없는 것이 진짜 이유다
     if (!pick.course.term || pick.course.term === app.calOf(i).term) full ||= why;
   }
-  return { why: plain(full || first) };
+  return { why: full || first };
 }
 
 export { pairRoads, viewOfShare };

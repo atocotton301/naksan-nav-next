@@ -6,9 +6,10 @@ import type { SharedRoadmap } from "../lib/share";
 import { TRACK_GROUPS, trackOf, useApp } from "../state/store";
 import { Icon } from "../ui/icons";
 import { Button, Empty, Note, PageTools, Panel } from "../ui/kit";
+import { CourseName } from "../ui/words";
 import { SAMPLE_NOTE } from "./peers-compare";
-import { AreaTotals, TermStack } from "./peers-charts";
-import { closeLabel, ENTRIES, entryText, pairRoads, rankPeers, refsOf, roadOf, whenText, type Ranked } from "./peers-data";
+import { AreaTotals, PlanKey, TermStack } from "./peers-charts";
+import { closeLabel, Dots, ENTRIES, entryText, pairRoads, rankPeers, refsOf, roadOf, whenText, type Ranked } from "./peers-data";
 import { ShareButton } from "./ShareDialog";
 
 const FIRST = 5;
@@ -43,11 +44,16 @@ function Row({ peer, mine, onDrop }: { peer: SharedRoadmap; mine: Road; onDrop?:
           {refs.map((r, i) => (
             <span key={r.track.id} className={mineIds.includes(r.track.id) ? "is-mine" : undefined}>
               {i > 0 && <i aria-hidden="true">+</i>}
-              {r.track.name}
+              <CourseName name={r.track.name} />
             </span>
           ))}
         </p>
-        {(peer.sample || peer.note) && <p className="pr-row__sub">{peer.sample ? `관심 분야 ${peer.sample.interests.join(" · ")}` : `“${peer.note}”`}</p>}
+        {peer.sample && (
+          <p className="pr-row__sub">
+            관심 분야 <Dots parts={peer.sample.interests} />
+          </p>
+        )}
+        {peer.note && <p className="pr-row__sub">“{peer.note}”</p>}
         <AreaTotals road={road} />
       </div>
       <TermStack road={road} />
@@ -56,7 +62,7 @@ function Row({ peer, mine, onDrop }: { peer: SharedRoadmap; mine: Road; onDrop?:
         <b>{same}개</b>
       </p>
       <div className="pr-row__act">
-        <a className="btn btn--sm" href={`#/road/peers/${peer.id}`} aria-label={`${name}, ${entryText(peer)} ${refs.map((r) => r.track.name).join(", ")} 로드맵과 비교`}>
+        <a className="btn btn--sm" href={`#/road/peers/${peer.id}`} aria-label={`${name === entryText(peer) ? "" : `${name}, `}${entryText(peer)} ${refs.map((r) => r.track.name).join(", ")} 로드맵과 비교`}>
           비교
           <Icon name="right" />
         </a>
@@ -75,7 +81,9 @@ function RowHead() {
     <div className="pr-row pr-row--hd" aria-hidden="true">
       <span>학번</span>
       <span>트랙과 관심 분야</span>
-      <span>학기별 학점</span>
+      <span className="pr-tot">
+        학기별 학점 <PlanKey />
+      </span>
       <span>같은 과목</span>
       <span />
     </div>
@@ -140,8 +148,8 @@ export function PeerList({ received, onDrop, picked, onPick }: { received: Share
                 const n = e ? count(e) : ofTrack.length;
                 return (
                   <button key={e} type="button" aria-pressed={entry === e} aria-label={`${e ? `${e}학번` : "전체"} ${n}개`} onClick={() => onPick({ ...picked, entry: e, shown: FIRST })}>
-                    <b>{e || "전체"}</b>
-                    <small>{n}</small>
+                    <b>{e ? `${e}학번` : "전체"}</b>
+                    <small>{n}개</small>
                   </button>
                 );
               })}

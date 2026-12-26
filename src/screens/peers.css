@@ -40,10 +40,9 @@
   justify-content: center;
   align-content: center;
   flex-wrap: wrap;
-  gap: 0 6px;
   min-width: 0;
-  min-height: 42px;
-  padding: 9px 0;
+  min-height: 52px;
+  padding: 6px 0;
   border: 0;
   border-left: 1px solid var(--line);
   background: none;
@@ -65,6 +64,7 @@
   font-weight: 500;
 }
 .pr-years small {
+  flex-basis: 100%;
   font-size: var(--fs-1);
   font-weight: 400;
   color: var(--ink-3);
@@ -113,6 +113,12 @@
   font-size: var(--fs-1);
   font-weight: 500;
   color: var(--ink-2);
+}
+.pr-row--hd .pr-tot {
+  font-weight: 500;
+}
+.pr-row--hd .pr-tot .is-plan {
+  font-weight: 400;
 }
 .pr-row--hd > :nth-child(4) {
   text-align: right;
@@ -174,6 +180,11 @@
   border-radius: 2px;
   background: var(--a2);
 }
+/* 계획 학기는 옅은 칸이다 */
+.pr-tot .is-plan i {
+  border: 1px solid var(--a2);
+  background: var(--a3);
+}
 .pr-tot b {
   font-weight: 700;
   color: var(--ink);
@@ -231,16 +242,23 @@
   flex: 1 1 0;
   display: flex;
   flex-direction: column-reverse;
-  gap: 1px;
 }
+/* 칸 사이의 흰 줄은 칸 안에 그린다. 틈을 따로 두면 같은 17학점도 칸이 많은 쪽이 높아진다 */
 .pr-stack__bar i {
   flex: none;
-  min-height: 2px;
+  box-sizing: border-box;
+  border-top: 1px solid var(--white);
   background: var(--a2);
 }
-.pr-stack__bar .is-plan {
+.pr-stack__bar i:last-child {
+  border-top: 0;
+}
+.pr-stack__bar i.is-plan {
   border: 1px solid var(--a2);
   background: var(--a3);
+}
+.pr-stack__bar i.is-plan:not(:last-child) {
+  border-top: 0;
 }
 .pr-stack__bar i:last-child {
   border-radius: 3px 3px 0 0;
@@ -268,6 +286,12 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 12px;
+}
+
+/* 가운뎃점으로 잇는 말 한 토막. 토막 안에서는 줄이 바뀌지 않는다 */
+.pr-seg {
+  display: inline-block;
+  max-width: 100%;
 }
 
 /* ───────── 비교: 위 줄 ───────── */
@@ -364,6 +388,15 @@
   font-size: var(--fs-1);
   color: var(--ink-3);
 }
+.pr-word {
+  font-size: var(--fs-2);
+  text-align: center;
+}
+.pr-word small {
+  margin-right: 4px;
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
 .pr-venn svg {
   margin: 0 auto;
 }
@@ -421,7 +454,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 8px;
+  gap: 0 10px;
   margin-bottom: 4px;
   font-size: var(--fs-1);
   color: var(--ink-2);
@@ -624,7 +657,6 @@
   gap: 5px;
 }
 .pr-term td {
-  position: relative;
   font-size: var(--fs-2);
   line-height: 1.4;
 }
@@ -688,10 +720,7 @@
   margin-right: 5px;
   border-radius: 2px;
 }
-/* 담은 과목이 없는 쪽은 빈 칸을 칸 높이만큼 그린다 */
-.pr-term .pr-none {
-  position: absolute;
-  inset: 6px 3px 0 0;
+.pr-none {
   display: grid;
   place-items: center;
   min-height: 40px;
@@ -699,9 +728,6 @@
   border-radius: var(--r-ctl);
   font-size: var(--fs-1);
   color: var(--ink-3);
-}
-.pr-term td + td .pr-none {
-  inset: 6px 0 0 3px;
 }
 
 /* ───────── 비교: 상대만 담은 과목 ───────── */
@@ -817,6 +843,10 @@
   grid-template-columns: 76px minmax(0, 1fr);
   gap: 8px;
 }
+.pr-dlg__what dd ul {
+  display: grid;
+  gap: 2px;
+}
 .pr-dlg__what dt {
   color: var(--ink-3);
 }
@@ -845,7 +875,12 @@
   .cols.pr-charts {
     grid-template-columns: minmax(0, 1fr);
   }
-  .pr-row--hd {
+  /* 표 머리는 작은 그래프의 색 설명만 남긴다 */
+  .pr-row.pr-row--hd {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px 12px;
+  }
+  .pr-row--hd > :not(.pr-tot) {
     display: none;
   }
   /* 한 줄을 세 층으로 쌓는다: 학번과 같은 과목 수, 트랙, 그래프와 비교 버튼 */
@@ -904,10 +939,6 @@
   .pr-years {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .pr-years button {
-    flex-wrap: nowrap;
-    gap: 0 4px;
-  }
   .pr-years button:nth-child(5) {
     border-left: 0;
   }
@@ -943,7 +974,8 @@
   .pr-side__n span {
     display: block;
   }
-  .pr-tot {
+  .pr-row__what .pr-tot,
+  .pr-dlg .pr-tot {
     display: grid;
     grid-template-columns: repeat(2, auto);
     justify-content: start;
