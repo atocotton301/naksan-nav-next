@@ -1,8 +1,8 @@
 // 화면의 표와 그래프가 같이 쓰는 값. 스토어(useApp)가 계산해 둔 값을 표와 그래프가 쓰기 좋은 모양으로 꺼내기만 한다.
 // 여기서 새로 세는 것은 없다. 더하기와 빼기뿐이다. 표와 그래프는 이 파일의 같은 함수에서 값을 받아야 숫자가 어긋나지 않는다.
-import type { App } from "../state/store";
 import type { Category } from "../types";
 import { STUDY_LABELS } from "./leave";
+import type { PlanView } from "./planView";
 import { REQ, type Progress, type RequirementStatus, type TrackProgress } from "./requirements";
 
 /* ───────── 이수구분 ───────── */
@@ -63,7 +63,7 @@ function split(done: Progress, now: Progress, plan: Progress): CreditSplit {
 }
 
 /** 졸업학점 */
-export const creditSplit = (app: App): CreditSplit => split(app.statusDone.totalCredits, app.statusNow.totalCredits, app.statusPlan.totalCredits);
+export const creditSplit = (app: PlanView): CreditSplit => split(app.statusDone.totalCredits, app.statusNow.totalCredits, app.statusPlan.totalCredits);
 
 /** 막대에 그릴 길이. 기준을 넘는 학점은 기준에서 자른다 (숫자는 자르지 않고 그대로 적는다) */
 export function barParts(s: CreditSplit): { done: number; now: number; plan: number; rest: number } {
@@ -107,7 +107,7 @@ const verdictOf = (s: CreditSplit): ReqVerdict => (s.have >= s.need ? "met" : s.
  * 순서: 졸업학점, 제1트랙(전공 합계, 전공기초, 전공필수), 제2트랙, 교양(필수교양, 선택필수교양 학점, 선택필수교양 분야 수).
  * 선택필수교양은 기준이 0이면 줄을 두지 않는다. 제2트랙을 고르지 않았으면 「전공 합계」 한 줄만 둔다 (트랙 하나의 전공 학점이 통째로 남아 있다).
  */
-export function requirementItems(app: App): RequirementItem[] {
+export function requirementItems(app: PlanView): RequirementItem[] {
   const { student, statusDone: d, statusNow: n, statusPlan: p } = app;
   const item = (more: Omit<RequirementItem, keyof CreditSplit | "verdict">, pick: (s: RequirementStatus) => Progress): RequirementItem => {
     const s = split(pick(d), pick(n), pick(p));
@@ -198,10 +198,9 @@ export interface TermDatum {
 }
 
 /** 학기마다 한 줄. 학기 수는 초과학기를 더한 만큼이다 (8~12) */
-export function termData(app: App): TermDatum[] {
-  const { saved } = app;
+export function termData(app: PlanView): TermDatum[] {
   let cumulative = 0;
-  return saved.plans.map((p, index) => {
+  return app.plans.map((p, index) => {
     const credits = zeroCats();
     const counts = zeroCats();
     const list = app.coursesOf(index);
@@ -224,7 +223,7 @@ export function termData(app: App): TermDatum[] {
       year: cal.year,
       term: cal.term,
       calText: `${cal.year}년 ${cal.term}학기`,
-      state: index < saved.current ? "done" : index === saved.current ? "now" : "plan",
+      state: index < app.current ? "done" : index === app.current ? "now" : "plan",
       extra,
       credits,
       counts,
@@ -312,14 +311,14 @@ export interface StudentFacts {
  * 학생 띠에 적는 값. 휴학 학기 수는 적지 않는다: 앱이 받는 값이 아니고 학번과 지금 학기의 달력 차이로는 알 수 없다
  * (초과학기, 재입학, 시작 화면의 기본값으로도 차이가 난다).
  */
-export function studentFacts(app: App, terms: TermDatum[] = termData(app)): StudentFacts {
-  const { saved, student } = app;
-  const now = terms[saved.current];
-  const [grade, half] = app.labelOf(saved.current).split("-");
+export function studentFacts(app: PlanView & { saved?: { demo?: boolean } }, terms: TermDatum[] = termData(app)): StudentFacts {
+  const { student } = app;
+  const now = terms[app.current];
+  const [grade, half] = app.labelOf(app.current).split("-");
   return {
-    idText: `${saved.studentId.slice(0, 2)}학번`,
-    nowLabel: app.labelOf(saved.current),
-    nowLong: half ? `${grade}학년 ${half}학기` : app.labelOf(saved.current),
+    idText: `${String(student.entryYear % 100).padStart(2, "0")}학번`,
+    nowLabel: app.labelOf(app.current),
+    nowLong: half ? `${grade}학년 ${half}학기` : app.labelOf(app.current),
     nowCal: now ? `${now.year}-${now.term}` : "",
     track1: student.track1.track.name,
     track2: student.track2?.track.name ?? null,
@@ -327,6 +326,6 @@ export function studentFacts(app: App, terms: TermDatum[] = termData(app)): Stud
     doneCount: terms.filter((t) => t.state === "done").length,
     leftCount: terms.filter((t) => t.state === "plan").length,
     extraCount: terms.filter((t) => t.extra).length,
-    demo: !!saved.demo,
+    demo: !!app.saved?.demo,
   };
 }

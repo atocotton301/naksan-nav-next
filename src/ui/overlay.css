@@ -243,7 +243,8 @@
 
 @media (min-width: 900px) and (max-width: 1199px) {
   .gnb a {
-    padding: 0 12px;
+    padding: 0 9px;
+    font-size: var(--fs-2);
   }
   .hd__side .univ {
     display: none;
@@ -256,8 +257,9 @@
   .stu__edit {
     margin-left: auto;
   }
-  .gnb a {
-    font-size: var(--fs-1);
+  /* 여섯 칸을 글 길이만큼 나눈다. 똑같이 나누면 긴 이름이 칸을 넘친다 */
+  .gnb {
+    grid-auto-columns: auto;
   }
 }
 @media (max-width: 374px) {

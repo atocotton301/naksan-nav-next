@@ -1,19 +1,62 @@
-// 로드맵. 입학부터 졸업까지를 한 화면에 그린다. 위는 학기를 잇는 길, 아래는 영역별 표다.
+// 로드맵. 「내 로드맵」은 입학부터 졸업까지를 한 화면에 그리고, 「로드맵 비교」는 예시나 공유받은 로드맵과 나란히 본다.
 // 보기만 하는 화면이다. 과목을 담고 옮기는 일은 학업계획에서, 남은 학기를 채우는 일은 자동 설계에서 한다.
 import "./road.css";
 import { useMemo } from "react";
-import { studentFacts } from "../lib/chartData";
-import { AREA_LABEL, roadData } from "../lib/roadmapData";
+import { AREA_LABEL, roadData, type Road as RoadData } from "../lib/roadmapData";
+import { useHashParts } from "../lib/route";
 import { useApp } from "../state/store";
 import { Button, Notes, PageTools, Panel } from "../ui/kit";
+import { Peers } from "./Peers";
+import { RoadFlow } from "./road-flow";
 import { RoadLanes } from "./road-lanes";
-import { RoadPath } from "./road-path";
+import { ShareButton } from "./ShareDialog";
+
+/** 상자 색과 모양의 뜻. 이수체계도와 영역별 표가 같이 쓴다 */
+export function RoadKey({ road, marks }: { road: RoadData; marks?: boolean }) {
+  return (
+    <ul className="rd-key" aria-label="상자 색과 모양">
+      {road.areas.map((a) => (
+        <li key={a.key} className={`rd-g--${a.key}`}>
+          <i aria-hidden="true" />
+          {AREA_LABEL[a.key]}
+        </li>
+      ))}
+      <li>
+        <i className="is-dash" aria-hidden="true" />
+        계획
+      </li>
+      {marks && (
+        <li>
+          <i className="is-mark" aria-hidden="true" />
+          졸업요건 충족
+        </li>
+      )}
+    </ul>
+  );
+}
 
 export function Road() {
+  const [head, sub] = useHashParts();
+  const peers = head === "r" || sub === "peers";
+  return (
+    <>
+      <nav className="tabs rd-tabs" aria-label="로드맵 보기">
+        <a href="#/road" aria-current={peers ? undefined : "page"}>
+          내 로드맵
+        </a>
+        <a href="#/road/peers" aria-current={peers ? "page" : undefined}>
+          로드맵 비교
+        </a>
+      </nav>
+      {peers ? <Peers /> : <MyRoad />}
+    </>
+  );
+}
+
+function MyRoad() {
   const app = useApp();
   const road = useMemo(() => roadData(app), [app]);
-  const { idText } = studentFacts(app);
-  const { split, grad, areas } = road;
+  const { split, grad } = road;
   const left = road.stops.some((s) => s.state === "plan" && s.total === 0);
 
   return (
@@ -30,39 +73,19 @@ export function Road() {
           <Button icon="plan" href="#/plan">
             과목 담기
           </Button>
+          <ShareButton />
         </div>
       </PageTools>
 
       <Panel title="졸업까지의 로드맵" icon="map" className="rd-panel">
-        <RoadPath road={road} entry={idText} />
-        <ul className="rd-key" aria-label="영역 색">
-          {areas.map((a) => (
-            <li key={a.key} className={`rd-g--${a.key}`}>
-              <i aria-hidden="true" />
-              {AREA_LABEL[a.key]}
-              {a.note && <small>{a.note}</small>}
-            </li>
-          ))}
-        </ul>
+        <RoadFlow road={road} />
+        <RoadKey road={road} />
       </Panel>
 
       {split.total > 0 && (
         <Panel title="영역별 로드맵" icon="columns" className="rl-panel">
           <RoadLanes road={road} />
-          <ul className="rd-key" aria-label="막대 모양">
-            <li>
-              <i className="is-fill" aria-hidden="true" />
-              이수 · 수강 중
-            </li>
-            <li>
-              <i className="is-dash" aria-hidden="true" />
-              계획
-            </li>
-            <li>
-              <i className="is-mark" aria-hidden="true" />
-              졸업요건 충족
-            </li>
-          </ul>
+          <RoadKey road={road} marks />
         </Panel>
       )}
 

@@ -1,4 +1,4 @@
-/* 로드맵 화면. 길 그림(.rd)과 영역별 표(.rl).
+/* 로드맵 화면. 이수체계도(.rf)와 영역별 표(.rl).
    영역 색은 남색과 파랑, 청록, 회청색 네 가지이고 영역마다 진한 색(이름 칸) / 본색(막대) / 옅은 색(계획)을 쓴다. 흰 글자 대비는 모두 4.5 이상이다. */
 .rd-panel,
 .rl-panel {
@@ -42,223 +42,323 @@
   --a3: var(--gen-3);
 }
 
-/* ───────── 길 ───────── */
-.rd {
+/* ───────── 이수체계도 ───────── */
+.rd-g--trunk {
+  --a1: #34465e;
+}
+.rf {
   position: relative;
-}
-.rd-svg {
-  display: block;
-  overflow: visible;
-}
-.rd-line {
-  fill: none;
-  stroke-linecap: butt;
-  stroke-linejoin: round;
-}
-.rd-line--left {
-  stroke: var(--road-left);
-}
-.rd-line--past {
-  stroke: var(--navy);
-}
-.rd-dash {
-  fill: none;
-  stroke: var(--white);
-  stroke-width: 2;
-  stroke-dasharray: 9 8;
-}
-.rd-stem {
-  fill: none;
-  stroke: var(--road-left);
-  stroke-width: 2;
-}
-.rd-stem.is-past {
-  stroke: var(--navy);
-}
-.rd-pin circle {
-  fill: var(--white);
-  stroke: var(--navy);
-  stroke-width: 3;
-}
-.rd-pin text {
-  font-size: var(--fs-1);
-  font-weight: 700;
-  fill: var(--navy);
-  font-variant-numeric: tabular-nums;
-}
-.rd-pin.is-now circle {
-  fill: var(--accent);
-  stroke: var(--white);
-}
-.rd-pin.is-now .rd-pin__ring {
-  fill: var(--accent);
-  stroke: none;
-  opacity: 0.25;
-}
-.rd-pin.is-now text {
-  fill: var(--white);
-}
-.rd-pin.is-left circle {
-  stroke: #7f9cc4;
-}
-.rd-pin.is-left text {
-  fill: var(--ink-2);
-}
-.rd-sum,
-.rd-end {
-  font-size: var(--fs-1);
-  fill: var(--ink-3);
-  font-variant-numeric: tabular-nums;
-}
-.rd-goal circle {
-  fill: var(--white);
-  stroke: #7f9cc4;
-  stroke-width: 3;
-}
-.rd-goal path {
-  fill: #7f9cc4;
-}
-.rd-goal.is-on circle {
-  fill: var(--blue);
-  stroke: var(--white);
-}
-.rd-goal.is-on path {
-  fill: var(--white);
-}
-.rd-stops {
-  display: contents;
-}
-
-/* 학기 칸 */
-.rd-card {
-  position: relative;
-  height: 100%;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-box);
-  background: var(--white);
-}
-.rd-card.is-now {
-  border-color: var(--accent);
-  background: var(--soft);
-}
-.rd-card.is-plan {
-  border-style: dashed;
-  border-color: #9db4d3;
-}
-.rd-card__hd {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: var(--fs-2);
-}
-.rd-card__hd > b {
-  font-weight: 700;
-}
-.rd-card__state {
-  font-size: var(--fs-1);
-  color: var(--ink-3);
-}
-.is-now .rd-card__state {
-  font-weight: 700;
-  color: var(--blue);
-}
-.rd-card__cr {
-  margin-left: auto;
-  font-size: var(--fs-1);
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.rd-card__cr b {
-  font-size: var(--fs-3);
-  font-weight: 700;
-  color: var(--ink);
-}
-.rd-card__list {
   display: grid;
-  gap: 6px;
-  margin-top: 8px;
 }
-.rd-g {
-  position: relative;
-  padding-left: 11px;
-  font-size: var(--fs-1);
-  line-height: 1.5;
-}
-.rd-g::before {
-  content: "";
+.rf-svg {
   position: absolute;
   left: 0;
-  top: 3px;
-  bottom: 3px;
-  width: 4px;
-  border-radius: 2px;
-  background: var(--a2);
+  top: 0;
+  pointer-events: none;
 }
-.rd-g__name {
-  display: block;
+.rf-line {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.rf-line--trunk {
+  stroke: #6c80a0;
+}
+.rf-line--t1 {
+  stroke: var(--t1-2);
+}
+.rf-line--t2 {
+  stroke: var(--t2-2);
+}
+.rf-line--trunk.is-left {
+  stroke: #cfd8e5;
+}
+.rf-line--t1.is-left {
+  stroke: #b3c8e8;
+}
+.rf-line--t2.is-left {
+  stroke: #b5d8ec;
+}
+.rf-fork {
+  fill: var(--white);
+  stroke: #6c80a0;
+  stroke-width: 3;
+}
+.rf-fork.is-left {
+  stroke: #b7c4d6;
+}
+/* 입학과 졸업 */
+.rf-at {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.rf-end {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: 3px solid #b7c4d6;
+  border-radius: 50%;
+  background: var(--white);
+  font-size: var(--fs-1);
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.rf-end.is-on {
+  border-color: var(--navy);
+  background: var(--navy);
+  color: var(--white);
+}
+.rf-goal {
+  position: absolute;
+  white-space: nowrap;
+  color: var(--blue);
+}
+.rf-goal.is-lack {
+  color: var(--red);
+}
+/* 줄 이름 */
+.rf-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  font-size: var(--fs-1);
+  color: var(--ink-2);
+}
+.rf-name b {
+  font-size: var(--fs-2);
   font-weight: 700;
   color: var(--a1);
 }
-.rd-g__items {
-  color: var(--ink);
+.rf-cr {
+  font-variant-numeric: tabular-nums;
 }
-.rd-g__items {
+.rf-cr.is-lack {
+  font-weight: 700;
+  color: var(--red);
+}
+/* 상자 */
+.rf-cell {
+  position: relative;
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  min-width: 0;
+}
+.rf-box {
+  padding: 8px 9px;
+  border: 1px solid var(--a2);
+  border-radius: var(--r-ctl);
+  background: var(--a2);
+  color: var(--white);
+  font-size: var(--fs-1);
+  font-weight: 500;
+  line-height: 1.35;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
-.rd-dot {
-  color: var(--ink-3);
+.rf-box.is-plan {
+  border-style: dashed;
+  background: var(--a3);
+  color: var(--a1);
 }
-.rd-card__none {
-  margin-top: 6px;
+.rf-box > b {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+.rf-box ul {
+  display: grid;
+  gap: 5px;
+}
+.rf-none {
+  padding: 7px 8px;
+  border: 1px dashed #b7c4d6;
+  border-radius: var(--r-ctl);
+  background: var(--white);
   font-size: var(--fs-1);
+  text-align: center;
   color: var(--ink-3);
 }
-.rd-card__marks {
+.rf-met {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   font-size: var(--fs-1);
   font-weight: 700;
-  color: var(--blue);
+  white-space: nowrap;
+  color: var(--a1);
 }
-.rd-card__marks li {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-.rd-card__marks .i {
+.rf-met .i {
   width: 15px;
   height: 15px;
 }
-
-/* 가로 길 */
-.rd--wide {
-  display: grid;
-  column-gap: 0;
-}
-.rd-year {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin: 0 5px 10px;
-  padding: 7px 14px;
-  border-radius: var(--r-ctl);
-  color: var(--white);
-  font-size: var(--fs-2);
-}
-.rd-year b {
+.rf-term b,
+.rf-sum b {
   font-weight: 700;
 }
-.rd-year span {
+
+/* 왼쪽에서 오른쪽으로 */
+.rf--wide {
+  column-gap: 16px;
+}
+.rf-lane {
+  display: contents;
+}
+.rf-now {
+  margin: 0 -7px;
+  background: var(--soft);
+}
+.rf--wide > *,
+.rf--wide .rf-lane > * {
+  z-index: 1;
+}
+.rf--wide > .rf-now,
+.rf--wide > .rf-svg {
+  z-index: 0;
+}
+.rf-year {
+  margin: 0 -7px;
+  padding: 6px 0;
+  color: var(--white);
+  font-size: var(--fs-2);
+  font-weight: 700;
+  text-align: center;
+}
+.rf--wide .rf-term {
+  padding: 8px 0;
   font-size: var(--fs-1);
+  color: var(--ink-3);
+  text-align: center;
+  white-space: nowrap;
+}
+.rf--wide .rf-term b {
+  margin-right: 2px;
+  font-size: var(--fs-2);
+  color: var(--ink);
+}
+.rf--wide .rf-term.is-now,
+.rf--wide .rf-term.is-now b {
+  font-weight: 700;
+  color: var(--accent);
+}
+.rf--wide .rf-name {
+  grid-column: 1 / -1;
+  padding: 10px 0 6px;
+  border-top: 1px solid var(--line);
+}
+.rf--wide .rf-cell {
+  padding-bottom: 26px;
+}
+.rf--wide [data-lane],
+.rf--wide .rf-at {
+  margin-bottom: 26px;
+}
+.rf--wide .rf-met {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+}
+.rf--wide .rf-goal {
+  top: 48px;
+  right: -3px;
+}
+.rf-sum {
+  position: relative;
+  padding: 10px 0 2px;
+  font-size: var(--fs-1);
+  text-align: center;
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
+.rf-sum b {
+  font-size: var(--fs-3);
+  color: var(--ink);
+}
+.rf-sum span {
+  display: block;
+  color: var(--ink-3);
+}
+
+/* 위에서 아래로 */
+.rf--tall {
+  grid-template-columns: repeat(var(--rf-n), minmax(0, 1fr));
+  column-gap: 8px;
+}
+.rf--tall > *:not(.rf-svg) {
+  position: relative;
+  z-index: 1;
+}
+.rf-heads,
+.rf-rows,
+.rf-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+.rf--tall .rf-name {
+  flex-direction: column;
+  align-items: center;
+  align-content: start;
+  padding-bottom: 14px;
+  text-align: center;
+  word-break: keep-all;
+}
+.rf--tall > .rf-at {
+  padding-bottom: 22px;
+}
+.rf--tall .rf-goal {
+  top: 50px;
+}
+.rf-row {
+  padding-bottom: 22px;
+}
+.rf--tall .rf-term {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  grid-column: 1 / -1;
+  margin-bottom: 10px;
+  padding: 5px 10px;
+  border-radius: var(--r-ctl);
+  background: #e8eef6;
+  font-size: var(--fs-1);
+  color: var(--ink-2);
+}
+.rf--tall .rf-term > b {
+  font-size: var(--fs-2);
+  color: var(--ink);
+}
+.rf--tall .rf-term > span {
+  margin-left: auto;
+}
+.rf--tall .is-now .rf-term,
+.rf--tall .is-now .rf-term > b {
+  background: var(--accent);
+  color: var(--white);
+}
+.rf--tall .rf-cell {
+  align-content: start;
+  width: 100%;
+  max-width: 280px;
+  justify-self: center;
+}
+.rf--tall .rf-met {
+  flex-wrap: wrap;
+  padding: 1px 0;
+  background: var(--white);
+}
+@media (max-width: 719px) {
+  .rf-box {
+    padding: 7px;
+  }
+}
+
 .rd-year--0,
 .rl-year--0 {
   background: #032e6e;
@@ -279,67 +379,6 @@
 .rl-year--4 {
   background: #46525f;
 }
-.rd--wide .rd-svg {
-  grid-column: 1 / -1;
-}
-.rd--wide .rd-stops > li {
-  padding: 0 5px;
-}
-.rd--wide .rd-finish {
-  grid-column: 1 / -1;
-  justify-self: end;
-  margin: 10px 5px 0 0;
-}
-.rd-finish {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: var(--fs-2);
-  color: var(--ink-2);
-}
-.rd-finish b {
-  font-size: var(--fs-3);
-  font-weight: 700;
-  color: var(--blue);
-}
-.rd-finish b.is-lack {
-  color: var(--red);
-}
-
-/* 세로 길 */
-.rd--tall .rd-svg {
-  position: absolute;
-  left: 0;
-  top: 0;
-}
-.rd--tall .rd-stops {
-  display: grid;
-  gap: 12px;
-}
-.rd--tall .rd-stops > li,
-.rd--tall .rd-finish,
-.rd-start {
-  margin-left: 96px;
-}
-.rd--tall .rd-stops > li {
-  min-height: 92px;
-}
-.rd--tall .rd-card {
-  height: auto;
-}
-.rd-start {
-  padding-bottom: 8px;
-  font-size: var(--fs-1);
-  color: var(--ink-3);
-}
-.rd--tall .rd-finish {
-  flex-direction: column;
-  gap: 0;
-  min-height: 52px;
-  margin-top: 28px;
-  padding-left: 12px;
-}
-
 .rd-key {
   display: flex;
   flex-wrap: wrap;
@@ -597,7 +636,7 @@
 }
 
 @media print {
-  /* 길은 화면 폭에 맞춰 잰 그림이라 종이에는 표만 찍는다 */
+  /* 이수체계도는 화면 폭에 맞춰 잰 그림이라 종이에는 표만 찍는다 */
   .rd-panel {
     display: none;
   }
@@ -606,5 +645,15 @@
   }
   .rl {
     min-width: 0;
+  }
+}
+
+/* 내 로드맵 / 로드맵 비교 */
+.rd-tabs {
+  max-width: 420px;
+}
+@media (max-width: 719px) {
+  .rd-tabs {
+    max-width: none;
   }
 }

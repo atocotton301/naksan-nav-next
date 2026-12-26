@@ -1320,7 +1320,11 @@ svg {
   flex-wrap: wrap;
   border-bottom: 1px solid var(--line);
 }
-.tabs button {
+.tabs button,
+.tabs a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex: 1 1 0;
   min-width: 0;
   min-height: 44px;
@@ -1332,10 +1336,12 @@ svg {
   font-weight: 500;
   color: var(--ink-2);
 }
-.tabs button:hover {
+.tabs button:hover,
+.tabs a:hover {
   color: var(--blue);
 }
 .tabs button[aria-pressed="true"],
+.tabs a[aria-current],
 .tabs button[aria-selected="true"] {
   border-bottom-color: var(--blue);
   font-weight: 700;

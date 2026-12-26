@@ -1,8 +1,8 @@
 // 로드맵 화면의 자료. 학기 줄은 chartData의 termData를 그대로 쓰고 여기서는 과목을 영역으로 묶고 요건이 채워지는 학기를 찾는다.
 // 요건이 채워지는 학기는 학기 끝마다 lib/requirements의 evaluate를 다시 돌려서 찾는다. 새로 정한 기준은 없다.
-import type { App } from "../state/store";
 import type { Category, Course } from "../types";
 import { creditSplit, requirementItems, termData, verdictCounts, type CreditSplit, type TermDatum } from "./chartData";
+import type { PlanView } from "./planView";
 import { evaluate, isMet, type Progress, type RequirementStatus } from "./requirements";
 
 export type AreaKey = "lib" | "t1" | "t2" | "gen";
@@ -31,6 +31,9 @@ export interface RoadArea {
   label: string;
   /** 트랙 이름 */
   note?: string;
+  /** 계획까지 넣은 학점과 기준. 트랙만 기준이 하나로 있다 */
+  have: number;
+  need?: number;
   lanes: RoadLane[];
 }
 
@@ -63,7 +66,7 @@ export const AREA_LABEL: Record<AreaKey, string> = { lib: "교양", t1: "제1트
 const FREE = "자유 선택";
 
 /** 요건 묶음마다 처음 채워지는 학기. 끝까지 못 채우면 넣지 않는다 */
-function findMarks(app: App, count: number): RoadMark[] {
+function findMarks(app: PlanView, count: number): RoadMark[] {
   const both = (s: RequirementStatus, slot: 1 | 2): Progress[] => {
     const t = slot === 1 ? s.track1 : s.track2;
     return t ? [t.total, t.basic, t.required] : [];
@@ -85,7 +88,7 @@ function findMarks(app: App, count: number): RoadMark[] {
   });
 }
 
-export function roadData(app: App): Road {
+export function roadData(app: PlanView): Road {
   const terms = termData(app);
   const n = terms.length;
   const items = requirementItems(app);
@@ -114,7 +117,7 @@ export function roadData(app: App): Road {
   general.total = general.cells.flat().reduce((acc, b) => acc + b.credits, 0);
 
   const { track1, track2 } = app.student;
-  const areas: RoadArea[] = [
+  const areas = ([
     {
       key: "lib",
       label: AREA_LABEL.lib,
@@ -126,7 +129,7 @@ export function roadData(app: App): Road {
     { key: "t1", label: AREA_LABEL.t1, note: track1.track.name, lanes: major(1) },
     ...(track2 ? [{ key: "t2" as const, label: AREA_LABEL.t2, note: track2.track.name, lanes: major(2) }] : []),
     { key: "gen", label: AREA_LABEL.gen, lanes: [general] },
-  ];
+  ] as Omit<RoadArea, "have">[]).map((a): RoadArea => ({ ...a, have: a.lanes.reduce((acc, l) => acc + l.total, 0), need: needOf.get(`${a.key}-total`)?.need }));
 
   const marks = findMarks(app, n);
   const stops: RoadStop[] = terms.map((t) => ({
@@ -143,6 +146,6 @@ export function roadData(app: App): Road {
     marks,
     split: creditSplit(app),
     lackCount,
-    grad: lackCount === 0 && app.lastPlanned >= app.saved.current ? app.gradOf(app.lastPlanned) : null,
+    grad: lackCount === 0 && app.lastPlanned >= app.current ? app.gradOf(app.lastPlanned) : null,
   };
 }

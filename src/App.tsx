@@ -8,23 +8,27 @@ import { Compare } from "./screens/Compare";
 import { Home } from "./screens/Home";
 import { Me } from "./screens/Me";
 import { Road } from "./screens/Road";
+import { SharedOnly } from "./screens/Peers";
+import { Talk } from "./screens/Talk";
 import { Roadmap } from "./screens/Roadmap";
 import { Setup } from "./screens/Setup";
 import { REGULAR, useApp, useRoot } from "./state/store";
 import { Guide, guideSeen, markGuideSeen, type GuideStep } from "./ui/Guide";
 import { Icon, Mark } from "./ui/icons";
+import { hashParts, useHashParts } from "./lib/route";
 import { PAGE_SLOT } from "./ui/kit";
 import { TermDialog } from "./ui/TermDialog";
 
-export type Route = "home" | "road" | "plan" | "auto" | "compare" | "me" | "basis";
+export type Route = "home" | "road" | "plan" | "auto" | "compare" | "talk" | "me" | "basis";
 
 /** menu가 false인 쪽은 가로 메뉴에 넣지 않는다. 내 정보는 머리의 사람 칩으로, 계산 근거는 바닥의 링크로 간다 */
-const ROUTES: { id: Route; label: string; menu?: false }[] = [
-  { id: "home", label: "학업 현황" },
+const ROUTES: { id: Route; label: string; short?: string; menu?: false }[] = [
+  { id: "home", label: "학업 현황", short: "현황" },
   { id: "road", label: "로드맵" },
-  { id: "plan", label: "학업계획" },
+  { id: "plan", label: "학업계획", short: "계획" },
   { id: "auto", label: "자동 설계" },
   { id: "compare", label: "트랙 비교" },
+  { id: "talk", label: "커뮤니티" },
   { id: "me", label: "내 정보", menu: false },
   { id: "basis", label: "계산 근거", menu: false },
 ];
@@ -40,7 +44,9 @@ const SCHOOL_LINKS: [label: string, href: string][] = [
 ];
 
 const parse = (): Route => {
-  const id = window.location.hash.replace(/^#\/?/, "");
+  const [id] = hashParts();
+  // 공유 주소(#/r/…)는 로드맵 화면이 연다
+  if (id === "r") return "road";
   return ROUTES.some((r) => r.id === id) ? (id as Route) : "home";
 };
 
@@ -107,7 +113,14 @@ function Frame({
             <nav className="gnb" aria-label="주 메뉴">
               {ROUTES.filter((r) => r.menu !== false).map((r) => (
                 <a key={r.id} href={`#/${r.id}`} data-guide={r.id} aria-current={r.id === route ? "page" : undefined}>
-                  {r.label}
+                  {r.short ? (
+                    <>
+                      <span className="only-w">{r.label}</span>
+                      <span className="only-n">{r.short}</span>
+                    </>
+                  ) : (
+                    r.label
+                  )}
                 </a>
               ))}
             </nav>
@@ -291,6 +304,7 @@ function Shell() {
       {route === "plan" && <Roadmap />}
       {route === "auto" && <AutoPlan />}
       {route === "compare" && <Compare />}
+      {route === "talk" && <Talk />}
       {route === "me" && <Me />}
       {route === "basis" && <Basis />}
       {guide !== null && term === null && (
@@ -322,6 +336,7 @@ function Shell() {
 export function App() {
   const { app } = useRoot();
   const route = useRoute();
+  const shared = useHashParts()[0] === "r";
   const ready = !!app;
   // 시작 화면을 거쳐 들어왔는지. 저장된 자료로 바로 열렸으면 false다 (새로 고친 자리를 그대로 둔다).
   const fromSetup = useRef(!ready);
@@ -338,14 +353,21 @@ export function App() {
   }, [ready]);
   // 학생 정보가 없으면 주소를 첫 화면으로 맞춘다 (내 정보에서 모두 지운 뒤 다시 시작하면 학업 현황으로 들어온다). 뒤로 가기에 남지 않게 바꿔 끼운다.
   useEffect(() => {
-    if (!ready && route !== "home" && route !== "basis") window.location.replace("#/home");
-  }, [ready, route]);
+    if (!ready && !shared && route !== "home" && route !== "basis") window.location.replace("#/home");
+  }, [ready, route, shared]);
   if (app) return <Shell />;
   // 계산 근거는 학생 정보를 넣기 전에도 볼 수 있다.
   if (route === "basis")
     return (
       <Frame route="basis" setup title={labelOfRoute("basis")}>
         <Basis />
+      </Frame>
+    );
+  // 공유 주소로 처음 들어온 사람은 학생 정보를 넣기 전에 받은 로드맵부터 본다.
+  if (shared)
+    return (
+      <Frame title="공유받은 로드맵">
+        <SharedOnly />
       </Frame>
     );
   return (

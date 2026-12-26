@@ -1,0 +1,233 @@
+// 로드맵 공유. 서버가 없어서 로드맵 하나를 주소 하나에 모두 담는다. 주소를 받은 사람은 같은 계산으로 다시 그려 본다.
+// 주소에 담는 것은 입학년도 두 자리, 트랙, 학기별 과목, 별명, 한마디뿐이다. 학번 전체와 관심 분야는 담지 않는다.
+import { buildCatalog, sharedTrack2Courses } from "../data/curriculum";
+import { normName } from "../data/hansung";
+import { calFrom, calIndex, trackOf, type App, type SemesterPlan } from "../state/store";
+import type { Course, Student } from "../types";
+import { planView, REGULAR, type PlanView } from "./planView";
+import { withRequirement } from "./requirements";
+import { roadData, type AreaKey, type Road } from "./roadmapData";
+
+export interface SharedRoadmap {
+  id: string;
+  /** 입학년도 두 자리. 25 */
+  entry: number;
+  track1: string;
+  track2: string | null;
+  /** 지금 학기 (0 = 1-1). 8이면 정규 학기를 마친 것이다 */
+  current: number;
+  /** 1-1이 열린 달력 학기 (calIndex). 휴학이 끼면 졸업하는 달이 달라져서 함께 담는다 */
+  firstCal: number;
+  plans: SemesterPlan[];
+  /** 교육과정에 없는 과목 (트랙을 바꾸면서 일반선택이 된 과목). plans에는 `x:순번`으로 들어간다 */
+  extra: { name: string; credits: number }[];
+  name: string;
+  note: string;
+  /** 자동 설계로 만든 예시 */
+  sample?: { interests: string[] };
+}
+
+export const NAME_MAX = 12;
+export const NOTE_MAX = 80;
+const EXTRA = "x:";
+
+/** 내 계획에서 공유할 것만 꺼낸다 */
+export function shareOf(app: App, name: string, note: string): SharedRoadmap {
+  const extra: SharedRoadmap["extra"] = [];
+  const known = new Set([...buildCatalog(app.student).courses, ...sharedTrack2Courses(app.student)].map((c) => c.id));
+  const plans = app.plans.map((p) => ({
+    free: p.free,
+    courseIds: p.courseIds.flatMap((id) => {
+      if (known.has(id)) return [id];
+      const c = app.byId.get(id);
+      return c ? [`${EXTRA}${extra.push({ name: c.name, credits: c.credits }) - 1}`] : [];
+    }),
+  }));
+  const body = {
+    entry: app.student.entryYear % 100,
+    track1: app.student.track1.track.id,
+    track2: app.student.track2?.track.id ?? null,
+    current: app.current,
+    firstCal: calIndex(app.calOf(0)),
+    plans,
+    extra,
+    name: clip(name, NAME_MAX),
+    note: clip(note, NOTE_MAX),
+  };
+  return { id: idOf(body), ...body };
+}
+
+/** 두 트랙이 지금 트랙 목록에 있는지 */
+export const normTrack = (track1: string, track2: string | null) => !!trackOf(track1) && (track2 === null || (!!trackOf(track2) && track1 !== track2));
+
+const clip = (text: string, max: number) => [...text.replace(/\s+/g, " ").trim()].slice(0, max).join("");
+
+/** 내용으로 정하는 이름. 같은 로드맵을 두 번 받아도 하나로 남는다 */
+function idOf(body: Omit<SharedRoadmap, "id">): string {
+  let h = 5381;
+  for (const ch of JSON.stringify(body)) h = ((h * 33) ^ ch.codePointAt(0)!) >>> 0;
+  return `s${h.toString(36)}`;
+}
+
+/* ───────── 주소에 담고 꺼내기 ───────── */
+
+// 과목 id의 긴 앞머리를 한 글자로 줄인다
+const HEADS: [string, string][] = [
+  ["js-1-", "1"],
+  ["js-2-", "2"],
+  ["js-lib-", "3"],
+  ["js-gen-", "4"],
+];
+const pack = (id: string) => {
+  const head = HEADS.find(([long]) => id.startsWith(long));
+  return head ? `${head[1]}${id.slice(head[0].length)}` : `_${id}`;
+};
+const unpack = (text: string) => (text[0] === "_" ? text.slice(1) : (HEADS.find(([, short]) => short === text[0])?.[0] ?? "") + text.slice(1));
+
+export function encodeShare(s: SharedRoadmap): string {
+  const terms = s.plans.map((p) => [p.free, ...p.courseIds.map(pack)].join(","));
+  const json = JSON.stringify([1, s.entry, s.track1, s.track2, s.current, s.firstCal, terms, s.extra.map((e) => [e.name, e.credits]), s.name, s.note]);
+  const bytes = new TextEncoder().encode(json);
+  return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+const int = (v: unknown, min: number, max: number) => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+
+/** 주소에서 꺼낸 값은 남이 만든 것이라 모양과 크기를 모두 확인한다. 하나라도 어긋나면 null */
+export function decodeShare(code: string): SharedRoadmap | null {
+  try {
+    if (code.length > 6000) return null;
+    const bytes = Uint8Array.from(atob(code.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+    const v = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown[];
+    if (!Array.isArray(v) || v[0] !== 1) return null;
+    const [, entry, track1, track2, current, firstCal, terms, extra, name, note] = v;
+    if (!int(entry, 10, 60) || !int(current, 0, 12) || !int(firstCal, 4000, 4200)) return null;
+    if (typeof track1 !== "string" || !trackOf(track1)) return null;
+    if (track2 !== null && (typeof track2 !== "string" || !trackOf(track2) || track2 === track1)) return null;
+    if (!Array.isArray(terms) || terms.length < REGULAR || terms.length > REGULAR + 4) return null;
+    if (!Array.isArray(extra) || extra.length > 40) return null;
+    const plans = terms.map((t): SemesterPlan => {
+      const [free, ...ids] = String(t).split(",");
+      const n = Number(free);
+      if (!int(n, 0, 24) || ids.length > 15) throw new Error("모양이 다름");
+      return { free: n, courseIds: [...new Set(ids.filter(Boolean).map(unpack))] };
+    });
+    const body = {
+      entry: entry as number,
+      track1,
+      track2: track2 as string | null,
+      current: current as number,
+      firstCal: firstCal as number,
+      plans,
+      extra: extra.map((e) => {
+        const [n, c] = e as [unknown, unknown];
+        if (typeof n !== "string" || !int(c, 0, 9)) throw new Error("모양이 다름");
+        return { name: clip(n, 40), credits: c as number };
+      }),
+      name: clip(String(name ?? ""), NAME_MAX),
+      note: clip(String(note ?? ""), NOTE_MAX),
+    };
+    return { id: idOf(body), ...body };
+  } catch {
+    return null;
+  }
+}
+
+/** 공유 주소. 지금 열려 있는 사이트 주소의 # 뒤에 붙인다 */
+export const shareUrl = (s: SharedRoadmap) => `${window.location.href.split("#")[0]}#/r/${encodeShare(s)}`;
+
+/* ───────── 다시 그리기 ───────── */
+
+const views = new Map<string, PlanView>();
+
+/** 공유받은 로드맵을 내 계획과 같은 모양으로 푼다. 졸업요건은 그 학번의 기준으로 센다 */
+export function viewOfShare(s: SharedRoadmap): PlanView {
+  const hit = views.get(s.id);
+  if (hit) return hit;
+  const student: Student = { studentId: String(s.entry), entryYear: 2000 + s.entry, track1: trackOf(s.track1)!, track2: trackOf(s.track2), interests: s.sample?.interests ?? [] };
+  const extra = s.extra.map((e, i): Course => ({ id: `${EXTRA}${i}`, name: e.name, credits: e.credits, category: "일반선택", grade: 0, tags: [], professorId: "" }));
+  const byId = new Map([...buildCatalog(student).courses, ...sharedTrack2Courses(student), ...extra].map((c) => [c.id, c]));
+  const view = withRequirement(student.entryYear, () => planView({ student, byId, plans: s.plans, current: s.current, anchor: calFrom(s.firstCal + s.current) }));
+  views.set(s.id, view);
+  return view;
+}
+
+export const roadOfShare = (s: SharedRoadmap): Road => withRequirement(2000 + s.entry, () => roadData(viewOfShare(s)));
+
+/* ───────── 내 로드맵과 비교 ───────── */
+
+export interface PairedCourse {
+  name: string;
+  credits: number;
+  area: AreaKey;
+  /** 듣는 학기. 없으면 그쪽에는 없는 과목이다 */
+  mine?: number;
+  theirs?: number;
+}
+
+export interface RoadPair {
+  both: PairedCourse[];
+  onlyMine: PairedCourse[];
+  onlyTheirs: PairedCourse[];
+}
+
+/** 두 로드맵의 과목을 이름으로 맞춘다. 자유 선택 학점은 과목이 아니라서 뺀다 */
+export function pairRoads(mine: Road, theirs: Road): RoadPair {
+  const map = new Map<string, PairedCourse>();
+  const put = (road: Road, side: "mine" | "theirs") => {
+    for (const s of road.stops)
+      for (const g of s.groups)
+        for (const b of g.bars) {
+          if (b.id.startsWith("free")) continue;
+          const key = normName(b.name);
+          const old = map.get(key);
+          if (old) old[side] ??= s.index;
+          else map.set(key, { name: b.name, credits: b.credits, area: g.area, [side]: s.index });
+        }
+  };
+  put(mine, "mine");
+  put(theirs, "theirs");
+  const all = [...map.values()];
+  return {
+    both: all.filter((c) => c.mine !== undefined && c.theirs !== undefined),
+    onlyMine: all.filter((c) => c.theirs === undefined),
+    onlyTheirs: all.filter((c) => c.mine === undefined),
+  };
+}
+
+/** 트랙이 얼마나 겹치는지. 3 두 트랙이 같음 (순서는 상관없음), 2 한 트랙이 같음, 1 같은 단과대학, 0 그 밖 */
+export function closeness(student: Student, s: SharedRoadmap): number {
+  const mine = [student.track1, student.track2].flatMap((r) => (r ? [r] : []));
+  const theirs = [s.track1, s.track2].flatMap((id) => trackOf(id) ?? []);
+  const same = theirs.filter((r) => mine.some((m) => m.track.id === r.track.id)).length;
+  if (same > 0) return same === mine.length && same === theirs.length ? 3 : 2;
+  return theirs.some((r) => mine.some((m) => m.college === r.college)) ? 1 : 0;
+}
+
+/* ───────── 받은 로드맵 보관 (이 기기) ───────── */
+
+const KEY = "naksan-nav-next:shared";
+const LIMIT = 30;
+
+export function loadReceived(): SharedRoadmap[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(KEY) ?? "[]") as unknown;
+    return Array.isArray(list) ? list.flatMap((code) => (typeof code === "string" ? (decodeShare(code) ?? []) : [])) : [];
+  } catch {
+    return [];
+  }
+}
+function saveReceived(list: SharedRoadmap[]): SharedRoadmap[] {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(list.map(encodeShare)));
+  } catch {
+    // 저장 공간이 막혀 있으면 이번에만 보인다.
+  }
+  return list;
+}
+/** 맨 앞에 넣는다. 이미 있으면 앞으로 옮긴다 */
+export const addReceived = (s: SharedRoadmap) => saveReceived([s, ...loadReceived().filter((x) => x.id !== s.id)].slice(0, LIMIT));
+export const removeReceived = (id: string) => saveReceived(loadReceived().filter((x) => x.id !== id));

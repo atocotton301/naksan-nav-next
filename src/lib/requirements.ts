@@ -104,6 +104,17 @@ export function applyRequirementVersion(entryYear: number, admission?: import(".
   }
 }
 
+/** 다른 학번의 기준으로 한 번 계산한다. 끝나면 지금 학생의 기준으로 되돌린다 */
+export function withRequirement<T>(entryYear: number, run: () => T): T {
+  const keep = { note: undefined, ...structuredClone(REQ) };
+  applyRequirementVersion(entryYear);
+  try {
+    return run();
+  } finally {
+    Object.assign(REQ, keep);
+  }
+}
+
 export interface Progress {
   have: number;
   need: number;
