@@ -5,13 +5,13 @@ import { buildCatalog, majorCourses, sharedTrack2Courses } from "../data/curricu
 import { normName } from "../data/hansung";
 import { COLLEGES } from "../data/majors";
 import type { AutoPlanInput, AutoPlanResult } from "../lib/autoPlan";
-import { STUDY_LABELS } from "../lib/leave";
-import { applyRequirementVersion, entryYearOf, evaluate, REQ, type RequirementStatus } from "../lib/requirements";
+import { withTopic } from "../lib/josa";
+import { FREE_ID, planView, REGULAR, type PlanView } from "../lib/planView";
+import { applyRequirementVersion, entryYearOf, REQ } from "../lib/requirements";
 import { relabelTaken, type SwitchContext, type TrackCase } from "../lib/trackSwitch";
 import type { Course, Student, TrackRef } from "../types";
 
-/** 정규 학기 수 (1-1 ~ 4-2) */
-export const REGULAR = STUDY_LABELS.length;
+export { FREE_ID, REGULAR };
 /** 초과학기는 이만큼까지 */
 export const MAX_EXTRA = 4;
 const KEY = "naksan-nav-next:v1";
@@ -70,10 +70,6 @@ const emptyPlans = (n = REGULAR): SemesterPlan[] => Array.from({ length: n }, ()
 const stamp = () => new Date().toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const sum = (list: Course[]) => list.reduce((acc, c) => acc + c.credits, 0);
 
-/** 과목을 정하지 않은 자유 선택 학점을 요건 계산에 넣기 위한 가상 과목 */
-export const FREE_ID = "free:credits";
-const freeCourse = (credits: number): Course => ({ id: FREE_ID, name: "자유 선택", category: "일반선택", credits, grade: 0, tags: [], professorId: "" });
-
 function load(): Saved | null {
   try {
     const raw = localStorage.getItem(KEY);
@@ -103,34 +99,11 @@ export function upcomingCalendar(today = new Date()): Calendar {
   return { year: today.getFullYear(), term: month > 6 || (month === 6 && late) ? 2 : 1 };
 }
 
-export interface App {
+export interface App extends PlanView {
   saved: Saved;
-  student: Student;
   /** 고를 수 있는 모든 과목 */
   courses: Course[];
   byId: Map<string, Course>;
-  /** 학기 이름. 1-1 ~ 4-2, 그 뒤는 "초과 1학기" */
-  labelOf: (semester: number) => string;
-  /** 그 학기의 실제 연도와 학기. 지금 학기의 달력(anchor)에서 앞뒤로 센다 */
-  calOf: (semester: number) => Calendar;
-  /** 그 학기를 마치면 졸업하는 달. "2027년 2월" */
-  gradOf: (semester: number) => string;
-  /** 학기당 신청할 수 있는 학점 */
-  capOf: (semester: number) => number;
-  /** 그 학기에 놓인 과목 */
-  coursesOf: (semester: number) => Course[];
-  /** 그 학기의 학점 합 (과목 + 자유 선택) */
-  creditsOf: (semester: number) => number;
-  /** start 학기 전에 들은 과목. 자유 선택 학점은 가상 과목 하나로 합친다 */
-  takenBefore: (start: number) => Course[];
-  /** 들은 학기(지금 학기 전)까지의 졸업요건 */
-  statusDone: RequirementStatus;
-  /** 지금 학기까지 포함한 졸업요건 */
-  statusNow: RequirementStatus;
-  /** 계획까지 모두 들었을 때의 졸업요건 */
-  statusPlan: RequirementStatus;
-  /** 과목이 하나라도 놓인 마지막 학기. 없으면 -1 */
-  lastPlanned: number;
 
   /** 자동 설계에 넘길 입력 */
   planInput: (start: number, opts: { light: boolean; keepStart: boolean }) => AutoPlanInput;
@@ -203,35 +176,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!saved || !catalog) return null;
     const { student, courses, byId } = catalog;
     const { plans } = saved;
-    const labelOf = (i: number) => STUDY_LABELS[i] ?? `초과 ${i - REGULAR + 1}학기`;
-    // 지금 학기의 달력이 있으면 거기서 앞뒤로 세고 없으면 입학년도에서 휴학 없이 센다.
-    const firstCal = saved.anchor ? calIndex(saved.anchor) - saved.current : student.entryYear * 2;
-    const calOf = (i: number): Calendar => calFrom(firstCal + i);
-    const gradOf = (i: number) => {
-      const c = calOf(i);
-      return c.term === 1 ? `${c.year}년 8월` : `${c.year + 1}년 2월`;
-    };
-    const capOf = () => REQ.baseCreditsPerSemester;
-    const coursesOf = (i: number) => (plans[i]?.courseIds ?? []).flatMap((id) => byId.get(id) ?? []);
-    const creditsOf = (i: number) => sum(coursesOf(i)) + (plans[i]?.free ?? 0);
-    const upTo = (end: number) => {
-      const list = plans.slice(0, end).flatMap((_, i) => coursesOf(i));
-      const free = plans.slice(0, end).reduce((acc, p) => acc + p.free, 0);
-      return free > 0 ? [...list, freeCourse(free)] : list;
-    };
-    const status = (end: number) => evaluate(upTo(end), 0, !!student.track2);
-    const lastPlanned = plans.reduce((acc, p, i) => (p.courseIds.length || p.free ? i : acc), -1);
+    const view = planView({ student, byId, plans, current: saved.current, anchor: saved.anchor });
+    const { labelOf, calOf, capOf, coursesOf, creditsOf, takenBefore } = view;
 
     const placedAt = (courseId: string) => plans.findIndex((p) => p.courseIds.includes(courseId));
     /** 그 학기에 이 과목을 놓을 수 있는지. 못 놓으면 이유 */
     const blocked = (semester: number, course: Course, ignore?: string) => {
       const name = normName(course.name);
       const dup = plans.some((p) => p.courseIds.some((id) => id !== ignore && normName(byId.get(id)?.name ?? "") === name));
-      if (dup) return `${course.name}은(는) 이미 담은 과목이에요.`;
+      if (dup) return `${withTopic(course.name)} 이미 담은 과목입니다.`;
       // 지난 학기는 실제로 들은 기록이고 휴학이 끼면 달력을 알 수 없어서 개설 학기를 따지지 않는다.
-      if (semester >= saved.current && course.term && course.term !== calOf(semester).term) return `${course.name}은(는) ${course.term}학기에만 열려요.`;
+      if (semester >= saved.current && course.term && course.term !== calOf(semester).term) return `${withTopic(course.name)} ${course.term}학기에만 열립니다.`;
       const load = creditsOf(semester) - (plans[semester]?.courseIds.includes(ignore ?? "") ? course.credits : 0);
-      if (load + course.credits > capOf()) return `${labelOf(semester)}은 ${capOf()}학점까지 담을 수 있어요.`;
+      if (load + course.credits > capOf(semester)) return `${withTopic(labelOf(semester))} ${capOf(semester)}학점까지 담을 수 있습니다.`;
       return null;
     };
     const version = (prev: Saved, name: string): Version => ({
@@ -253,29 +210,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
     };
 
+    /** 트랙을 바꾼 뒤 남길 교육과정 밖 과목. 계획에 놓인 것만 남겨서 되돌린 트랙의 과목이 두 번 나오지 않게 한다 */
+    const keepExtra = (prev: Saved, generals: Course[], next: SemesterPlan[]) => {
+      const used = new Set(next.flatMap((p) => p.courseIds));
+      return [...prev.extraCourses.filter((e) => !generals.some((g) => g.id === e.id)), ...generals].filter((e) => used.has(e.id));
+    };
+
     return {
+      ...view,
       saved,
-      student,
       courses,
       byId,
-      labelOf,
-      calOf,
-      gradOf,
-      capOf,
-      coursesOf,
-      creditsOf,
-      takenBefore: upTo,
-      statusDone: status(saved.current),
-      statusNow: status(saved.current + 1),
-      statusPlan: status(plans.length),
-      lastPlanned,
 
       planInput: (start, { light, keepStart }) => ({
         courses,
-        taken: upTo(start),
+        taken: takenBefore(start),
         semesters: Array.from({ length: Math.max(0, REGULAR - start) }, (_, k) => start + k),
         termOf: (i) => calOf(i).term,
-        capOf: () => (light ? Math.min(15, capOf()) : capOf()),
+        capOf: (i) => (light ? Math.min(15, capOf(i)) : capOf(i)),
         req: REQ,
         hasTrack2: !!student.track2,
         interests: student.interests,
@@ -283,11 +235,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }),
       switchContext: (start, light) => ({
         student,
-        taken: upTo(start),
+        taken: takenBefore(start),
         startCourses: coursesOf(start),
         extraCourses: saved.extraCourses,
         start,
-        startLimit: capOf(),
+        startLimit: capOf(start),
         regular: REGULAR,
         termOf: (i) => calOf(i).term,
         light,
@@ -295,7 +247,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       addCourse: (semester, courseId) => {
         const course = byId.get(courseId);
-        if (!course) return "과목을 찾지 못했어요.";
+        if (!course) return "과목을 찾지 못했습니다.";
         const why = blocked(semester, course);
         if (why) return why;
         update((prev) => ({ ...prev, plans: prev.plans.map((p, i) => (i === semester ? { ...p, courseIds: [...p.courseIds, courseId] } : p)) }));
@@ -305,7 +257,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         update((prev) => ({ ...prev, plans: prev.plans.map((p, i) => (i === semester ? { ...p, courseIds: p.courseIds.filter((id) => id !== courseId) } : p)) })),
       moveCourse: (courseId, from, to) => {
         const course = byId.get(courseId);
-        if (!course || placedAt(courseId) !== from) return "과목을 찾지 못했어요.";
+        if (!course || placedAt(courseId) !== from) return "과목을 찾지 못했습니다.";
         if (from === to) return null;
         const why = blocked(to, course, courseId);
         if (why) return why;
@@ -320,7 +272,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setFree: (semester, credits) =>
         update((prev) => ({
           ...prev,
-          plans: prev.plans.map((p, i) => (i === semester ? { ...p, free: Math.max(0, Math.min(credits, capOf() - sum(coursesOf(i)))) } : p)),
+          plans: prev.plans.map((p, i) => (i === semester ? { ...p, free: Math.max(0, Math.min(credits, capOf(i) - sum(coursesOf(i)))) } : p)),
         })),
       setCurrent: (semester) => update((prev) => ({ ...prev, current: Math.max(0, Math.min(semester, REGULAR - 1)) })),
       setAnchor: (cal) => update((prev) => ({ ...prev, anchor: cal })),
@@ -339,13 +291,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }),
       applySwitch: (picked) =>
         update((prev) => {
-          const keep = prev.extraCourses.filter((e) => !picked.generals.some((g) => g.id === e.id));
+          const plansNext = withPlan(prev, picked.final, (id) => picked.idMap.get(id) ?? id);
           return {
             ...prev,
             versions: [...prev.versions, version(prev, "제2트랙 변경 전")],
             track2: picked.ref.track.id,
-            extraCourses: [...keep, ...picked.generals],
-            plans: withPlan(prev, picked.final, (id) => picked.idMap.get(id) ?? id),
+            extraCourses: keepExtra(prev, picked.generals, plansNext),
+            plans: plansNext,
           };
         }),
       changeTrack2: (trackId) =>
@@ -358,12 +310,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           let k = 0;
           const plansNext = prev.plans.map((p, i) => ({ ...p, courseIds: placed[i]!.map(() => taken[k++]!.id) }));
           const generals = taken.filter((c) => c.category === "일반선택" && !byId.has(c.id));
-          const keep = prev.extraCourses.filter((e) => !generals.some((g) => g.id === e.id));
           return {
             ...prev,
             versions: [...prev.versions, version(prev, "제2트랙 변경 전")],
             track2: next ? next.track.id : null,
-            extraCourses: [...keep, ...generals],
+            extraCourses: keepExtra(prev, generals, plansNext),
             plans: plansNext,
           };
         }),
@@ -406,13 +357,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
 export function useRoot(): Root {
   const root = useContext(Ctx);
-  if (!root) throw new Error("AppProvider 밖에서 불렀어요");
+  if (!root) throw new Error("AppProvider 밖에서 부름");
   return root;
 }
 
 /** 설정을 마친 뒤의 화면에서 쓴다 */
 export function useApp(): App {
   const { app } = useRoot();
-  if (!app) throw new Error("학생 정보를 먼저 설정해야 해요");
+  if (!app) throw new Error("학생 정보가 아직 없음");
   return app;
 }

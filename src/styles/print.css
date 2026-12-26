@@ -1,4 +1,4 @@
-/* 인쇄. 메뉴와 버튼을 빼고 본문만 찍는다. 상담 때 들고 갈 수 있게 누구의 계획인지와 찍은 날을 맨 위에 적는다. */
+/* 인쇄. 머리, 바닥, 버튼을 빼고 본문만 흑백으로 찍는다. 상담 때 들고 갈 수 있게 누구의 계획인지와 찍은 날을 맨 위에 적는다. */
 .printonly {
   display: none;
 }
@@ -7,22 +7,60 @@
   @page {
     margin: 14mm 12mm;
   }
-  html,
-  body {
-    background: #fff;
-    color: #000;
-    font-size: 10.5pt;
+  @page wide {
+    size: A4 landscape;
+    margin: 10mm 12mm;
+  }
+  /* 색 이름을 회색 단계로 바꾼다. 흑백 프린터에서 색이 뭉개지지 않고 색 프린터에서도 같은 모양으로 나온다.
+     이수는 검정, 수강 중은 회색, 계획은 빗금, 빈 자리는 옅은 회색이다. 이수구분은 쌓는 순서대로 진한 회색과 옅은 회색이 번갈아 온다. */
+  :root {
+    --navy: #1a1a1a;
+    --blue: #1a1a1a;
+    --accent: #1a1a1a;
+    --sky: #8a8a8a;
+    --soft: #f2f2f2;
+    --bg: #fff;
+    --fill: #fff;
+    --shadow: none;
+    --lift: none;
+    --tab-h: 0px;
+    --track: #ececec;
+    --ink: #000;
+    --ink-2: #222;
+    --ink-3: #444;
+    --line: #9a9a9a;
+    --red: #000;
+    --red-soft: #e9e9e9;
+    --on-navy: #444;
+    --c-pg: #111;
+    --c-sg: #bcbcbc;
+    --c-jg: #454545;
+    --c-jp: #dedede;
+    --c-js: #757575;
+    --c-is: #9b9b9b;
+    --vio: #595959;
+    --vio-1: #333;
+    --vio-3: #ececec;
+    --fs-5: 20px;
+    --fs-6: 30px;
+    --gap: 10pt;
+    --pad: 10pt;
+    --r-panel: 8px;
+    --r-box: 6px;
+    --r-ctl: 4px;
   }
   * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+  html,
+  body {
+    background: #fff;
+    color: #000;
+  }
   .skip,
-  .util,
-  .head,
-  .foot,
-  .crumb,
-  .pagehead__row p,
+  .hd,
+  .ft,
   .btn,
   button,
   .noprint {
@@ -31,63 +69,272 @@
   .printonly {
     display: block;
     margin: 0 0 6pt;
-    font-size: 9.5pt;
-    color: #333;
+    font-size: 13px;
+    color: #222;
   }
   .site {
     min-height: 0;
   }
   .wrap {
     max-width: none;
-    padding-inline: 0;
+    padding: 0;
   }
-  .pagehead {
-    padding-top: 0;
-  }
-  .pagehead__row {
-    padding: 0 0 8pt;
-  }
-  .pagehead h1 {
-    font-size: 20pt;
-  }
-  .page {
-    padding-top: 14pt;
+  .main {
     padding-bottom: 0;
-    gap: 18pt;
   }
   a {
     color: inherit;
     text-decoration: none;
   }
+
+  .site {
+    padding-bottom: 0;
+  }
+  .pg h1 {
+    font-size: 24px;
+  }
+
+  /* 학생 카드: 그림자 대신 테두리 */
+  .stu {
+    margin-top: 0;
+    padding: 8pt 10pt;
+    border: 1px solid #000;
+    background: none;
+    color: #000;
+  }
+  .stu__state {
+    border: 1px solid #000;
+    background: none;
+    color: #000;
+  }
+  .stu__terms-hd b {
+    color: #000;
+  }
+  .terms .is-done,
+  .stu__terms-key .is-done {
+    background: #d0d0d0;
+    color: #000;
+  }
+  .terms .is-now,
+  .stu__terms-key .is-now {
+    background: #000;
+    color: #fff;
+  }
+  .terms .is-left,
+  .stu__terms-key .is-left {
+    border: 1px solid #000;
+    color: #000;
+  }
+  .terms .is-extra,
+  .stu__terms-key .is-extra {
+    border: 1px dashed #000;
+    color: #000;
+  }
+
+  /* 제목과 숫자를 한 줄에 */
+  .pg {
+    flex-wrap: nowrap;
+    margin: 12pt 0 8pt;
+  }
+  .pg__slot,
+  .pg__fact {
+    width: auto;
+  }
+  .tbl .grp {
+    break-after: avoid;
+  }
+  .page {
+    padding-bottom: 0;
+  }
+
+  /* A4 폭은 좁은 화면 규칙에 걸린다. 표의 칸과 요건 막대는 넓은 화면의 꼴로 찍는다 */
+  .only-w {
+    display: revert;
+  }
+  .only-n,
+  span.only-n,
+  small.only-n {
+    display: none !important;
+  }
+  .meter {
+    grid-template-columns: 184px minmax(0, 1fr) 92px 18px;
+    grid-template-areas: none;
+    padding: 0;
+    min-height: 24px;
+  }
+  .meter__name,
+  .meter > .bar,
+  .meter__num,
+  .meter > :last-child {
+    grid-area: auto;
+  }
+  /* 핸드폰에 맞춰 줄인 표의 칸 여백과 둘째 줄로 내린 상태 글도 넓은 화면의 꼴로 되돌린다 */
+  .req th,
+  .req td,
+  .req .grp th {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .tv .tbl th,
+  .tv .tbl td {
+    padding: 6px;
+  }
+  .tv .tbl tbody th small {
+    display: inline;
+  }
+
+  /* 카드: 그림자 대신 회색 줄. 회색 상자도 줄로 찍는다 */
+  .panel,
+  .panel--accent {
+    padding: 12pt 10pt 10pt;
+    border: 1px solid #9a9a9a;
+    background: #fff;
+  }
+  .panel__hd {
+    margin-bottom: 8pt;
+  }
+  .panel__hd h2,
+  .panel--sub .panel__hd h2 {
+    font-size: 17px;
+  }
+  .box,
+  .sem,
+  .stat,
+  .verdict,
+  .confirm,
+  .empty {
+    border: 1px solid #9a9a9a;
+    background: #fff;
+  }
+  .tbl th,
+  .tbl td,
+  .table th,
+  .table td {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .tbl thead th,
+  .table thead th {
+    border-bottom-color: #000;
+    color: #222;
+  }
   .table-wrap {
     overflow: visible;
   }
-  /* 표의 한 줄, 학기 상자, 알림 띠가 쪽 사이에서 잘리지 않게 */
+  /* 이름표는 흰 바탕에 검은 글자와 줄 */
+  .tag,
+  .badge,
+  .chip-now {
+    border: 1px solid #000;
+    background: #fff;
+    color: #000;
+  }
+  /* 「표로 보기」와 접어 둔 학기는 펼쳐서 찍는다 */
+  .tv__body[hidden],
+  .sem > div[hidden] {
+    display: block !important;
+  }
+  .charts__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* 격자 안의 긴 표가 쪽을 넘으면 뒤에 오는 글이 표 위에 겹친다. 판을 쌓는 틀은 블록으로 찍는다 */
+  .page,
+  .stack,
+  .cols,
+  .hm-cols {
+    display: block;
+  }
+  .page > * + *,
+  .stack > * + *,
+  .cols > * + *,
+  .hm-cols > * + * {
+    margin-top: var(--gap);
+  }
+  /* 합계 줄은 쪽마다 되풀이하지 않고 표의 끝에 한 번만 */
+  tfoot {
+    display: table-row-group;
+  }
+
+  /* 표의 한 줄, 판의 제목, 학기 상자, 그래프가 쪽 사이에서 잘리지 않게 */
   tr,
   .sem,
   .box,
   .notice,
   .verdict,
-  .stat {
+  .judge,
+  .stat,
+  .meter,
+  .gauge,
+  .chart,
+  .legend {
     break-inside: avoid;
   }
-  .card__head,
+  .panel__hd,
   .box__head,
-  .h3 {
+  .h3,
+  figcaption {
     break-after: avoid;
+  }
+  /* 표의 마지막 줄이나 맨 끝 안내 글만 다음 쪽에 혼자 남지 않게 앞 줄과 붙인다 */
+  tbody tr:nth-last-child(-n + 2),
+  tfoot tr,
+  .page > .note:last-child {
+    break-before: avoid;
   }
   /* 버튼만 들어 있던 학기 상자 바닥 줄은 빈 줄로 남지 않게 */
   .sem__foot:not(:has(> :not(button):not(.btn))) {
     display: none;
   }
+  /* 로드맵 비교: 나는 검정, 상대는 회색. 그래프 둘과 학기 상자는 두 줄로 놓고 쪽 사이에서 자르지 않는다 */
+  .pr-cmp,
+  .pr-row {
+    --you: #6e6e6e;
+    --you-3: #f2f2f2;
+  }
+  .pr-shut {
+    display: none;
+  }
+  .cols.pr-charts,
+  .pr-terms {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gap);
+  }
+  .pr-charts,
+  .pr-duo,
+  .pr-term,
+  .pr-picks > li {
+    break-inside: avoid;
+  }
+  .cols.pr-charts > * + * {
+    margin-top: 0;
+  }
+  .pr-cmp:has(.pr-terms) {
+    break-before: page;
+  }
+  .pr-venn svg,
+  .pr-charts svg[viewBox] {
+    max-width: 100%;
+    height: auto;
+  }
+  /* 커뮤니티: 지금 창구의 글만 찍는다. talk.css에만 두면 뒤에 오는 app.css가 이긴다 */
+  .tk-side {
+    display: none;
+  }
+  .tk-post .tk-post__kind b {
+    color: #000;
+  }
   /* 고르기 칸은 고른 값만 글자로 보이게 */
   select,
+  .field select,
+  .field input,
   input[type="text"],
   input[type="number"] {
     border: 0;
     padding: 0;
     background: none;
     appearance: none;
-    font-weight: 600;
+    font-weight: 700;
   }
 }

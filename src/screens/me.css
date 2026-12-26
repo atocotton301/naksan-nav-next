@@ -1,34 +1,389 @@
-.me__grid {
+/* 내 정보 (screens/Me.tsx). 이름은 me-로 시작한다. 입력 목록(.su-form)은 setup.css에 있다. */
+
+/* 왼쪽 열: 학생 정보. 오른쪽 열: 저장한 설계, 일반선택으로 남은 과목, 자료 지우기 */
+.me-cols {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px 24px;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "info saved"
+    "info wipe";
+  gap: var(--gap);
+  align-items: start;
+  min-width: 0;
 }
-/* 확인 상자는 app.css의 .confirm (학업계획, 트랙 비교와 같은 모양) */
-.me__save {
+.me-info {
+  grid-area: info;
+}
+.me-saved {
+  grid-area: saved;
+}
+.me-wipe {
+  grid-area: wipe;
+}
+
+/* 학생 정보: 고치지 않는 줄은 설정 앱처럼 값을 오른쪽 끝에 회색으로 적는다 */
+.me-form .su-row--say {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "k v";
+  align-items: center;
+}
+.me-form .su-row--say .su-k {
+  min-height: 0;
+}
+.me-form .su-row--say .su-v {
+  gap: 0;
+  text-align: right;
+  color: var(--ink-2);
+}
+.me-form .su-v small {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+.me-form .su-v.me-tags {
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* 확인 상자의 버튼 셋이 한 줄에 들어가게 줄인다. 취소는 글만 둔다 */
+.me-form .confirm .btn {
+  padding: 0 16px;
+}
+.me-form .confirm .btn.btn--quiet {
+  padding: 0 10px;
+  background: none;
+}
+.me-tags .badge {
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 17px;
+  background: var(--soft);
+  font-size: var(--fs-2);
+  color: var(--blue);
+}
+.me-pick {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: end;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 18px;
+  border-radius: var(--r-box);
+  background: var(--bg);
 }
-.me__save .btn {
+/* 회색 상자 위의 회색 단추는 묻힌다 */
+.me-pick .tag-btn:not([aria-pressed="true"]) {
+  background: var(--white);
+}
+.me-pick .tag-btn:disabled {
+  background: none;
+}
+
+/* 저장한 설계: 저장 줄 */
+.me-save {
+  display: flex;
+  gap: 8px;
+}
+.me-save .field {
+  flex: 1 1 0;
+}
+.me-save .btn {
+  flex: none;
   min-height: 46px;
+  border-radius: 23px;
 }
-.me__versions th:first-child {
-  min-width: 9em;
+
+/* 저장한 설계: 목록. 화면에서는 설계마다 상자 하나로 그리고 인쇄에서는 표 그대로 찍는다. 표의 뜻(role)은 Me.tsx에서 따로 적어 둔다 */
+.me-list__name small {
+  display: block;
 }
-.me__acts {
-  white-space: nowrap;
+.me-list__track {
+  color: var(--ink-2);
+}
+.me-spark__cap,
+.me-capkey path {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+  shape-rendering: crispEdges;
+}
+.me-spark .st-rest {
+  fill: var(--ink-3);
+  opacity: 0.35;
+}
+@media screen {
+  .me-list,
+  .me-list tbody {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .me-list thead,
+  .me-list caption {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .me-list tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "name spark sum"
+      "track spark sum"
+      "acts acts acts";
+    align-items: center;
+    column-gap: 20px;
+    padding: 16px 18px;
+    border-radius: var(--r-box);
+    background: var(--bg);
+  }
+  .me-list tr.is-now {
+    background: var(--soft);
+  }
+  .panel .me-list tr > * {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+  }
+  .panel .me-list .me-list__name {
+    grid-area: name;
+    font-weight: 700;
+  }
+  .me-list__name small {
+    display: inline;
+    margin-left: 4px;
+  }
+  .me-list__track {
+    grid-area: track;
+    font-size: var(--fs-1);
+  }
+  .me-list__spark {
+    grid-area: spark;
+  }
+  .me-spark {
+    width: auto;
+    height: 38px;
+  }
+  .panel .me-list .me-list__sum {
+    grid-area: sum;
+    min-width: 72px;
+    text-align: right;
+    color: var(--ink-2);
+  }
+  .me-list__sum b {
+    margin-right: 2px;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    color: var(--ink);
+  }
+  .panel .me-list .me-list__acts {
+    grid-area: acts;
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .panel .me-list .me-list__acts:empty {
+    display: none;
+  }
+  /* 회색 상자 위의 회색 단추는 묻힌다 */
+  .me-list__acts .btn:not(.btn--quiet, .btn--danger) {
+    background: var(--white);
+  }
+  .me-list__acts .btn {
+    min-width: 104px;
+  }
+  /* 「지우기」가 있던 자리에 「취소」가 같은 폭으로 온다 */
+  .me-list__acts .btn--quiet {
+    min-width: 72px;
+  }
+  .me-list__acts .me-drop {
+    color: var(--red);
+  }
+}
+
+/* 표로 보기: 설계 이름이 묶음 머리 줄이고 그 아래 줄에 학기별 학점이 온다 */
+.tv .tbl.me-terms th:first-child {
   text-align: right;
 }
-@media (max-width: 640px) {
-  .me__grid,
-  .me__save {
+.tv .tbl.me-terms .grp th {
+  padding: 12px 6px 0;
+  border-bottom: 0;
+  text-align: left;
+  white-space: normal;
+}
+.tv .tbl.me-terms .grp + tr td {
+  padding-top: 4px;
+  white-space: nowrap;
+}
+
+/* 일반선택으로 남은 과목. 표의 양 끝을 카드 제목과 맞춘다 */
+.me-extra tr > :first-child {
+  padding-left: 0;
+}
+.me-extra tr > :last-child {
+  padding-right: 0;
+}
+.me-extra thead th:first-child {
+  width: 100px;
+}
+
+/* 자료 지우기 */
+.me-reset {
+  display: flex;
+}
+/* 되돌릴 수 없는 마지막 누르기만 채운 빨강이다 */
+.me-wipe .me-danger {
+  background: var(--red-soft);
+}
+.me-danger .btn--danger,
+.me-danger .btn--danger:hover:not(:disabled) {
+  background: var(--red);
+  color: var(--white);
+}
+.me-danger .error {
+  padding: 0;
+  background: none;
+  font-weight: 400;
+}
+
+/* 두 열이 나란한 동안 학생 정보의 폭은 핸드폰만 하다. 이름을 칸 위에 두고 관심 분야의 묶음 이름도 위로 올린다 */
+@media (min-width: 900px) {
+  .me-form .su-row:not(.su-row--say) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "k act"
+      "v v"
+      "more more";
+  }
+  .me-form .su-row:not(.su-row--say) .su-v {
+    margin: 9px 0 0;
+  }
+  .me-form .su-row:not(.su-row--say) .su-k {
+    min-height: 0;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+  .me-form .tags__group {
     grid-template-columns: minmax(0, 1fr);
   }
-  .me__acts {
-    white-space: normal;
+  .me-form .tags__group > span {
+    padding-top: 0;
   }
-  .me__acts .btn {
-    width: 100%;
+}
+
+@media (max-width: 899px) {
+  .me-cols {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      "info"
+      "saved"
+      "wipe";
+  }
+}
+
+/* 이름과 고르기 칸이 한 줄에 놓이는 폭에서는 글 단추도 고르기 칸(46px)의 가운데에 맞는다 */
+@media screen and (min-width: 720px) and (max-width: 899px) {
+  .me-form .su-act {
+    margin-top: 3px;
+  }
+}
+
+/* 두 열의 오른쪽은 900 폭에서 학기 열두 칸과 합계에 좁다 */
+@media screen and (min-width: 900px) and (max-width: 1199px) {
+  .tv .tbl.me-terms td,
+  .tv .tbl.me-terms thead th {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+}
+
+@media screen and (max-width: 719px) {
+  /* 초과학기 네 칸이 더해져 열세 칸이 되어도 375 폭에서 밀리지 않게 한다 */
+  .tv .tbl.me-terms td,
+  .tv .tbl.me-terms thead th {
+    padding-left: 1px;
+    padding-right: 1px;
+    font-size: var(--fs-1);
+  }
+  .tv .tbl.me-terms .grp th {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+  .me-save {
+    flex-direction: column;
+  }
+  .me-save .field {
+    flex: none;
+  }
+  .me-reset .btn {
+    flex: 1;
+  }
+  /* 이름과 합계가 한 줄, 제2트랙과 막대가 그 아랫줄 */
+  .me-list tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name sum"
+      "track spark"
+      "acts acts";
+    gap: 6px 12px;
+    padding: 16px;
+  }
+  .me-list__name small {
+    display: block;
+    margin-left: 0;
+  }
+  .panel .me-list .me-list__acts {
+    margin-top: 6px;
+  }
+  .me-list__acts .btn {
+    flex: 1;
+  }
+}
+
+@media print {
+  /* 격자 안의 긴 표가 쪽을 넘으면 뒤에 오는 글이 표 위에 겹친다. 블록으로 쌓는다 (print.css의 .cols와 같다) */
+  .me-cols {
+    display: block;
+  }
+  .me-saved {
+    margin-top: var(--gap);
+  }
+  /* 고치지 않는 줄도 나머지 줄과 같은 자리에 값을 적는다 */
+  .me-form .su-row--say {
+    grid-template-columns: 116px minmax(0, 1fr);
+  }
+  .me-form .su-row--say .su-v {
+    text-align: left;
+    color: var(--ink);
+  }
+  /* 표의 머리나 설계 이름 줄만 쪽 끝에 남지 않게 표째 다음 쪽으로 넘긴다 */
+  .me-terms {
+    break-inside: avoid;
+  }
+  .me-terms .grp {
+    break-after: avoid;
+  }
+  .me-tags .badge {
+    height: 24px;
+  }
+  .me-list__k {
+    display: none;
+  }
+  /* 저장한 것이 없다는 상자는 제목 줄의 「0개」와 같은 말이다. 빼야 표가 앞 쪽에 다 들어간다 */
+  .me-saved .empty,
+  .me-save,
+  .me-wipe,
+  .me-pick,
+  .me-cols .said,
+  .me-cols .confirm {
+    display: none;
   }
 }

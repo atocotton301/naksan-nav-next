@@ -1,0 +1,291 @@
+/* 위에 뜨는 것: 창(.dlg)과 첫 이용 안내(.gd). 둘 다 <dialog>라 초점 가두기와 Esc 닫기는 브라우저가 한다 */
+.dlg {
+  width: min(440px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: 28px;
+  background: none;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.22);
+  color: var(--ink);
+}
+.dlg::backdrop {
+  background: rgba(0, 0, 0, 0.42);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+/* 흰 바탕을 구르는 내용에 둔다. 창에 두면 구를 때 둥근 모서리의 바탕이 빠진다 */
+.dlg__in {
+  border-radius: inherit;
+  background: var(--white);
+  display: grid;
+  gap: 20px;
+  padding: 24px 26px 26px;
+}
+.dlg__hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dlg__hd h2 {
+  font-size: 24px;
+  letter-spacing: -0.04em;
+}
+.dlg__x {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin: -4px -6px -4px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fill);
+  color: var(--ink-2);
+}
+.dlg__x:hover {
+  background: #e4e4e9;
+}
+/* 내용이 창보다 길어도 단추 줄은 창 바닥에 붙어 늘 보인다 */
+.dlg__btns {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: -8px -26px -26px;
+  padding: 12px 26px 26px;
+  border-radius: 0 0 28px 28px;
+  background: var(--white);
+}
+
+/* 지금 학기 변경 */
+.td__terms {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.td__terms legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-size: var(--fs-1);
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.td__terms label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  border-radius: var(--r-ctl);
+  background: var(--fill);
+  font-size: var(--fs-2);
+  cursor: pointer;
+}
+.td__terms label b {
+  font-weight: 700;
+}
+.td__terms label:hover {
+  background: #e4e4e9;
+}
+.td__terms .is-on,
+.td__terms .is-on:hover {
+  background: var(--accent);
+  color: var(--white);
+}
+.td__terms input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.td__terms label:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 첫 이용 안내 */
+.gd {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+}
+.gd::backdrop {
+  background: transparent;
+}
+/* 밝힌 곳만 비우고 둘레를 어둡게 한다 */
+.gd__spot {
+  position: absolute;
+  border-radius: 18px;
+  box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.5);
+}
+.gd__card {
+  position: absolute;
+  padding: 20px 22px;
+  border-radius: 24px;
+  background: var(--white);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.22);
+}
+.gd__tip {
+  position: absolute;
+  top: -7px;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 3px;
+  background: var(--white);
+  transform: rotate(45deg);
+}
+.is-above .gd__tip {
+  top: auto;
+  bottom: -7px;
+}
+.gd__hd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.gd__no {
+  font-size: var(--fs-4);
+  font-weight: 800;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.gd__hd h2 {
+  flex: 1;
+  font-size: var(--fs-4);
+}
+.gd__card > p {
+  margin-top: 6px;
+  font-size: var(--fs-2);
+  line-height: 1.6;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.gd__do {
+  margin-top: 12px;
+}
+.gd__ft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.gd__dots {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+}
+.gd__dots li {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d3d3d9;
+}
+.gd__dots .is-on {
+  width: 20px;
+  border-radius: 4px;
+  background: var(--accent);
+}
+
+/* 학생 카드의 학기 변경 */
+.stu__edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 40px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--soft);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--blue);
+  white-space: nowrap;
+}
+.stu__edit:hover {
+  background: #d9ebff;
+}
+.stu__edit .i {
+  width: 16px;
+  height: 16px;
+}
+.terms li > button {
+  position: absolute;
+  /* 칸의 테두리까지 누를 수 있게 한다 */
+  inset: -1px;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+}
+.terms li {
+  position: relative;
+}
+.terms li:hover {
+  outline: 2px solid #9dcbff;
+  outline-offset: 1px;
+}
+.help {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--blue);
+}
+.help:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+@media (max-width: 719px) {
+  .stu__edit {
+    margin-left: auto;
+  }
+  .dlg {
+    width: 100%;
+    max-height: calc(100dvh - 24px);
+    margin: auto 0 0;
+    border-radius: 28px 28px 0 0;
+  }
+  .dlg__btns {
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
+    border-radius: 0;
+  }
+}
+/* 학기 이름과 한 줄에 들어가게 줄인다 */
+@media (max-width: 389px) {
+  .stu__edit {
+    padding: 0 10px;
+  }
+  .stu__edit .i {
+    display: none;
+  }
+}
+@media (max-width: 339px) {
+  .stu__cal {
+    order: 1;
+  }
+}

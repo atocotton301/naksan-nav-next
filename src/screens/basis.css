@@ -1,130 +1,706 @@
-/* 계산 근거. 표와 줄표 목록만 쓴다. */
+/* 계산 근거 (screens/Basis.tsx). 이름은 bs-로 시작한다. 공용 이름(.tbl, .key 등)은 여기서 다시 정하지 않고 .bs 아래에서만 덧댄다.
+   글이 많은 쪽이라 줄 간격을 넓히고, 이름은 굵게 뜻은 회색으로 갈라 옅은 줄로만 나눈다. */
 
-.basis__req td small,
-.basis__rules td small,
-.basis__data td small {
+/* 틀: 왼쪽 목차, 오른쪽 본문. 목차와 구역은 위에 붙어 있는 머리(60px) 아래에 멈춘다 */
+.bs {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.bs-toc {
+  position: sticky;
+  top: 80px;
+  margin-left: -14px;
+}
+.bs-toc__hd {
   display: block;
-  margin-top: 2px;
-  font-size: 13.5px;
+  padding: 4px 14px 8px;
+  font-size: var(--fs-1);
+  font-weight: 700;
   color: var(--ink-3);
 }
-/* 칸이 많아서 좁은 화면에서는 표를 옆으로 밀어 본다 */
-.basis__req {
-  min-width: 860px;
-}
-.basis__req th[scope="row"] {
+.bs-toc button {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: none;
+  font-size: var(--fs-2);
+  text-align: left;
+  color: var(--ink-2);
   white-space: nowrap;
 }
-.basis__req th[scope="row"] .badge {
-  margin-left: 8px;
-}
-.basis__req td:nth-child(3),
-.basis__req td:nth-child(5) {
-  white-space: nowrap;
-}
-.basis__req tr.is-mine > * {
-  background: var(--brand-soft);
-}
-
-/* 규칙과 근거, 가정과 까닭은 두 칸을 같은 너비로 */
-.basis__rules {
-  table-layout: fixed;
-}
-.basis__rules th:first-child,
-.basis__rules td:first-child {
-  width: 50%;
-}
-.basis__rules td:first-child {
+.bs-toc button:hover {
+  background: rgba(0, 0, 0, 0.05);
   color: var(--ink);
-  font-weight: 600;
+}
+.bs-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+}
+.bs-sec {
+  min-width: 0;
+  scroll-margin-top: 80px;
+}
+.bs-sec:focus {
+  outline: none;
+}
+.bs-sec > .panel > .panel__body {
+  gap: 28px;
 }
 
-.basis__data th[scope="row"] {
-  width: 24%;
+/* 표: 긴 글이 많아 위쪽에 맞춘다. 칸 안의 작은 글(기준일, 조항)은 아랫줄로 내린다 */
+.bs .tbl th,
+.bs .tbl td {
+  padding-top: 13px;
+  padding-bottom: 13px;
+  line-height: 1.6;
+  vertical-align: top;
 }
-.basis__cover th[scope="row"] {
-  width: 24%;
+.bs .tbl th:first-child {
+  padding-left: 0;
 }
-
-.basis__more {
-  margin: 12px 0 0;
-  font-size: 14px;
+.bs .tbl :is(th, td):last-child:not(.is-mine) {
+  padding-right: 0;
+}
+.bs .tbl small {
+  display: block;
+}
+.bs .tbl td {
   color: var(--ink-2);
 }
-.basis__out {
-  color: var(--brand);
+.bs .tbl .n,
+.bs .tbl tfoot td {
+  color: var(--ink);
+}
+/* 이름과 내용 두 칸 표: 이름을 굵게. 머리 줄은 뜻이 뻔해서 화면 낭독기에만 읽어 준다 */
+.bs :is(.bs-def, .bs-data, .bs-ask, .bs-steps, .bs-groups, .bs-cover__tbl) tbody th {
+  font-weight: 700;
+}
+.bs-def:not(.bs-def--wide) thead,
+.bs-steps thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.bs .bs-def:not(.bs-def--wide) tbody tr:first-child > *,
+.bs .bs-steps tbody tr:first-child > * {
+  padding-top: 0;
+}
+.bs-def tbody th {
+  width: 200px;
+}
+.bs-def--wide tbody th {
+  width: 48%;
+}
+.bs-data tbody th,
+.bs-ask tbody th {
+  width: 26%;
+}
+.bs-data td:last-child {
+  width: 36%;
+}
+.bs-ask td:last-child {
+  width: 40%;
+}
+.bs-steps th {
+  white-space: nowrap;
+}
+/* 순서의 번호 */
+.bs .bs-steps td:first-child {
+  width: 44px;
+  padding-left: 0;
+}
+.bs-steps td:first-child span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-top: -1px;
+  border-radius: 50%;
+  background: var(--soft);
+  font-size: var(--fs-1);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--blue);
+}
+.bs-groups tbody th,
+.bs-cover__tbl tbody th {
+  white-space: nowrap;
+}
+/* 적용되는 학번은 줄을 칠하지 않고 파란 글로 알린다 (칸이 카드 끝에 맞춰져 있어 바탕을 칠하면 글이 바탕의 끝에 붙는다) */
+.bs .bs-groups .is-now > * {
+  background: none;
+}
+.bs .bs-groups .is-now > :is(th, .n) {
+  font-weight: 700;
+  color: var(--blue);
+}
+/* 색 칸과 이름 */
+.bs-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+/* 한 줄로 잇는 짧은 목록. 이름과 숫자가 줄 사이에서 갈리지 않게 항목째로 줄을 바꾼다 */
+.bs-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  /* 줄 머리에 온 항목의 가운뎃점은 목록 밖이라 잘려서 보이지 않는다 */
+  overflow: hidden;
+}
+.bs-inline li {
+  position: relative;
+}
+.bs-inline li + li::before {
+  content: "·";
+  position: absolute;
+  left: -10px;
+  color: var(--ink-3);
+}
+/* 밖으로 나가는 링크. 위아래로 누르는 자리를 44px까지 넓히되 글의 줄 간격은 그대로 둔다 */
+.bs-out {
+  display: inline-block;
+  margin: -10px 0;
+  padding: 10px 0;
+  font-weight: 700;
+  color: var(--blue);
+}
+.bs-out:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-
-/* 계산 순서. 번호가 앞에 붙는 가로 네 칸 */
-.basis__steps {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 0 0 16px;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+.bs-out .i {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin: -2px 0 0 3px;
+  vertical-align: middle;
 }
-.basis__steps li {
-  counter-increment: step;
-  padding: 18px 20px;
-  border-left: 1px solid var(--line);
-  font-size: 14.5px;
+
+/* 덧붙이는 말: 회색 상자 안의 이름과 뜻 */
+.bs-dl {
+  padding: 4px 22px;
+  line-height: 1.6;
+}
+.bs-dl > div {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 2px 18px;
+  padding: 13px 0;
+}
+.bs-dl > div + div {
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+.bs-dl dt {
+  font-weight: 700;
+}
+.bs-dl dd {
+  min-width: 0;
   color: var(--ink-2);
 }
-.basis__steps li:first-child {
-  border-left: 0;
-  padding-left: 0;
+
+/* 학번별 졸업요건: 범례, 막대 줄, 표 */
+.bs-spec {
+  --c-jp: var(--accent); /* 전공 칸에는 흰 숫자가 얹혀서 대비 4.5가 되는 파랑을 쓴다. 범례의 점도 같이 바뀐다 */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
 }
-.basis__steps b {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 17px;
+.bs-spec__rows {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  grid-auto-flow: row dense;
+  gap: 12px 18px;
+  align-items: center;
+}
+/* 줄 안의 순서는 이름, 합계, 막대다 (좁은 자리에서 그대로 쌓인다). 넓은 자리에서는 막대가 가운데 칸에 온다 */
+.bs-spec__name {
+  grid-column: 1;
+}
+.bs-spec__rows .bs-bar {
+  grid-column: 2;
+}
+.bs-spec__rows .bs-spec__num {
+  grid-column: 3;
+}
+.bs-spec__row {
+  display: contents;
+}
+.bs-spec__name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: var(--fs-2);
+  color: var(--ink-2);
+}
+.bs-spec__name small {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+.is-mine > .bs-spec__name {
+  font-weight: 700;
   color: var(--ink);
 }
-.basis__steps b::before {
-  content: counter(step, decimal-leading-zero);
-  margin-right: 8px;
-  color: var(--brand);
+.bs-spec__num,
+.bs-cover__num {
+  font-size: var(--fs-1);
+  text-align: right;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bs-spec__num b,
+.bs-cover__num b {
+  margin-right: 2px;
+  font-size: var(--fs-3);
   font-weight: 800;
+  color: var(--ink);
+}
+/* 쌓은 막대. 조각마다 둥글리고 2px씩 띄운다 */
+.bs-bar {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  height: 28px;
+}
+.bs-bar i {
+  display: grid;
+  place-items: center;
+  min-width: 4px;
+  border-radius: 5px;
+  font-style: normal;
+  font-size: var(--fs-1);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.bs-bar i:first-child {
+  border-top-left-radius: 10px;
+  border-bottom-left-radius: 10px;
+}
+.bs-bar i:last-child {
+  border-top-right-radius: 10px;
+  border-bottom-right-radius: 10px;
+}
+.bs-seg--pg {
+  background: var(--l-pg);
+  color: var(--d-pg);
+}
+.bs-seg--sg {
+  background: var(--l-sg);
+  color: var(--d-sg);
+}
+.bs-seg--jp {
+  background: var(--l-jp);
+  color: var(--d-jp);
+}
+.bs-seg--is {
+  background: var(--l-is);
+  color: var(--d-is);
+}
+/* 적용되는 묶음은 진한 색. 밝은 채움(선교, 일선) 위에는 검은 글자를 쓴다 (흰 글자는 대비가 모자란다) */
+.is-mine .bs-seg--pg {
+  background: var(--c-pg);
+  color: var(--white);
+}
+.is-mine .bs-seg--sg {
+  background: var(--c-sg);
+  color: var(--ink);
+}
+.is-mine .bs-seg--jp {
+  background: var(--c-jp);
+  color: var(--white);
+}
+.is-mine .bs-seg--is {
+  background: var(--c-is);
+  color: var(--ink);
+}
+/* 과목 자료의 상태 */
+.bs-seg--real {
+  background: var(--navy);
+}
+.bs-seg--partial {
+  background: repeating-linear-gradient(-45deg, var(--bs-hatch-a) 0 4px, var(--bs-hatch-b) 4.7px 9.3px, var(--bs-hatch-a) 10px);
+}
+.bs-seg--sample {
+  background: var(--track);
+}
+.bs {
+  --bs-hatch-a: #9fd0ff;
+  --bs-hatch-b: #cfe6ff;
+}
+/* 표에서 적용되는 묶음의 칸을 옅은 파랑 기둥 하나로 잇는다 */
+.tbl.bs-spec__tbl {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.bs-spec__tbl .is-mine {
+  background: var(--soft);
+}
+.tbl.bs-spec__tbl td.is-mine {
+  font-weight: 700;
+  color: var(--blue);
+}
+.bs-spec__tbl thead .is-mine {
+  border-radius: var(--r-ctl) var(--r-ctl) 0 0;
+  font-weight: 700;
+  color: var(--blue);
+}
+.bs-spec__tbl tbody tr:last-child .is-mine {
+  border-radius: 0 0 var(--r-ctl) var(--r-ctl);
+}
+/* 세부 줄은 들여 쓴다. 「표로 보기」 안에서도 같다 */
+.tbl.bs-spec__tbl .sub th {
+  padding-left: 18px;
+  color: var(--ink-2);
+}
+/* 좁은 자리(시작 화면의 곁 판): 이름과 합계를 한 줄에, 막대를 아랫줄에 */
+.bs-spec--stack .bs-spec__rows {
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 6px 12px;
+}
+.bs-spec--stack .bs-spec__rows .bs-spec__num {
+  grid-column: 2;
+}
+.bs-spec--stack .bs-spec__rows .bs-bar {
+  grid-column: 1 / -1;
+  margin-bottom: 10px;
 }
 
-@media (max-width: 959px) {
-  .basis__steps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .basis__steps li {
-    padding: 14px 16px;
-  }
-  .basis__steps li:nth-child(odd) {
-    border-left: 0;
-    padding-left: 0;
-  }
-  .basis__steps li:nth-child(n + 3) {
-    border-top: 1px solid var(--line);
-  }
+/* 자동 설계: 순서 그림과 표를 나란히 */
+.bs-auto {
+  display: grid;
+  grid-template-columns: minmax(0, 400px) minmax(0, 1fr);
+  gap: 28px 40px;
+  align-items: start;
+}
+.bs-flow {
+  min-width: 0;
+  max-width: 520px;
+}
+.bs-flow figcaption {
+  margin-bottom: 12px;
+  font-size: var(--fs-3);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.bs-flow svg {
+  width: 100%;
+  height: auto;
+}
+.bs-flow__box {
+  fill: var(--bg);
+}
+.bs-flow__if {
+  fill: var(--soft);
+}
+.bs-flow__line {
+  fill: none;
+  stroke: var(--c-is);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.bs-flow__head {
+  fill: var(--c-is);
+}
+.bs-flow__t {
+  font-size: var(--fs-2);
+  font-weight: 700;
+  fill: var(--ink);
+}
+.bs-flow__t--ok {
+  fill: var(--blue);
+}
+.bs-flow__t--bad {
+  fill: var(--red);
+}
+.bs-flow__s {
+  font-size: var(--fs-1);
+  fill: var(--ink-2);
+}
+.bs-flow__b {
+  font-weight: 700;
+  fill: var(--ink);
+}
+.bs-flow__l {
+  font-size: var(--fs-1);
+  font-weight: 700;
+  fill: var(--ink-3);
 }
 
-@media (max-width: 640px) {
-  .basis__steps {
+/* 판 안의 작은 구역: 작은 제목과 그 아래 표 */
+.bs .panel__body > div > .h3 {
+  margin-bottom: 14px;
+}
+.bs-cover {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.bs .bs-cover > .h3 {
+  margin-bottom: 0;
+}
+.bs-cover__bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 14px;
+  align-items: center;
+}
+/* 미반영 항목: 두 줄로 나눈다 */
+.bs-left {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 32px;
+}
+.bs-left li {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+}
+.bs-left li:nth-child(-n + 2) {
+  padding-top: 0;
+  border-top: 0;
+}
+
+@media (max-width: 1199px) {
+  .bs-auto {
     grid-template-columns: minmax(0, 1fr);
   }
-  .basis__steps li,
-  .basis__steps li:first-child {
-    padding: 12px 0;
-    border-left: 0;
+}
+
+@media (max-width: 899px) {
+  /* 목차가 본문 위로 올라가 옆으로 밀어 보는 한 줄이 된다. 머리(54px) 바로 아래에 붙어 따라온다 */
+  .bs {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
   }
-  .basis__steps li + li {
+  .bs-toc {
+    top: 54px;
+    z-index: 5;
+    min-width: 0;
+    margin: 0 -24px;
+    background: rgba(245, 245, 247, 0.9);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
+  }
+  .bs-toc__hd {
+    display: none;
+  }
+  .bs-toc ul {
+    display: flex;
+    gap: 8px;
+    padding: 8px 24px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .bs-toc ul::-webkit-scrollbar {
+    display: none;
+  }
+  .bs-toc button {
+    width: auto;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 22px;
+    background: var(--white);
+    color: var(--ink);
+  }
+  .bs-toc button:hover {
+    background: var(--white);
+  }
+  .bs-sec {
+    scroll-margin-top: 126px;
+  }
+}
+
+@media (max-width: 719px) {
+  .bs-toc {
+    margin: 0 -16px;
+  }
+  .bs-toc ul {
+    padding: 8px 16px;
+  }
+  .bs-sec > .panel > .panel__body {
+    gap: 24px;
+  }
+  .bs-spec__rows {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: 6px 12px;
+  }
+  .bs-spec__rows .bs-spec__num {
+    grid-column: 2;
+  }
+  .bs-spec__rows .bs-bar {
+    grid-column: 1 / -1;
+    margin-bottom: 10px;
+  }
+  .bs .bs-spec__tbl :is(th, td) {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .bs-dl {
+    padding: 4px 16px;
+  }
+  .bs-dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bs-left {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bs-left li:nth-child(2) {
+    padding-top: 12px;
     border-top: 1px solid var(--line);
   }
-  .basis__rules {
-    table-layout: auto;
+}
+
+/* 흐름 그림은 272px보다 좁아지면 글자가 13px보다 작아진다. 모자란 만큼 카드의 여백을 쓴다 */
+@media (max-width: 359px) {
+  .bs-flow > div {
+    margin: 0 -10px;
   }
-  .basis__rules th:first-child,
-  .basis__rules td:first-child {
+}
+
+@media (max-width: 374px) {
+  /* 아주 좁은 화면: 머리의 학번을 두 줄로 접어 구분 칸의 낱말이 끊기지 않을 자리를 낸다 */
+  .bs .bs-spec__tbl :is(th, td) {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+  .bs .bs-spec__tbl thead th {
+    overflow-wrap: normal;
+    white-space: normal;
+    vertical-align: bottom;
+  }
+  .bs .bs-spec__tbl tbody th {
+    font-size: var(--fs-1);
+  }
+  .bs .tbl.bs-spec__tbl .sub th {
+    padding-left: 10px;
+  }
+}
+
+/* 인쇄에서는 표 그대로 찍는다 (A4도 폭이 좁아서 screen을 적는다) */
+@media screen and (max-width: 719px) {
+  /* 긴 글이 두세 칸으로 나뉘는 표는 줄마다 세로로 쌓는다. 표의 뜻(role)은 Basis.tsx에서 따로 적어 둔다 */
+  .bs-stack {
+    display: block;
+  }
+  .bs-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .bs-stack tbody,
+  .bs-stack :is(th, td) {
+    display: block;
+  }
+  .bs-stack tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .bs-stack tbody tr:first-child {
+    padding-top: 0;
+  }
+  .bs-stack tbody tr:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+  .bs .bs-stack tbody :is(th, td) {
     width: auto;
+    padding: 0;
+    border: 0;
+  }
+  .bs-stack td[data-label]::before {
+    content: attr(data-label);
+    margin-right: 8px;
+    font-size: var(--fs-1);
+    color: var(--ink-3);
+  }
+  /* 때와 자리를 적은 작은 글은 덩어리째 다음 줄로 넘어간다. 사이는 빈칸이라 줄 머리가 들여쓰이지 않는다 */
+  .bs .bs-stack small {
+    display: inline-block;
+  }
+  /* 순서 표: 번호를 왼쪽에 두고 단계와 내용을 그 옆에 쌓는다 */
+  .bs-steps.bs-stack tbody tr {
+    grid-template-columns: 26px minmax(0, 1fr);
+    gap: 3px 12px;
+  }
+  .bs-steps.bs-stack td:last-child {
+    grid-column: 2;
+  }
+  /* 필수교양 그룹: 학번과 합계를 한 줄에, 그룹은 그 아래에 */
+  .bs-groups.bs-stack tbody tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .bs-groups.bs-stack td.n {
+    grid-area: 1 / 2;
+  }
+  .bs-groups.bs-stack td.n::after {
+    content: "학점";
+  }
+  .bs-groups.bs-stack td:not(.n) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media print {
+  .bs {
+    --bs-hatch-a: #1a1a1a;
+    --bs-hatch-b: #fff;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bs-toc {
+    display: none;
+  }
+  .bs-flow {
+    break-inside: avoid;
+  }
+  .bs-flow rect {
+    stroke: var(--line);
+  }
+  /* 학번별 막대는 모든 줄을 범례의 점과 같은 회색으로 찍는다. 적용되는 묶음은 굵은 이름과 「적용」이 알린다 */
+  .bs-spec {
+    --l-pg: var(--c-pg);
+    --d-pg: #fff;
+    --l-sg: var(--c-sg);
+    --d-sg: #000;
+    --c-jp: var(--c-jg);
+    --l-jp: var(--c-jg);
+    --d-jp: #fff;
+    --l-is: var(--c-is);
+    --d-is: #000;
+  }
+  .bs-seg--sample {
+    border: 1px solid #000;
+  }
+  .bs-dl {
+    padding: 2pt 10pt;
+  }
+  .bs-dl > div {
+    grid-template-columns: 130px minmax(0, 1fr);
+    padding: 5px 0;
+    break-inside: avoid;
+  }
+  .bs .tbl th,
+  .bs .tbl td {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .bs-sec > .panel > .panel__body {
+    gap: 12pt;
   }
 }
