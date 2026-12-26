@@ -224,7 +224,7 @@
 }
 .tk-post__kind {
   display: flex;
-  align-items: center;
+  align-items: start;
   gap: 0 8px;
   font-size: var(--fs-1);
   color: var(--ink-2);
@@ -306,6 +306,10 @@
   min-width: 0;
   font-size: var(--fs-1);
   color: var(--ink-3);
+}
+.tk-by__who {
+  display: flex;
+  gap: 8px;
 }
 .tk-by b {
   font-weight: 500;
@@ -495,11 +499,15 @@
   justify-content: space-between;
   gap: 8px;
 }
-.tk-check {
+/* 틀린 칸으로 옮겨 갈 때 칸 이름도 함께 보인다 */
+.tk-dlg :is(input, textarea) {
+  scroll-margin: 56px 0;
+}
+.tk-dlg .tk-check {
   align-items: start;
 }
-.tk-check input {
-  margin-top: 2px;
+.tk-dlg .tk-check input {
+  margin: 2px 0 0;
 }
 .tk-check small {
   display: block;
@@ -603,6 +611,23 @@
   .tk-post__hd {
     padding: 14px 0;
   }
+  /* 별명과 수가 한 줄, 트랙이 다음 줄이다. 트랙 이름의 길이에 따라 수의 자리가 바뀌지 않는다 */
+  .tk-post__ft {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 12px;
+  }
+  .tk-post__ft .tk-by {
+    display: contents;
+  }
+  .tk-post__ft .tk-by__who,
+  .tk-post__ft .tk-by__tracks {
+    font-size: var(--fs-1);
+    color: var(--ink-3);
+  }
+  .tk-post__ft .tk-by__tracks {
+    grid-area: 2 / 1 / 3 / 3;
+  }
   .tk-post__in {
     padding: 0 0 18px;
   }
@@ -619,7 +644,21 @@
   .tk-post__hd > .i,
   .tk-side,
   .tk-tools,
+  .tk-acts,
   .tk-reply {
     display: none;
+  }
+  /* 접은 글도 끝까지 찍는다 */
+  .tk-post__peek {
+    white-space: pre-line;
+  }
+  .tk-post {
+    break-inside: avoid;
+  }
+  .tk-map {
+    --t1-1: #000;
+    --t1-2: #444;
+    --t2-1: #000;
+    --t2-2: #6b6b6b;
   }
 }

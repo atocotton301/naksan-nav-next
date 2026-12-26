@@ -8,6 +8,7 @@ import { useHashParts } from "../lib/route";
 import { useApp } from "../state/store";
 import type { TrackRef } from "../types";
 import { Button, Empty, Note, Notes, Panel, Seg, Tabs } from "../ui/kit";
+import { CourseName } from "../ui/words";
 import { TalkMap } from "./talk-map";
 import { TalkPost } from "./talk-post";
 import { blankDraft, WriteDialog, type WriteDraft } from "./talk-write";
@@ -32,7 +33,7 @@ export function Talk() {
     if (y === null) return;
     const frame = requestAnimationFrame(() => window.scrollTo(0, y));
     return () => cancelAnimationFrame(frame);
-  }, [room.slot]);
+  }, [slot]);
 
   return (
     <>
@@ -52,7 +53,8 @@ function Board({ room, posts, likesOf, draft, setDraft }: { room: Room; posts: P
   const [kind, setKind] = useState<Filter>("all");
   const [course, setCourse] = useState("");
   const [sort, setSort] = useState<"new" | "like">("new");
-  const [open, setOpen] = useState<string | null>(null);
+  /** 펼친 글. 하나를 펼쳐도 다른 글을 접지 않는다 (위의 글이 접히면 누른 글이 화면 밖으로 밀린다) */
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [writing, setWriting] = useState(false);
   /** 방금 올린 글. 목록이 그려지면 초점을 옮긴다 */
   const [fresh, setFresh] = useState<string | null>(null);
@@ -67,8 +69,9 @@ function Board({ room, posts, likesOf, draft, setDraft }: { room: Room; posts: P
   }, [posts]);
   const picked = tally.some((t) => t.name === course) ? course : "";
 
-  const count = (k: Filter) => (k === "all" ? posts.length : posts.filter((p) => p.kind === k).length);
-  const shown = posts.filter((p) => (kind === "all" || p.kind === kind) && (!picked || p.course === picked));
+  // 탭의 수는 지금 고른 과목 안에서 센다. 목록에 보이는 글 수와 늘 같다
+  const listOf = (k: Filter) => posts.filter((p) => (k === "all" || p.kind === k) && (!picked || p.course === picked));
+  const shown = listOf(kind);
   // 공감이 같으면 새것부터인 순서가 그대로 남는다
   if (sort === "like") shown.sort((a, b) => likesOf(b.id) - likesOf(a.id));
 
@@ -76,6 +79,17 @@ function Board({ room, posts, likesOf, draft, setDraft }: { room: Room; posts: P
     setKind(k);
     // 과목은 후기에만 있다
     if (k === "ask") setCourse("");
+  };
+  const toggle = (id: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  /** 아직 쓰지 않은 글이면 보고 있던 종류와 과목으로 연다 */
+  const write = () => {
+    if (!draft.title && !draft.body) setDraft({ ...draft, kind: kind === "all" ? draft.kind : kind, ...(picked && { kind: "review", course: picked }) });
+    setWriting(true);
   };
   const pickCourse = (name: string) => {
     setCourse(name);
@@ -89,7 +103,7 @@ function Board({ room, posts, likesOf, draft, setDraft }: { room: Room; posts: P
         icon="list"
         className="tk-main"
         aside={
-          <Button variant="pri" icon="edit" onClick={() => setWriting(true)}>
+          <Button variant="pri" icon="edit" onClick={write}>
             글쓰기
           </Button>
         }
@@ -104,7 +118,7 @@ function Board({ room, posts, likesOf, draft, setDraft }: { room: Room; posts: P
               value: k,
               label: (
                 <span>
-                  {k === "all" ? "전체" : KIND_LABEL[k]} <span className="num">{count(k)}</span>
+                  {k === "all" ? "전체" : KIND_LABEL[k]} <span className="num">{listOf(k).length}</span>
                 </span>
               ),
             }))}
@@ -143,10 +157,10 @@ function Board({ room, posts, likesOf, draft, setDraft }: { room: Room; posts: P
                 key={p.id}
                 post={p}
                 likes={likesOf(p.id)}
-                open={open === p.id}
+                open={open.has(p.id)}
                 focus={fresh === p.id}
-                onToggle={() => setOpen(open === p.id ? null : p.id)}
-                onSaid={setSaid}
+                onToggle={() => toggle(p.id)}
+                onRemoved={() => setSaid("글을 지웠습니다.")}
               />
             ))}
           </ul>
@@ -183,7 +197,7 @@ function Board({ room, posts, likesOf, draft, setDraft }: { room: Room; posts: P
             setKind("all");
             setCourse("");
             setSort("new");
-            setOpen(id);
+            setOpen(new Set([id]));
             setFresh(id);
             setSaid("글을 이 기기에 저장했습니다.");
           }}
@@ -201,10 +215,11 @@ function CourseBars({ tally, picked, onPick }: { tally: { name: string; n: numbe
     <ul className="tk-bars">
       {tally.map((t) => (
         <li key={t.name}>
-          <button type="button" aria-pressed={t.name === picked} aria-label={`${t.name} 후기 ${t.n}개만 보기`} onClick={() => onPick(t.name)}>
-            <span>{t.name}</span>
+          <button type="button" aria-pressed={t.name === picked} aria-label={`${t.name} 후기 ${t.n}개만 보기`} onClick={(e) => e.detail < 2 && onPick(t.name)}>
+            <span>
+              <CourseName name={t.name} />
+            </span>
             <svg width="100%" height="14" role="img" aria-label={`후기 ${t.n}개`}>
-              <rect className="st-rest" width="100%" height="14" rx="3" />
               <rect className="tk-bar" width={`${(t.n / max) * 100}%`} height="14" rx="3" />
             </svg>
             <b className="num">{t.n}</b>

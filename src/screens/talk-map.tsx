@@ -2,19 +2,22 @@
 // 넓은 화면은 왼쪽에서 오른쪽으로, 좁은 화면은 위에서 아래로 모인다. 상자가 그대로 창구로 가는 링크다.
 import type { MouseEvent } from "react";
 import type { Room } from "../lib/talk";
+import { CourseName } from "../ui/words";
 
 export function TalkMap({ rooms, counts, now, onPick }: { rooms: Room[]; counts: number[]; now: Room; onPick: () => void }) {
-  const pick = (room: Room) => (e: MouseEvent) => {
-    // 새 창으로 열거나 지금 창구를 다시 누르면 자리를 옮기지 않는다
-    if (room !== now && !e.ctrlKey && !e.metaKey && !e.shiftKey) onPick();
+  const pick = (e: MouseEvent<HTMLAnchorElement>) => {
+    // 새 창으로 열거나 주소가 그대로면 화면이 움직이지 않는다
+    if (e.currentTarget.hash !== window.location.hash && !e.ctrlKey && !e.metaKey && !e.shiftKey) onPick();
   };
   const single = rooms.length === 1;
   return (
     <nav className={`tk-map ${single ? "tk-map--one" : ""} is-${now.slot}`} aria-label="창구">
       {rooms.map((r, i) => (
-        <a key={r.key} className={`tk-node tk-node--${r.slot}`} href={`#/talk/${r.slot}`} aria-current={r === now ? "page" : undefined} onClick={pick(r)}>
+        <a key={r.key} className={`tk-node tk-node--${r.slot}`} href={`#/talk/${r.slot}`} aria-current={r === now ? "page" : undefined} onClick={pick}>
           <span className="tk-node__slot">{r.label}</span>
-          <b>{r.refs.map((x) => x.track.name).join(" + ")}</b>
+          <b>
+            <CourseName name={r.refs.map((x) => x.track.name).join(" + ")} />
+          </b>
           <span className="tk-node__n">
             글 <b>{counts[i]}</b>
             {r === now && <span>보는 중</span>}

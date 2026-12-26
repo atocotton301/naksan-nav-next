@@ -27,6 +27,9 @@ export interface SharedRoadmap {
   sample?: { interests: string[] };
 }
 
+/** 「25학번」. 입학년도 두 자리로 적는다 (2009년 입학은 09학번) */
+export const entryText = (entry: number) => `${String(entry % 100).padStart(2, "0")}학번`;
+
 export const NAME_MAX = 12;
 export const NOTE_MAX = 80;
 const EXTRA = "x:";
@@ -104,7 +107,7 @@ export function decodeShare(code: string): SharedRoadmap | null {
     const v = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown[];
     if (!Array.isArray(v) || v[0] !== 1) return null;
     const [, entry, track1, track2, current, firstCal, terms, extra, name, note] = v;
-    if (!int(entry, 10, 60) || !int(current, 0, 12) || !int(firstCal, 4000, 4200)) return null;
+    if (!int(entry, 0, 99) || !int(current, 0, 12) || !int(firstCal, 4000, 4200)) return null;
     if (typeof track1 !== "string" || !trackOf(track1)) return null;
     if (track2 !== null && (typeof track2 !== "string" || !trackOf(track2) || track2 === track1)) return null;
     if (!Array.isArray(terms) || terms.length < REGULAR || terms.length > REGULAR + 4) return null;

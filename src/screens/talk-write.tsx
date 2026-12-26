@@ -1,6 +1,6 @@
 // 커뮤니티의 글쓰기 창. 쓰던 글은 창을 닫아도 남고, 올리면 비운다.
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { encodeShare, shareOf } from "../lib/share";
+import { decodeShare, encodeShare, shareOf } from "../lib/share";
 import { addPost, courseGroups, KIND_LABEL, LIMIT, problemOf, type Kind, type Room } from "../lib/talk";
 import { useApp } from "../state/store";
 import { Icon } from "../ui/icons";
@@ -25,6 +25,8 @@ export function WriteDialog({ room, draft, setDraft, onClose, onPosted }: { room
   const me = useWriter();
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
+  /** 창 바깥에서 누르기 시작했는지. 내용의 글자를 끌어 고르다가 밖에서 놓아도 창이 닫히지 않는다 */
+  const outside = useRef(false);
   const [wrong, setWrong] = useState<Partial<Record<Field | "all", string>>>({});
   const groups = useMemo(() => courseGroups(room), [room]);
   useEffect(() => {
@@ -47,6 +49,9 @@ export function WriteDialog({ room, draft, setDraft, onClose, onPosted }: { room
       document.getElementById(`${id}-${first}`)?.focus();
       return;
     }
+    const road = draft.road && hasRoad ? encodeShare(shareOf(app, nick, "")) : undefined;
+    // 붙인 것처럼 보이고 빠지지 않게 다시 열리는지 먼저 본다
+    if (road && !decodeShare(road)) return setWrong({ all: "이 로드맵은 붙일 수 없습니다. 「내 로드맵 첨부」를 끄면 글만 올릴 수 있습니다." });
     const got = addPost({
       ...me,
       nick,
@@ -55,7 +60,7 @@ export function WriteDialog({ room, draft, setDraft, onClose, onPosted }: { room
       course: (draft.kind === "review" && course) || undefined,
       title: draft.title,
       body: draft.body,
-      road: draft.road && hasRoad ? encodeShare(shareOf(app, nick, "")) : undefined,
+      road,
     });
     if ("why" in got) return setWrong({ all: got.why });
     onPosted(got.id);
@@ -76,8 +81,9 @@ export function WriteDialog({ room, draft, setDraft, onClose, onPosted }: { room
       className="dlg tk-dlg noprint"
       aria-labelledby={`${id}-h`}
       onClose={onClose}
+      onPointerDown={(e) => (outside.current = e.target === ref.current)}
       onClick={(e) => {
-        if (e.target === ref.current) ref.current?.close();
+        if (outside.current && e.target === ref.current) ref.current?.close();
       }}
     >
       <form className="dlg__in" onSubmit={send} noValidate>
@@ -127,7 +133,7 @@ export function WriteDialog({ room, draft, setDraft, onClose, onPosted }: { room
               {[...draft.body].length} / {LIMIT.body}
             </small>
           </label>
-          <textarea {...at("body")} rows={6} maxLength={LIMIT.body} value={draft.body} onChange={(e) => put({ body: e.target.value })} />
+          <textarea {...at("body")} rows={5} maxLength={LIMIT.body} value={draft.body} onChange={(e) => put({ body: e.target.value })} />
           {why("body")}
         </div>
         <div className="field tk-field">

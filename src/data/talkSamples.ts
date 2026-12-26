@@ -228,7 +228,7 @@ const asks: Make<Facts>[] = [
     return a && b
       ? {
           kind: "ask",
-          title: `${when(a)} 전공필수 한 번에 다 들으셨어요?`,
+          title: `${when(a)} 전공필수 두 개 같이 들으셨어요?`,
           body: `${j(a.name, "과")} ${j(b.name, "이")} 같은 학기에 있더라고요. 둘 다 넣으면 교양은 몇 개까지 들으셨는지 궁금해요.`,
           entry: yearOf(a.grade - 1),
           reply: { entry: 22, body: "저는 둘 다 듣고 교양은 하나만 넣었어요." },

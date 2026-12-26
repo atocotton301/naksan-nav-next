@@ -266,12 +266,6 @@
     color: #fff;
   }
   /* 커뮤니티: 지금 창구의 글만 찍는다 */
-  .tk-side {
-    display: none;
-  }
-  .tk-post {
-    break-inside: avoid;
-  }
   .tk-post .tk-post__kind b {
     color: #000;
   }

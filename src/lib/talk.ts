@@ -88,16 +88,21 @@ export function courseGroups(room: Room): { name: string; courses: { name: strin
 
 /* ───────── 올리기 전에 보는 것 ───────── */
 
+/** 보이지 않는 글자. 빈 제목으로 올라가거나 글의 방향을 뒤집거나 번호를 숨겨 적지 못하게 뺀다 (이모지를 잇는 200D는 둔다) */
+const HIDDEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0]/g;
+export const clean = (text: string) => text.replace(HIDDEN, "");
 const clip = (text: string, max: number) => [...text].slice(0, max).join("");
-const line = (text: string, max: number) => clip(text.replace(/\s+/g, " ").trim(), max);
-const para = (text: string, max: number) => clip(text.replace(/\r/g, "").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim(), max);
+const line = (text: string, max: number) => clip(clean(text).replace(/\s+/g, " ").trim(), max);
+const para = (text: string, max: number) => clip(clean(text).replace(/\r/g, "").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim(), max);
 
 /** 연락처나 학번처럼 보이는 글자. 있으면 무엇인지 돌려준다. 옛 사파리가 읽지 못하는 뒤돌아보기는 쓰지 않는다 */
 export function privateText(text: string): string | null {
-  const t = text.normalize("NFKC");
+  const t = clean(text.normalize("NFKC"));
   if (/[\w.+-]+\s*@\s*[\w-]+/.test(t)) return "이메일";
-  if (/(^|\D)(0\d{1,2}|1[016-9])[\s.)-]*\d{3,4}[\s.-]*\d{4}(?!\d)/.test(t)) return "전화번호";
-  // 760-4219 꼴. 2026-2027 같은 연도는 뺀다
+  if (/(^|\D)(0\d{1,2}|\+82[\s.()-]*\d{1,2})[\s./_)-]*\d{3,4}[\s./_-]*\d{4}(?!\d)/.test(t)) return "전화번호";
+  // 2025 1234 꼴. 2026-2027 같은 연도는 뺀다
+  if (/(^|\D)20\d\d[\s./_-]+(?!(19|20)\d\d)\d{4}(?!\d)/.test(t)) return "학번";
+  // 760-4219 꼴
   if (/(^|\D)(?!(19|20)\d\d-(19|20)\d\d)\d{3,4}-\d{4}(?!\d)/.test(t)) return "전화번호";
   if (/\d{7,}/.test(t)) return "학번";
   return null;
@@ -105,7 +110,7 @@ export function privateText(text: string): string | null {
 
 /** 한 칸을 올려도 되는지. 안 되면 이유 */
 export function problemOf(name: string, text: string): string | null {
-  if (!text.trim()) return `${name}을 입력해야 올릴 수 있습니다.`;
+  if (!line(text, 1)) return `${name}을 입력해야 올릴 수 있습니다.`;
   const found = privateText(text);
   return found && `${found}처럼 보이는 글자가 있어 올릴 수 없습니다.`;
 }
