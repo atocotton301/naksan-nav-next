@@ -17,6 +17,7 @@ import { Guide, guideSeen, markGuideSeen, type GuideStep } from "./ui/Guide";
 import { Icon, Mark } from "./ui/icons";
 import { hashParts, useHashParts } from "./lib/route";
 import { PAGE_SLOT } from "./ui/kit";
+import { CourseName } from "./ui/words";
 import { TermDialog } from "./ui/TermDialog";
 
 export type Route = "home" | "road" | "plan" | "auto" | "compare" | "talk" | "me" | "basis";
@@ -205,11 +206,15 @@ function StudentBand({ onTerm }: { onTerm: (semester: number) => void }) {
         </div>
         <div>
           <dt>제1트랙</dt>
-          <dd>{f.track1}</dd>
+          <dd>
+            <CourseName name={f.track1} />
+          </dd>
         </div>
         <div>
           <dt>제2트랙</dt>
-          <dd>{f.track2 ?? "미선택"}</dd>
+          <dd>
+            <CourseName name={f.track2 ?? "미선택"} />
+          </dd>
         </div>
       </dl>
       <div className="stu__terms">

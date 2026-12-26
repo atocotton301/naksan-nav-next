@@ -1,10 +1,11 @@
 // 로드맵 화면의 이수체계도. 입학에서 나온 줄기(교양과 일반선택)에서 제1트랙과 제2트랙이 갈라지고 졸업에서 다시 만난다.
 // 트랙은 그 트랙의 첫 전공 과목을 듣는 학기 바로 앞에서 갈라진다. 트랙이 하나면 가지도 하나다.
 // 넓은 화면은 왼쪽에서 오른쪽으로, 좁은 화면은 위에서 아래로 흐른다. 선은 놓인 상자의 자리를 재서 그리고, 같은 내용이 상자에 글자로 있다.
-import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { AreaKey, Road, RoadBar, RoadStop } from "../lib/roadmapData";
 import { TERM_STATE_LABEL } from "../lib/chartData";
 import { Icon } from "../ui/icons";
+import { CourseName } from "../ui/words";
 
 /** 이 폭부터 왼쪽에서 오른쪽으로 놓는다 (그림이 놓인 칸의 폭) */
 const WIDE = 1000;
@@ -118,21 +119,6 @@ function Lines({ lanes, places, now, across }: { lanes: Lane[]; places: Places; 
         return <circle key={i} className={`rf-fork ${i <= now ? "" : "is-left"}`} cx={p.x} cy={p.y} r="6" />;
       })}
     </svg>
-  );
-}
-
-/** 붙여 쓴 긴 과목 이름이 말 중간에서 끊기지 않게 줄을 바꿔도 되는 자리를 넣는다. 「안드로이드/프로그래밍」 */
-const WORDS = /(?<=[가-힣A-Za-z]{2})(?=프로그래밍|소프트웨어|네트워크|시스템|디자인|커뮤니케이션|데이터|마케팅|매니지먼트|애니메이션|포트폴리오|스튜디오|워크숍|세미나|엔지니어링|기초|설계|실습|개론|공학|응용|기법|기반|콘셉트|트랙)/;
-export function CourseName({ name }: { name: string }) {
-  return (
-    <>
-      {name.split(WORDS).map((part, i) => (
-        <Fragment key={i}>
-          {i > 0 && <wbr />}
-          {part}
-        </Fragment>
-      ))}
-    </>
   );
 }
 

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { Road } from "../lib/roadmapData";
 import { TERM_STATE_LABEL } from "../lib/chartData";
-import { CourseName } from "./road-flow";
+import { CourseName } from "../ui/words";
 
 export function RoadLanes({ road }: { road: Road }) {
   const { stops, areas, marks } = road;
