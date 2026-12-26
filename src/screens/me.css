@@ -1,34 +1,195 @@
-.me__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px 24px;
+/* 내 정보 (screens/Me.tsx). 이름은 me-로 시작한다. 입력 표(.su-form)는 setup.css에 있다. */
+
+/* 학생 정보 표 */
+.me-sub {
+  display: block;
+  font-size: var(--fs-1);
+  color: var(--ink-3);
 }
-/* 확인 상자는 app.css의 .confirm (학업계획, 트랙 비교와 같은 모양) */
-.me__save {
+.me-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.me-tags .badge {
+  height: 28px;
+  padding: 0 10px;
+  background: var(--soft);
+  color: var(--navy);
+}
+.me-pick {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  align-items: end;
+  padding-top: 4px;
 }
-.me__save .btn {
-  min-height: 46px;
+.me-pick[hidden] {
+  display: none;
 }
-.me__versions th:first-child {
-  min-width: 9em;
+
+/* 저장한 설계: 저장 줄 */
+.me-save {
+  display: flex;
+  gap: 8px;
 }
-.me__acts {
-  white-space: nowrap;
+.me-save input {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--white);
+  font-size: var(--fs-2);
+  color: var(--ink);
+}
+.me-save .btn {
+  flex: none;
+}
+
+/* 저장한 설계: 목록 */
+.me-list th,
+.me-list td {
+  vertical-align: middle;
+}
+.me-list__name small {
+  display: block;
+}
+.me-list__track {
+  color: var(--ink-2);
+}
+.panel .me-list .me-list__acts {
+  padding-top: 6px;
+  padding-bottom: 6px;
   text-align: right;
+  white-space: nowrap;
 }
-@media (max-width: 640px) {
-  .me__grid,
-  .me__save {
-    grid-template-columns: minmax(0, 1fr);
+.me-list__acts .btn + .btn {
+  margin-left: 4px;
+}
+.me-list__sum .only-n {
+  margin-left: 2px;
+  font-size: var(--fs-1);
+  color: var(--ink-2);
+}
+.me-spark__cap {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+  shape-rendering: crispEdges;
+}
+.me-capkey path {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+  shape-rendering: crispEdges;
+}
+
+/* 자료 지우기 */
+.me-reset {
+  display: flex;
+}
+.me-danger {
+  border-color: var(--red);
+}
+
+@media (max-width: 719px) {
+  .me-save {
+    flex-wrap: wrap;
   }
-  .me__acts {
-    white-space: normal;
+  .me-save input {
+    flex-basis: 100%;
   }
-  .me__acts .btn {
-    width: 100%;
+  .me-save .btn {
+    flex: 1;
+  }
+  .me-reset .btn {
+    flex: 1;
+  }
+
+  /* 목록의 한 줄을 세로로 쌓는다: 이름과 때, 제2트랙, 막대와 학점, 버튼. 표의 뜻(role)은 Me.tsx에서 따로 적어 둔다 */
+  .me-list {
+    display: block;
+    border-top: 1px solid var(--ink);
+  }
+  .me-list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .me-list tbody {
+    display: block;
+  }
+  .me-list tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 12px;
+    padding: 12px 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .me-list tr.is-now {
+    background: var(--soft);
+  }
+  .panel .me-list th,
+  .panel .me-list td,
+  .panel .me-list .me-list__acts {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+  }
+  .me-list__name,
+  .me-list__track {
+    grid-column: 1 / -1;
+  }
+  .me-list__track::before {
+    content: attr(data-label);
+    margin-right: 8px;
+    font-size: var(--fs-1);
+    font-weight: 500;
+    color: var(--ink-3);
+  }
+  .me-list__spark {
+    grid-column: 1;
+  }
+  .me-list__sum {
+    grid-column: 2;
+    font-weight: 700;
+  }
+  .me-list__sum .only-n {
+    display: inline;
+    font-weight: 400;
+  }
+  .panel .me-list .me-list__acts {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 8px;
+  }
+  .panel .me-list .me-list__acts:empty {
+    display: none;
+  }
+  .me-list__acts .btn {
+    flex: 1;
+  }
+  .me-list__acts .btn + .btn {
+    margin-left: 0;
+  }
+  .me-list__acts .btn--quiet {
+    border-color: var(--line);
+  }
+}
+
+@media print {
+  .me-save,
+  .me-reset,
+  .me-pick {
+    display: none;
   }
 }

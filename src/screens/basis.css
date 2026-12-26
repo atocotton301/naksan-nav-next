@@ -1,130 +1,472 @@
-/* 계산 근거. 표와 줄표 목록만 쓴다. */
+/* 계산 근거 (screens/Basis.tsx). 이름은 bs-로 시작한다. 공용 이름(.tbl, .notes, .key 등)은 여기서 다시 정하지 않고 .bs 아래에서만 덧댄다. */
 
-.basis__req td small,
-.basis__rules td small,
-.basis__data td small {
+/* 틀: 왼쪽 목차, 오른쪽 본문 */
+.bs {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.bs-toc {
+  position: sticky;
+  top: 16px;
+  padding: 16px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--white);
+}
+.bs-toc__hd {
   display: block;
-  margin-top: 2px;
-  font-size: 13.5px;
-  color: var(--ink-3);
+  padding: 0 20px 8px;
+  font-size: var(--fs-1);
+  font-weight: 700;
+  color: var(--navy);
 }
-/* 칸이 많아서 좁은 화면에서는 표를 옆으로 밀어 본다 */
-.basis__req {
-  min-width: 860px;
-}
-.basis__req th[scope="row"] {
-  white-space: nowrap;
-}
-.basis__req th[scope="row"] .badge {
-  margin-left: 8px;
-}
-.basis__req td:nth-child(3),
-.basis__req td:nth-child(5) {
-  white-space: nowrap;
-}
-.basis__req tr.is-mine > * {
-  background: var(--brand-soft);
-}
-
-/* 규칙과 근거, 가정과 까닭은 두 칸을 같은 너비로 */
-.basis__rules {
-  table-layout: fixed;
-}
-.basis__rules th:first-child,
-.basis__rules td:first-child {
-  width: 50%;
-}
-.basis__rules td:first-child {
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.basis__data th[scope="row"] {
-  width: 24%;
-}
-.basis__cover th[scope="row"] {
-  width: 24%;
-}
-
-.basis__more {
-  margin: 12px 0 0;
-  font-size: 14px;
+.bs-toc button {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 20px;
+  border: 0;
+  background: none;
+  font-size: var(--fs-2);
+  text-align: left;
   color: var(--ink-2);
 }
-.basis__out {
-  color: var(--brand);
+.bs-toc button:hover {
+  background: var(--soft);
+  color: var(--blue);
+}
+.bs-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+}
+.bs-sec {
+  min-width: 0;
+  scroll-margin-top: 16px;
+}
+.bs-sec:focus {
+  outline: none;
+}
+
+/* 표: 긴 글이 많아 위쪽에 맞춘다. 칸 안의 작은 글(기준일, 조항)은 아랫줄로 내린다 */
+.bs .tbl th,
+.bs .tbl td {
+  vertical-align: top;
+}
+.bs .tbl small {
+  display: block;
+}
+.bs .tbl td {
+  color: var(--ink-2);
+}
+.bs .tbl .n,
+.bs .tbl tfoot td {
+  color: var(--ink);
+}
+/* 이름과 내용 두 칸 표: 왼쪽 칸이 옅은 머리 */
+.bs-def tbody th {
+  width: 26%;
+  background: var(--bg);
+}
+.bs-def--wide tbody th {
+  width: 46%;
+  background: none;
+}
+.bs-data tbody th {
+  width: 24%;
+  background: var(--bg);
+}
+.bs-data td:last-child {
+  width: 36%;
+}
+.bs-ask tbody th {
+  width: 24%;
+  background: var(--bg);
+}
+.bs-ask td:last-child {
+  width: 44%;
+}
+.bs-steps th {
+  white-space: nowrap;
+}
+.bs-steps td.n {
+  width: 48px;
+  text-align: center;
+  color: var(--ink-2);
+}
+.bs-steps thead th:first-child {
+  text-align: center;
+}
+.bs-groups tbody th,
+.bs-cover__tbl tbody th {
+  white-space: nowrap;
+}
+/* 색 칸과 이름 */
+.bs-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.bs-sw--hatch path {
+  stroke: var(--navy);
+  stroke-width: 2;
+}
+/* 밖으로 나가는 링크 */
+.bs-out {
+  color: var(--blue);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-
-/* 계산 순서. 번호가 앞에 붙는 가로 네 칸 */
-.basis__steps {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 0 0 16px;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+.bs-out .i {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin: -2px 0 0 2px;
+  vertical-align: middle;
 }
-.basis__steps li {
-  counter-increment: step;
-  padding: 18px 20px;
-  border-left: 1px solid var(--line);
-  font-size: 14.5px;
+
+/* 학번별 졸업요건: 범례, 막대 줄, 눈금, 표 */
+.bs-spec {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.bs-spec__rows {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  grid-auto-flow: row dense;
+  gap: 8px 16px;
+  align-items: center;
+}
+/* 줄 안의 순서는 이름, 합계, 막대다 (좁은 자리에서 그대로 쌓인다). 넓은 자리에서는 막대가 가운데 칸에 온다 */
+.bs-spec__name {
+  grid-column: 1;
+}
+.bs-spec__rows .bs-bar {
+  grid-column: 2;
+}
+.bs-spec__rows .bs-spec__num {
+  grid-column: 3;
+}
+.bs-spec__row {
+  display: contents;
+}
+.bs-spec__name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  font-size: var(--fs-2);
   color: var(--ink-2);
 }
-.basis__steps li:first-child {
-  border-left: 0;
-  padding-left: 0;
+.bs-spec__name small {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
 }
-.basis__steps b {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 17px;
+.is-mine > .bs-spec__name {
+  font-weight: 700;
   color: var(--ink);
 }
-.basis__steps b::before {
-  content: counter(step, decimal-leading-zero);
-  margin-right: 8px;
-  color: var(--brand);
-  font-weight: 800;
+.bs-spec__num,
+.bs-cover__num {
+  font-size: var(--fs-1);
+  text-align: right;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bs-spec__num b,
+.bs-cover__num b {
+  margin-right: 2px;
+  font-size: var(--fs-3);
+  font-weight: 700;
+  color: var(--ink);
+}
+.bs-bar {
+  height: 24px;
+}
+.bs-bar text {
+  font-size: var(--fs-1);
+  font-weight: 500;
+  fill: var(--white);
+  font-variant-numeric: tabular-nums;
+}
+.bs-axis {
+  grid-column: 2;
+  height: 20px;
+  overflow: visible;
+}
+.bs-axis line {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+.bs-axis text {
+  font-size: var(--fs-1);
+  fill: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.bs-spec__tbl .is-mine {
+  background: var(--soft);
+}
+.bs-spec__tbl thead .is-mine {
+  font-weight: 700;
+  color: var(--navy);
+}
+/* 좁은 자리(시작 화면의 곁 판): 이름과 합계를 한 줄에, 막대를 아랫줄에 */
+.bs-spec--stack .bs-spec__rows {
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 4px 12px;
+}
+.bs-spec--stack .bs-spec__rows .bs-spec__num {
+  grid-column: 2;
+}
+.bs-spec--stack .bs-spec__rows .bs-bar,
+.bs-spec--stack .bs-axis {
+  grid-column: 1 / -1;
+}
+.bs-spec--stack .bs-bar {
+  margin-bottom: 8px;
+}
+.bs-spec--stack .bs-axis {
+  margin-top: -8px;
 }
 
-@media (max-width: 959px) {
-  .basis__steps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .basis__steps li {
-    padding: 14px 16px;
-  }
-  .basis__steps li:nth-child(odd) {
-    border-left: 0;
-    padding-left: 0;
-  }
-  .basis__steps li:nth-child(n + 3) {
-    border-top: 1px solid var(--line);
-  }
+/* 자동 설계: 순서 그림과 표를 나란히 */
+.bs-auto {
+  display: grid;
+  grid-template-columns: minmax(0, 400px) minmax(0, 1fr);
+  gap: 16px 32px;
+  align-items: start;
+}
+.bs-flow {
+  min-width: 0;
+  max-width: 520px;
+}
+.bs-flow figcaption {
+  margin-bottom: 8px;
+  font-size: var(--fs-1);
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.bs-flow svg {
+  width: 100%;
+  height: auto;
+}
+.bs-flow__in {
+  fill: var(--bg);
+  stroke: var(--line);
+}
+.bs-flow__box {
+  fill: var(--white);
+  stroke: var(--blue);
+}
+.bs-flow__ok {
+  fill: var(--soft);
+  stroke: var(--blue);
+}
+.bs-flow__bad {
+  fill: var(--red-soft);
+  stroke: var(--red);
+}
+.bs-flow__line {
+  fill: none;
+  stroke: var(--ink-3);
+  shape-rendering: crispEdges;
+}
+.bs-flow__head {
+  fill: var(--ink-3);
+}
+.bs-flow__t {
+  font-size: var(--fs-2);
+  font-weight: 700;
+  fill: var(--ink);
+}
+.bs-flow__s {
+  font-size: var(--fs-1);
+  fill: var(--ink-2);
+}
+.bs-flow__b {
+  font-weight: 700;
+  fill: var(--ink);
+}
+.bs-flow__l {
+  font-size: var(--fs-1);
+  font-weight: 500;
+  fill: var(--ink-2);
 }
 
-@media (max-width: 640px) {
-  .basis__steps {
+/* 판 안의 작은 구역: 작은 제목과 그 아래 표 */
+.bs .panel__body > div > .h3 {
+  margin-bottom: 10px;
+}
+.bs-cover {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.bs .bs-cover > .h3 {
+  margin-bottom: 0;
+}
+.bs-cover__bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 12px;
+  align-items: center;
+}
+/* 미반영 항목: 두 줄로 나눈다 */
+.bs-left {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 24px;
+}
+
+@media (max-width: 1199px) {
+  .bs-auto {
     grid-template-columns: minmax(0, 1fr);
   }
-  .basis__steps li,
-  .basis__steps li:first-child {
-    padding: 12px 0;
-    border-left: 0;
+}
+
+@media (max-width: 899px) {
+  /* 목차가 본문 위로 올라가 가로로 놓인다 */
+  .bs {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .basis__steps li + li {
-    border-top: 1px solid var(--line);
+  .bs-toc {
+    position: static;
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 6px 8px 6px 16px;
   }
-  .basis__rules {
-    table-layout: auto;
+  .bs-toc__hd {
+    flex: none;
+    padding: 0 8px 0 0;
+    line-height: 40px;
   }
-  .basis__rules th:first-child,
-  .basis__rules td:first-child {
+  .bs-toc ul {
+    display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .bs-toc button {
     width: auto;
+    padding: 0 10px;
+    color: var(--blue);
+  }
+  /* 손으로 누르는 폭에서는 글 속의 링크도 높이를 40px로 맞춘다 */
+  .bs-out {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+  .bs-out .i {
+    margin: 0 0 0 2px;
+  }
+}
+
+@media (max-width: 719px) {
+  .bs-spec__rows {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: 4px 12px;
+  }
+  .bs-spec__rows .bs-spec__num {
+    grid-column: 2;
+  }
+  .bs-spec__rows .bs-bar,
+  .bs-spec__rows .bs-axis {
+    grid-column: 1 / -1;
+  }
+  .bs-spec__rows .bs-bar {
+    margin-bottom: 8px;
+  }
+  .bs-spec__rows .bs-axis {
+    margin-top: -8px;
+  }
+  .bs .bs-spec__tbl th,
+  .bs .bs-spec__tbl td {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .bs-def tbody th {
+    width: 34%;
+  }
+  .bs-left {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 긴 글이 두세 칸으로 나뉘는 표는 줄마다 세로로 쌓는다. 표의 뜻(role)은 Basis.tsx에서 따로 적어 둔다 */
+  .bs-stack {
+    display: block;
+    border-top: 1px solid var(--ink);
+  }
+  .bs-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .bs-stack tbody,
+  .bs-stack th,
+  .bs-stack td {
+    display: block;
+  }
+  .bs-stack tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .bs .bs-stack tbody th,
+  .bs .bs-stack td {
+    width: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .bs-stack td[data-label]::before {
+    content: attr(data-label);
+    margin-right: 8px;
+    font-size: var(--fs-1);
+    font-weight: 500;
+    color: var(--ink-3);
+  }
+  .bs .bs-stack small {
+    display: inline;
+    margin-left: 6px;
+  }
+  /* 순서 표: 번호를 왼쪽에 두고 단계와 내용을 그 옆에 쌓는다 */
+  .bs-steps.bs-stack tr {
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: 4px 8px;
+  }
+  .bs .bs-steps.bs-stack td.n {
+    width: auto;
+    text-align: left;
+    font-weight: 700;
+    color: var(--blue);
+  }
+  .bs-steps.bs-stack td:last-child {
+    grid-column: 2;
+  }
+}
+
+@media print {
+  .bs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bs-toc {
+    display: none;
+  }
+  /* 흑백에서는 막대가 옅은 회색이 되기도 해서 값 글자를 검정에 흰 테두리로 찍는다 */
+  .bs-bar text {
+    fill: var(--ink);
+    stroke: var(--white);
+    stroke-width: 3px;
+    paint-order: stroke;
   }
 }

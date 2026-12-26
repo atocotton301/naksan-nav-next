@@ -1,0 +1,323 @@
+/* 시작 화면 (screens/Setup.tsx). 이름은 su-로 시작한다.
+   입력 표(.su-form)와 고르기 부품은 내 정보(screens/Me.tsx)도 같이 쓴다. */
+
+/* ───────── 소개 띠 ───────── */
+/* 틀(App.tsx)은 쪽 제목을 본문보다 먼저 그린다. 시작 화면에서는 소개 띠가 학생 띠의 자리(쪽 제목 위)에 오도록 순서만 바꾼다.
+   :has()를 모르는 브라우저에서는 띠가 쪽 제목 아래에 그대로 놓인다. */
+.main:has(> .page > .su-hero) {
+  display: flex;
+  flex-direction: column;
+}
+.main:has(> .page > .su-hero) > .page {
+  display: contents;
+}
+.su-hero {
+  position: relative;
+  order: -1;
+  min-width: 0;
+  margin-top: 24px;
+  padding: 28px 32px;
+  border-radius: var(--r-panel);
+  background: var(--navy);
+  color: var(--white);
+  overflow: hidden;
+}
+.su-hero__in {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  max-width: 560px;
+}
+.su-hero__brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.su-hero__brand svg {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+.su-hero .mark__wall {
+  fill: var(--white);
+}
+.su-hero__brand span {
+  display: grid;
+}
+.su-hero__brand b {
+  font-size: var(--fs-5);
+  font-weight: 700;
+  line-height: 1.25;
+}
+.su-hero__brand i {
+  font-style: normal;
+  font-size: var(--fs-2);
+  color: var(--on-navy);
+}
+.su-hero__lead {
+  margin-top: 14px;
+  font-size: var(--fs-3);
+  font-weight: 500;
+}
+.su-hero__list {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--fs-2);
+  color: var(--on-navy);
+}
+.su-hero__list li + li::before {
+  content: "·";
+  margin: 0 8px;
+}
+.su-hero__demo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 18px;
+}
+.su-hero__demo p {
+  font-size: var(--fs-1);
+  color: var(--on-navy);
+}
+.su-hero__demo b {
+  display: block;
+  font-weight: 500;
+  color: var(--white);
+}
+.su-hero__demo b span {
+  display: inline-block;
+  margin-right: 6px;
+  white-space: nowrap;
+}
+.su-hero .error {
+  margin-top: 6px;
+}
+
+/* 낙산 성곽 선 그림. 띠의 오른쪽 아래에 붙는다 */
+.su-hero__art {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  height: 190px;
+  aspect-ratio: 640 / 190;
+  pointer-events: none;
+}
+.su-art {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--white);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.su-art path,
+.su-art circle {
+  vector-effect: non-scaling-stroke;
+}
+.su-art__far {
+  stroke-opacity: 0.3;
+  stroke-width: 1;
+}
+.su-art__near {
+  stroke-opacity: 0.62;
+  stroke-width: 1.5;
+}
+.su-art__fill {
+  fill: var(--navy);
+}
+
+/* ───────── 본문 ───────── */
+.su-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+}
+.su-go {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+/* ───────── 입력 표: 왼쪽 옅은 칸에 이름, 오른쪽 칸에 값이나 입력 ───────── */
+.su-form {
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
+  border-top: 1px solid var(--ink);
+}
+.su-form--2 {
+  grid-template-columns: 136px minmax(0, 1fr) 136px minmax(0, 1fr);
+}
+.su-k {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  font-size: var(--fs-2);
+  font-weight: 500;
+  color: var(--ink);
+}
+/* 값 칸이 길게 펼쳐졌을 때 이름을 위쪽에 둔다 */
+.su-k--top {
+  justify-content: flex-start;
+  padding-top: 16px;
+}
+.su-k small {
+  font-size: var(--fs-1);
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.su-form .su-v {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-2);
+  font-weight: 400;
+  color: var(--ink);
+}
+.su-form .su-v--wide {
+  grid-column: 2 / -1;
+}
+.su-form .su-v--full {
+  grid-column: 1 / -1;
+}
+.su-v > input,
+.su-v > select,
+.su-v > .pair {
+  max-width: 420px;
+}
+.su-v [aria-invalid="true"] {
+  border-color: var(--red);
+}
+/* 입력과 그 옆의 글이나 버튼을 한 줄에 */
+.su-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.su-line > input,
+.su-line > select {
+  flex: 1 1 200px;
+  width: auto;
+  min-width: 0;
+  max-width: 420px;
+}
+.su-line > .su-id {
+  flex: 0 1 200px;
+}
+.su-fact {
+  color: var(--ink-2);
+}
+.su-fact b {
+  font-weight: 700;
+  color: var(--ink);
+}
+/* 관심 분야 고르기: 공용 .tags 위에 맨 윗줄만 뗀다 */
+.su-tags .tags__group:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.su-tags .tag-btn:disabled {
+  background: var(--bg);
+  color: var(--ink-3);
+}
+
+@media (max-width: 1199px) {
+  .su-hero__in {
+    max-width: 440px;
+  }
+  .su-hero__art {
+    height: 160px;
+  }
+}
+
+@media (max-width: 899px) {
+  .su-hero {
+    padding: 24px;
+  }
+  .su-hero__in {
+    max-width: 400px;
+  }
+  .su-hero__art {
+    height: 130px;
+  }
+  .su-form--2 {
+    grid-template-columns: 136px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 719px) {
+  /* 그림이 띠의 아랫줄로 내려가고 글이 그 위에 놓인다 */
+  .su-hero {
+    margin-top: 16px;
+    padding: 20px 16px 96px;
+  }
+  .su-hero__in {
+    max-width: none;
+  }
+  .su-hero__list {
+    font-size: var(--fs-1);
+  }
+  .su-hero__list li + li::before {
+    margin: 0 6px;
+  }
+  .su-hero__brand svg {
+    width: 36px;
+    height: 36px;
+  }
+  .su-hero__demo .btn {
+    width: 100%;
+  }
+  .su-hero__art {
+    height: 88px;
+  }
+  .su-go .btn {
+    width: 100%;
+    min-width: 0;
+  }
+  /* 이름이 값 위로 올라간다 */
+  .su-form,
+  .su-form--2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .su-k {
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: baseline;
+    gap: 8px;
+    padding: 12px 0 0;
+    border-bottom: 0;
+    background: none;
+  }
+  .su-form .su-v,
+  .su-form .su-v--wide {
+    grid-column: auto;
+    padding: 6px 0 12px;
+  }
+  .su-v > input,
+  .su-v > select,
+  .su-v > .pair,
+  .su-line > input,
+  .su-line > select {
+    max-width: none;
+  }
+}
+
+@media print {
+  .su-hero__art {
+    display: none;
+  }
+}
