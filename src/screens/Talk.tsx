@@ -1,4 +1,251 @@
-// 트랙 커뮤니티 (만드는 중)
+// 트랙 커뮤니티. 제1트랙, 제2트랙, 두 트랙 함께의 세 창구에서 후기와 질문을 주고받는다 (#/talk/1, #/talk/2, #/talk/both).
+// 서버가 없어서 글은 이 기기에만 저장된다 (lib/talk). 창구가 비어 보이지 않게 둔 글은 「예시 글」이다 (data/talkSamples).
+import "./talk.css";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { samplesOf } from "../data/talkSamples";
+import { KIND_LABEL, roomsOf, useTalk, type Kind, type Post, type Room } from "../lib/talk";
+import { useHashParts } from "../lib/route";
+import { useApp } from "../state/store";
+import type { TrackRef } from "../types";
+import { Button, Empty, Note, Notes, Panel, Seg, Tabs } from "../ui/kit";
+import { TalkMap } from "./talk-map";
+import { TalkPost } from "./talk-post";
+import { blankDraft, WriteDialog, type WriteDraft } from "./talk-write";
+
 export function Talk() {
-  return null;
+  const { student } = useApp();
+  const talk = useTalk();
+  const [, slot] = useHashParts();
+  const { track1, track2 } = student;
+  const rooms = useMemo(() => roomsOf(track1, track2), [track1, track2]);
+  // 기본은 마지막 창구 (두 트랙이면 함께, 하나면 제1트랙)
+  const room = rooms.find((r) => r.slot === slot) ?? rooms[rooms.length - 1]!;
+  const posts = rooms.map((r) => talk.postsOf(r.key, samplesOf(r)));
+  // 쓰던 글은 창을 닫아도, 창구를 옮겨도 남는다
+  const [draft, setDraft] = useState<WriteDraft>(blankDraft);
+
+  // 창구를 옮기면 틀이 맨 위로 올린다. 그림에서 고른 것이면 보던 자리로 되돌린다.
+  const keep = useRef<number | null>(null);
+  useEffect(() => {
+    const y = keep.current;
+    keep.current = null;
+    if (y === null) return;
+    const frame = requestAnimationFrame(() => window.scrollTo(0, y));
+    return () => cancelAnimationFrame(frame);
+  }, [room.slot]);
+
+  return (
+    <>
+      <Panel title="트랙 창구" meta="글 수에 예시 글 포함">
+        <TalkMap rooms={rooms} counts={posts.map((p) => p.length)} now={room} onPick={() => (keep.current = window.scrollY)} />
+      </Panel>
+      <Board key={room.key} room={room} posts={posts[rooms.indexOf(room)]!} likesOf={talk.likesOf} draft={draft} setDraft={setDraft} />
+      <Notes items={["「예시 글」은 화면을 보이려고 넣은 글이며 실제 학생이 쓴 글이 아닙니다."]} />
+    </>
+  );
+}
+
+type Filter = "all" | Kind;
+
+/** 창구 하나의 글 목록과 곁의 그래프, 사무실 */
+function Board({ room, posts, likesOf, draft, setDraft }: { room: Room; posts: Post[]; likesOf: (id: string) => number; draft: WriteDraft; setDraft: (d: WriteDraft) => void }) {
+  const [kind, setKind] = useState<Filter>("all");
+  const [course, setCourse] = useState("");
+  const [sort, setSort] = useState<"new" | "like">("new");
+  const [open, setOpen] = useState<string | null>(null);
+  const [writing, setWriting] = useState(false);
+  /** 방금 올린 글. 목록이 그려지면 초점을 옮긴다 */
+  const [fresh, setFresh] = useState<string | null>(null);
+  const [said, setSaid] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+
+  // 과목마다 후기 수. 많은 것부터
+  const tally = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const p of posts) if (p.course) map.set(p.course, (map.get(p.course) ?? 0) + 1);
+    return [...map].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, "ko"));
+  }, [posts]);
+  const picked = tally.some((t) => t.name === course) ? course : "";
+
+  const count = (k: Filter) => (k === "all" ? posts.length : posts.filter((p) => p.kind === k).length);
+  const shown = posts.filter((p) => (kind === "all" || p.kind === kind) && (!picked || p.course === picked));
+  // 공감이 같으면 새것부터인 순서가 그대로 남는다
+  if (sort === "like") shown.sort((a, b) => likesOf(b.id) - likesOf(a.id));
+
+  const pickKind = (k: Filter) => {
+    setKind(k);
+    // 과목은 후기에만 있다
+    if (k === "ask") setCourse("");
+  };
+  const pickCourse = (name: string) => {
+    setCourse(name);
+    if (name && kind === "ask") setKind("review");
+  };
+
+  return (
+    <div className="tk">
+      <Panel
+        title={room.slot === "both" ? room.label : room.refs[0]!.track.name}
+        icon="list"
+        className="tk-main"
+        aside={
+          <Button variant="pri" icon="edit" onClick={() => setWriting(true)}>
+            글쓰기
+          </Button>
+        }
+      >
+        <Note>지금은 이 기기에만 저장됩니다. 다른 학생에게 보이려면 서버 연결이 필요합니다.</Note>
+        <div ref={list} className="tk-tools">
+          <Tabs<Filter>
+            label="글 종류"
+            value={kind}
+            onChange={pickKind}
+            options={(["all", "review", "ask"] as const).map((k) => ({
+              value: k,
+              label: (
+                <span>
+                  {k === "all" ? "전체" : KIND_LABEL[k]} <span className="num">{count(k)}</span>
+                </span>
+              ),
+            }))}
+          />
+          <div className="tk-sort">
+            {tally.length > 0 && (
+              <select aria-label="과목" value={picked} onChange={(e) => pickCourse(e.target.value)}>
+                <option value="">모든 과목</option>
+                {tally.map((t) => (
+                  <option key={t.name} value={t.name}>
+                    {t.name} ({t.n})
+                  </option>
+                ))}
+              </select>
+            )}
+            <Seg
+              label="정렬"
+              value={sort}
+              onChange={setSort}
+              options={[
+                { value: "new", label: "최신" },
+                { value: "like", label: "공감" },
+              ]}
+            />
+          </div>
+        </div>
+        <p className="said" role="status">
+          {said}
+        </p>
+        {shown.length === 0 ? (
+          <Empty title={`${kind === "all" ? "글" : KIND_LABEL[kind]} 없음`} />
+        ) : (
+          <ul className="tk-list">
+            {shown.map((p) => (
+              <TalkPost
+                key={p.id}
+                post={p}
+                likes={likesOf(p.id)}
+                open={open === p.id}
+                focus={fresh === p.id}
+                onToggle={() => setOpen(open === p.id ? null : p.id)}
+                onSaid={setSaid}
+              />
+            ))}
+          </ul>
+        )}
+      </Panel>
+
+      <div className="stack tk-side">
+        {tally.length > 0 && (
+          <Panel title="과목별 후기" level="sub" meta="예시 글 포함">
+            <CourseBars
+              tally={tally.slice(0, 6)}
+              picked={picked}
+              onPick={(name) => {
+                pickCourse(name === picked ? "" : name);
+                // 한 열로 쌓이면 목록이 위에 있다
+                const el = list.current;
+                if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" });
+              }}
+            />
+          </Panel>
+        )}
+        <Offices refs={room.refs} />
+      </div>
+
+      {writing && (
+        <WriteDialog
+          room={room}
+          draft={draft}
+          setDraft={setDraft}
+          onClose={() => setWriting(false)}
+          onPosted={(id) => {
+            setDraft(blankDraft());
+            setWriting(false);
+            setKind("all");
+            setCourse("");
+            setSort("new");
+            setOpen(id);
+            setFresh(id);
+            setSaid("글을 이 기기에 저장했습니다.");
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** 후기가 많은 과목. 막대를 누르면 그 과목의 후기만 보인다 */
+function CourseBars({ tally, picked, onPick }: { tally: { name: string; n: number }[]; picked: string; onPick: (name: string) => void }) {
+  // 한 개짜리만 있을 때 막대가 꽉 차 보이지 않게 한다
+  const max = Math.max(3, ...tally.map((t) => t.n));
+  return (
+    <ul className="tk-bars">
+      {tally.map((t) => (
+        <li key={t.name}>
+          <button type="button" aria-pressed={t.name === picked} aria-label={`${t.name} 후기 ${t.n}개만 보기`} onClick={() => onPick(t.name)}>
+            <span>{t.name}</span>
+            <svg width="100%" height="14" role="img" aria-label={`후기 ${t.n}개`}>
+              <rect className="st-rest" width="100%" height="14" rx="3" />
+              <rect className="tk-bar" width={`${(t.n / max) * 100}%`} height="14" rx="3" />
+            </svg>
+            <b className="num">{t.n}</b>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** 「02-760-4438/5772」를 번호마다 나눈다. 뒤의 번호는 앞자리가 같다 */
+const phonesOf = (phone: string) => {
+  const [first = "", ...rest] = phone.split("/");
+  return [first, ...rest.map((tail) => first.slice(0, first.length - tail.length) + tail)];
+};
+
+/** 졸업요건과 학사 문의의 답은 여기서 듣는다. 사무실이 같은 두 트랙은 한 줄로 묶는다 */
+function Offices({ refs }: { refs: TrackRef[] }) {
+  const rows = new Map<string, TrackRef[]>();
+  for (const r of refs) {
+    const key = `${r.track.room} ${r.track.phone}`;
+    rows.set(key, [...(rows.get(key) ?? []), r]);
+  }
+  return (
+    <Panel title="학과 사무실" level="sub">
+      <p className="text">졸업요건과 학사 문의는 사무실의 답이 정확합니다.</p>
+      <dl className="tk-office">
+        {[...rows].map(([key, list]) => (
+          <div key={key}>
+            <dt>{list.map((r) => r.track.name).join(", ")}</dt>
+            <dd>
+              <span>{list[0]!.track.room}</span>
+              {phonesOf(list[0]!.track.phone).map((n) => (
+                <a key={n} href={`tel:${n}`}>
+                  {n}
+                </a>
+              ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Panel>
+  );
 }

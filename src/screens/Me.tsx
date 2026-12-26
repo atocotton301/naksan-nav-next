@@ -7,6 +7,8 @@ import { go } from "../App";
 import { buildCatalog, sharedTrack2Courses } from "../data/curriculum";
 import { MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
 import { requirementVersion } from "../lib/requirements";
+import { clearReceived } from "../lib/share";
+import { clearTalk } from "../lib/talk";
 import { calIndex, REGULAR, trackOf, useApp, useRoot, type Saved, type Version } from "../state/store";
 import { Swatch, TableView } from "../ui/charts";
 import { Icon } from "../ui/icons";
@@ -59,6 +61,11 @@ function Spark({ credits, current, cap, label }: { credits: number[]; current: n
 export function Me() {
   const app = useApp();
   const { reset } = useRoot();
+  const wipe = () => {
+    clearTalk();
+    clearReceived();
+    reset();
+  };
   const { saved, student } = app;
   const uid = useId();
   const ids = { track2: `${uid}-t2`, term: `${uid}-term`, tags: `${uid}-tags`, name: `${uid}-name` };
@@ -452,7 +459,7 @@ export function Me() {
           <Panel level="sub" title="자료 지우기" className="me-wipe">
             <ul className="notes">
               <li>
-                <b>지워지는 것</b> : 학번, 트랙, 관심 분야, 학업계획, 저장한 설계
+                <b>지워지는 것</b> : 학번, 트랙, 관심 분야, 학업계획, 저장한 설계, 받은 로드맵, 커뮤니티에 쓴 글
               </li>
               <li>
                 <b>학번 · 제1트랙 변경</b> : 자료를 지운 뒤 시작 화면에서 다시 입력
@@ -462,7 +469,7 @@ export function Me() {
               <div className="confirm me-danger" role="group" aria-label="자료 지우기 확인">
                 <b>모든 자료를 지웁니다. 되돌릴 수 없습니다.</b>
                 <div className="confirm__btns">
-                  <Button className="btn--danger" icon="trash" onClick={reset}>
+                  <Button className="btn--danger" icon="trash" onClick={wipe}>
                     모두 지우고 다시 시작
                   </Button>
                   <Button onClick={() => setAsking(false)}>취소</Button>
