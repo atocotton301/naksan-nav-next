@@ -210,6 +210,8 @@
   }
   /* 고르기 칸은 고른 값만 글자로 보이게 */
   select,
+  .field select,
+  .field input,
   input[type="text"],
   input[type="number"] {
     border: 0;
