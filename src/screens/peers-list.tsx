@@ -138,7 +138,7 @@ export function PeerList({ received, onDrop, picked, onPick }: { received: Share
         </div>
       </PageTools>
       {received.length > 0 && got}
-      <Panel title="우수 로드맵 예시" icon="list" className="rl-panel pr-list">
+      <Panel title="우수 로드맵 예시" className="rl-panel pr-list">
         <Note>{SAMPLE_NOTE}</Note>
         <div className="pr-pick">
           <div className="field" role="group" aria-label="학번">

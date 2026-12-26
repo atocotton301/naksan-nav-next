@@ -53,13 +53,13 @@ function MyRoad() {
         </div>
       </PageTools>
 
-      <Panel title="졸업까지의 로드맵" icon="map" className="rd-panel">
+      <Panel title="졸업까지의 로드맵" className="rd-panel">
         <RoadFlow road={road} />
         <RoadKey road={road} />
       </Panel>
 
       {split.total > 0 && (
-        <Panel title="영역별 로드맵" icon="columns" className="rl-panel">
+        <Panel title="영역별 로드맵" className="rl-panel">
           <RoadLanes road={road} />
           <RoadKey road={road} marks />
         </Panel>

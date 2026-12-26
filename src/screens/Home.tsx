@@ -142,7 +142,7 @@ export function Home() {
 
   return (
     <>
-      <Panel title="졸업 이수 현황" icon="cap" meta={`${version} 기준`} className="hm-sum">
+      <Panel title="졸업 이수 현황" meta={`${version} 기준`} className="hm-sum">
         <div className="hm-sum__body">
           <Gauge split={split} />
           <div className="hm-meters">
@@ -168,7 +168,7 @@ export function Home() {
       </Panel>
 
       <div className="hm-cols">
-        <Panel title="졸업요건 충족 현황" icon="list" className="hm-req">
+        <Panel title="졸업요건 충족 현황" className="hm-req">
           <ReqTable caption="졸업요건별 기준, 취득, 계획 포함, 판정" rows={reqRows(items, groupNote)} />
         </Panel>
 
@@ -359,7 +359,7 @@ export function Home() {
 
         {/* 담은 과목이 하나도 없으면 그릴 것이 없다 */}
         {split.total > 0 && (
-          <Panel title="학기별 이수 현황" icon="chart" meta={`과목 ${courseCount}개 · 자유 선택 ${freeTotal}학점`} className="hm-chart">
+          <Panel title="학기별 이수 현황" meta={`과목 ${courseCount}개 · 자유 선택 ${freeTotal}학점`} className="hm-chart">
             <div className="charts__grid">
               <SemesterBars terms={terms} caption="학기별 학점" />
               <CumulativeLine terms={terms} need={split.need} caption="누적 학점" />

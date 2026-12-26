@@ -343,7 +343,7 @@ export function Setup() {
 
       <form className="su-body" onSubmit={submit} noValidate>
         <div className="cols cols--7-5">
-          <Panel title="학생 정보" icon="user">
+          <Panel title="학생 정보">
             <div className="su-form">
               <label className="su-k" htmlFor={ids.id}>
                 학번

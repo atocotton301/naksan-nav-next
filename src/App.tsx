@@ -14,7 +14,7 @@ import { Roadmap } from "./screens/Roadmap";
 import { Setup } from "./screens/Setup";
 import { REGULAR, useApp, useRoot } from "./state/store";
 import { Guide, guideSeen, markGuideSeen, type GuideStep } from "./ui/Guide";
-import { Icon, Mark } from "./ui/icons";
+import { Icon, Mark, type IconName } from "./ui/icons";
 import { hashParts, useHashParts } from "./lib/route";
 import { HAS_SERVER } from "./lib/talkServer";
 import { PAGE_SLOT } from "./ui/kit";
@@ -23,16 +23,16 @@ import { TermDialog } from "./ui/TermDialog";
 
 export type Route = "home" | "road" | "plan" | "auto" | "compare" | "talk" | "me" | "basis";
 
-/** menu가 false인 쪽은 가로 메뉴에 넣지 않는다. 내 정보는 머리의 사람 칩으로, 계산 근거는 바닥의 링크로 간다 */
-const ROUTES: { id: Route; label: string; short?: string; menu?: false }[] = [
-  { id: "home", label: "학업 현황", short: "현황" },
-  { id: "road", label: "로드맵" },
-  { id: "plan", label: "학업계획", short: "계획" },
-  { id: "auto", label: "자동 설계" },
-  { id: "compare", label: "트랙 비교" },
-  { id: "talk", label: "커뮤니티" },
-  { id: "me", label: "내 정보", menu: false },
-  { id: "basis", label: "계산 근거", menu: false },
+/** icon은 [보통, 고른 칸]이고 폰의 아래 메뉴에서만 보인다. icon이 없는 쪽은 메뉴에 넣지 않는다. 내 정보는 머리의 사람 칩으로, 계산 근거는 바닥의 링크로 간다 */
+const ROUTES: { id: Route; label: string; short?: string; icon?: [IconName, IconName] }[] = [
+  { id: "home", label: "학업 현황", short: "현황", icon: ["donut", "donutOn"] },
+  { id: "road", label: "로드맵", icon: ["map", "mapOn"] },
+  { id: "plan", label: "학업계획", short: "계획", icon: ["plan", "planOn"] },
+  { id: "auto", label: "자동 설계", icon: ["route", "routeOn"] },
+  { id: "compare", label: "트랙 비교", icon: ["compare", "compareOn"] },
+  { id: "talk", label: "커뮤니티", icon: ["chat", "chatOn"] },
+  { id: "me", label: "내 정보" },
+  { id: "basis", label: "계산 근거" },
 ];
 const labelOfRoute = (route: Route) => ROUTES.find((r) => r.id === route)!.label;
 
@@ -70,7 +70,7 @@ export const go = (route: Route) => {
   window.location.hash = `/${route}`;
 };
 
-/** 머리(심벌과 메뉴), 학생 띠, 쪽 제목 줄, 본문, 바닥 순서로 놓는다. */
+/** 머리(심벌과 메뉴), 학생 카드, 쪽 제목 줄, 본문, 바닥 순서로 놓는다. 899px 아래에서는 메뉴가 화면 아래의 탭 막대로 내려간다 (app.css) */
 function Frame({
   route,
   setup,
@@ -96,7 +96,7 @@ function Frame({
     document.title = `${title} · 낙산 네비`;
   }, [title]);
   return (
-    <div className="site">
+    <div className={`site ${route && !setup ? "" : "site--bare"}`}>
       <button type="button" className="skip" onClick={() => document.getElementById("main")?.focus()}>
         본문 바로가기
       </button>
@@ -107,24 +107,28 @@ function Frame({
             <span className="brand__name">낙산 네비</span>
           </a>
           {setup && (
-            <nav className="gnb" aria-label="주 메뉴">
+            <nav className="gnb gnb--setup" aria-label="주 메뉴">
               <a href="#/home">시작하기</a>
             </nav>
           )}
           {route && !setup && (
             <nav className="gnb" aria-label="주 메뉴">
-              {ROUTES.filter((r) => r.menu !== false).map((r) => (
-                <a key={r.id} href={`#/${r.id}`} data-guide={r.id} aria-current={r.id === route ? "page" : undefined}>
-                  {r.short ? (
-                    <>
-                      <span className="only-w">{r.label}</span>
-                      <span className="only-n">{r.short}</span>
-                    </>
-                  ) : (
-                    r.label
-                  )}
-                </a>
-              ))}
+              {ROUTES.map(
+                (r) =>
+                  r.icon && (
+                    <a key={r.id} href={`#/${r.id}`} data-guide={r.id} aria-current={r.id === route ? "page" : undefined}>
+                      <Icon name={r.icon[r.id === route ? 1 : 0]} />
+                      {r.short ? (
+                        <>
+                          <span className="only-w">{r.label}</span>
+                          <span className="only-n">{r.short}</span>
+                        </>
+                      ) : (
+                        r.label
+                      )}
+                    </a>
+                  ),
+              )}
             </nav>
           )}
           <div className="hd__side">
@@ -183,7 +187,7 @@ function Frame({
   );
 }
 
-/** 남색 학생 띠. 칸 수와 상태는 저장된 학기 자료에서 센다 (lib/chartData의 studentFacts) */
+/** 학생 카드. 칸 수와 상태는 저장된 학기 자료에서 센다 (lib/chartData의 studentFacts) */
 function StudentBand({ onTerm }: { onTerm: (semester: number) => void }) {
   const app = useApp();
   const f = studentFacts(app);

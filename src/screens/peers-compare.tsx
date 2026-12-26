@@ -205,7 +205,7 @@ function Picks({ app, picks, others, added, onAdded }: { app: App; picks: Pick[]
   };
 
   return (
-    <Panel title="상대만 담은 과목" icon="book" meta={picks.length > 0 ? `내 트랙과 교양에서 들을 수 있는 과목 ${picks.filter((p) => !added.has(p.key)).length}개` : undefined}>
+    <Panel title="상대만 담은 과목" meta={picks.length > 0 ? `내 트랙과 교양에서 들을 수 있는 과목 ${picks.filter((p) => !added.has(p.key)).length}개` : undefined}>
       {picks.length === 0 ? (
         <Empty title={others > 0 ? "담을 수 있는 과목 없음" : "상대만 담은 과목 없음"}>{others > 0 && <span>상대만 담은 과목 {others}개는 내 트랙과 교양 목록에 없습니다.</span>}</Empty>
       ) : (
@@ -322,7 +322,7 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
         )}
       </div>
 
-      <Panel title="겹치는 과목" icon="compare" className="pr-cmp">
+      <Panel title="겹치는 과목" className="pr-cmp">
         <div className="pr-duo">
           <Side
             who="me"
@@ -387,7 +387,7 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
         </Panel>
       </div>
 
-      <Panel title="학기별 과목" icon="columns" className="pr-cmp">
+      <Panel title="학기별 과목" className="pr-cmp">
         <Terms mine={mine} theirs={theirs} pairs={terms} />
       </Panel>
 

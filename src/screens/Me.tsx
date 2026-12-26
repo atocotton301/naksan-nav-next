@@ -158,7 +158,7 @@ export function Me() {
 
   return (
     <>
-      <Panel title="학생 정보" icon="user">
+      <Panel title="학생 정보">
         <div className="su-form su-form--2">
           <span className="su-k">학번</span>
           <div className="su-v">{saved.studentId.slice(0, 2)}학번</div>
@@ -286,7 +286,7 @@ export function Me() {
       </Panel>
 
       <div className="cols cols--7-5 me-cols">
-        <Panel title="저장한 설계" icon="save" meta={`${saved.versions.length}개`}>
+        <Panel title="저장한 설계" meta={`${saved.versions.length}개`}>
           <form className="me-save" onSubmit={save}>
             <label className="sr" htmlFor={ids.name}>
               저장할 설계의 이름

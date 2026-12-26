@@ -25,17 +25,15 @@ export function countsAs(c: Course): string {
   return c.category;
 }
 
-/* ───────── 판 ───────── */
+/* ───────── 카드 ───────── */
 
 /**
- * 판. 흰 바탕에 1px 줄을 두른 구역이다.
- * icon은 쪽에서 가장 먼저 읽을 판에만 준다. 곁에 놓이는 작은 판은 level="sub"로 제목을 한 단계 줄이고 아이콘을 빼서 판마다 구실이 다르게 보이게 한다.
- * 한 열로 쌓이는 폭(899px 이하)에서는 곁이라는 구분이 없어지므로 sub 판의 제목도 같은 크기가 된다.
+ * 카드. 회색 바탕 위의 흰 구역이다. 제목은 글자 크기로만 세우고 아이콘을 붙이지 않는다.
+ * 곁에 놓이는 작은 카드는 level="sub"로 제목을 조금 줄인다. 한 열로 쌓이는 폭(899px 이하)에서는 곁이라는 구분이 없어지므로 같은 크기가 된다.
  * meta는 제목 줄 오른쪽의 작은 글 (기준, 학기), aside는 제목 줄 오른쪽의 버튼이나 숫자다. 한 줄에 들어가지 않으면 제목 아래 줄의 왼쪽에 놓인다.
  */
 export function Panel({
   title,
-  icon,
   meta,
   aside,
   level = "main",
@@ -44,7 +42,6 @@ export function Panel({
   children,
 }: {
   title?: ReactNode;
-  icon?: IconName;
   meta?: ReactNode;
   aside?: ReactNode;
   level?: "main" | "sub";
@@ -58,10 +55,7 @@ export function Panel({
       {(title || aside || meta) && (
         <header className="panel__hd">
           {title && (
-            <h2 id={id}>
-              {icon && <Icon name={icon} />}
-              {title}
-            </h2>
+            <h2 id={id}>{title}</h2>
           )}
           {meta && <span className="panel__meta">{meta}</span>}
           {aside && <div className="panel__aside">{aside}</div>}
@@ -137,7 +131,7 @@ export function useNarrow(): boolean {
 /* ───────── 버튼 ───────── */
 
 /**
- * 버튼 세 단계: pri(주, 쪽에 하나), soft(옅은), line(테두리, 기본).
+ * 단추 셋: pri(파랑, 쪽에 하나), soft(옅은 파랑), line(회색, 기본).
  * href를 주면 링크로 그린다. 글 없이 아이콘만 두면 label을 꼭 준다.
  */
 export function Button({
@@ -216,8 +210,7 @@ export type ReqRow = { label: ReactNode; note?: ReactNode; sub?: boolean; need: 
 
 /**
  * 졸업요건 표. 기준, 취득, 계획 포함, 판정을 한 줄에 둔다.
- * 판정은 세 가지다: 취득으로 이미 채웠으면 체크와 「충족」, 계획을 다 들어야 채워지면 「계획 충족」(옅은 파랑 줄), 계획으로도 모자라면 「N학점 부족」(옅은 분홍 줄).
- * 모든 줄이 부족이면 (과목을 담지 않은 새 학생) 분홍 바탕을 빼고 판정 칸의 빨간 글자만 둔다.
+ * 판정은 세 가지다: 취득으로 이미 채웠으면 체크와 「충족」, 계획을 다 들어야 채워지면 파란 「계획 충족」, 계획으로도 모자라면 빨간 「N학점 부족」.
  * 묶음 머리 줄(제1트랙, 교양)은 아래 줄들의 머리라서 scope가 rowgroup이다.
  */
 export function ReqTable({ caption, rows, nowLabel = "취득", planLabel = "계획 포함" }: { caption: string; rows: ReqRow[]; nowLabel?: string; planLabel?: string }) {
@@ -229,11 +222,9 @@ export function ReqTable({ caption, rows, nowLabel = "취득", planLabel = "계�
   }
   // 좁은 화면에서는 「계획 포함」을 두 줄로 접어 구분 칸을 넓힌다.
   const [planHead, ...planRest] = planLabel.split(" ");
-  // 모든 줄이 부족이면 분홍 바탕이 표를 덮어 강조가 뜻을 잃는다. 그때는 바탕을 빼고 판정 칸의 빨간 글자만 둔다.
-  const allLack = rows.length > 1 && rows.every((r) => (r.plan ?? r.now) < r.need);
   return (
     <div className="table-wrap">
-      <table className={`tbl req ${allLack ? "req--all-lack" : ""}`}>
+      <table className="tbl req">
         <caption className="sr">{caption}</caption>
         <thead>
           <tr>
@@ -272,9 +263,8 @@ export function ReqTable({ caption, rows, nowLabel = "취득", planLabel = "계�
               const unit = r.unit ?? "학점";
               const short = Math.max(0, r.need - end);
               const met = r.now >= r.need;
-              const cls = [short > 0 && "is-lack", short === 0 && !met && "is-plan", r.sub && "sub"].filter(Boolean).join(" ");
               return (
-                <tr key={i} className={cls || undefined}>
+                <tr key={i} className={r.sub ? "sub" : undefined}>
                   <th scope="row">
                     {r.label}
                     {r.note && <small> {r.note}</small>}
@@ -388,7 +378,7 @@ export function Seg<T extends string | number | boolean>({
   );
 }
 
-/** 탭. 고른 칸만 파란 글과 밑줄이다. 같은 자리의 내용을 바꿔 보일 때 쓴다 */
+/** 탭. 고른 칸만 흰 판으로 떠오른다. 같은 자리의 내용을 바꿔 보일 때 쓴다 */
 export function Tabs<T extends string | number>({
   label,
   value,

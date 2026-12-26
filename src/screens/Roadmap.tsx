@@ -188,7 +188,7 @@ export function Roadmap() {
 
       {/* 접혀 있어도 인쇄할 때는 요건 표를 찍는다 (roadmap.css) */}
       <div id={REQ_PANEL} className="rm-req" hidden={!reqOpen}>
-        <Panel title="졸업요건 충족 현황" icon="list" meta={`${requirementVersion(student.entryYear)} 기준`}>
+        <Panel title="졸업요건 충족 현황" meta={`${requirementVersion(student.entryYear)} 기준`}>
           <div className="rm-req__cols">
             <ReqMeters items={leftItems} />
             <ReqMeters items={rightItems} />
@@ -215,7 +215,7 @@ export function Roadmap() {
 
       {/* 담은 과목이 하나도 없으면 그릴 것이 없다 */}
       {split.total > 0 && (
-        <Panel title="학기별 학점" icon="chart" meta={`졸업 기준 ${split.need}학점 · 학기당 한도 ${cap}학점`}>
+        <Panel title="학기별 학점" meta={`졸업 기준 ${split.need}학점 · 학기당 한도 ${cap}학점`}>
           <div className="charts__grid">
             <SemesterBars terms={terms} caption="학기별 신청 학점" />
             <CumulativeLine terms={terms} need={split.need} caption="누적 학점" />
@@ -229,7 +229,6 @@ export function Roadmap() {
 
       <Panel
         title="학기별 과목 배치"
-        icon="columns"
         meta={`과목 ${courseCount}개 · 자유 선택 ${freeTotal}학점`}
         aside={
           <button

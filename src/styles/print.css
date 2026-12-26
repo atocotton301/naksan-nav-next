@@ -20,6 +20,10 @@
     --sky: #8a8a8a;
     --soft: #f2f2f2;
     --bg: #fff;
+    --fill: #fff;
+    --shadow: none;
+    --lift: none;
+    --tab-h: 0px;
     --track: #ececec;
     --ink: #000;
     --ink-2: #222;
@@ -34,8 +38,13 @@
     --c-jp: #c9c9c9;
     --c-js: #333;
     --c-is: #8c8c8c;
+    --fs-5: 20px;
+    --fs-6: 30px;
     --gap: 10pt;
     --pad: 10pt;
+    --r-panel: 8px;
+    --r-box: 6px;
+    --r-ctl: 4px;
   }
   * {
     -webkit-print-color-adjust: exact;
@@ -75,7 +84,14 @@
     text-decoration: none;
   }
 
-  /* 학생 띠: 남색 바탕 대신 테두리 */
+  .site {
+    padding-bottom: 0;
+  }
+  .pg h1 {
+    font-size: 24px;
+  }
+
+  /* 학생 카드: 그림자 대신 테두리 */
   .stu {
     margin-top: 0;
     padding: 8pt 10pt;
@@ -155,19 +171,50 @@
     display: inline;
   }
 
-  /* 판: 흰 바탕에 회색 줄. 옅은 파랑 판도 흰 판으로 찍는다 */
+  /* 카드: 그림자 대신 회색 줄. 회색 상자도 줄로 찍는다 */
   .panel,
   .panel--accent {
-    border-color: #9a9a9a;
+    padding: 12pt 10pt 10pt;
+    border: 1px solid #9a9a9a;
     background: #fff;
+  }
+  .panel__hd {
+    margin-bottom: 8pt;
+  }
+  .panel__hd h2,
+  .panel--sub .panel__hd h2 {
+    font-size: 17px;
+  }
+  .box,
+  .sem,
+  .stat,
+  .verdict,
+  .confirm,
+  .empty {
+    border: 1px solid #9a9a9a;
+    background: #fff;
+  }
+  .tbl th,
+  .tbl td,
+  .table th,
+  .table td {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .tbl thead th,
+  .table thead th {
+    border-bottom-color: #000;
+    color: #222;
   }
   .table-wrap {
     overflow: visible;
   }
-  /* 옅은 회색 이름표에는 검은 글자 */
-  .tag--sg,
-  .tag--jp,
-  .tag--is {
+  /* 이름표는 흰 바탕에 검은 글자와 줄 */
+  .tag,
+  .badge,
+  .chip-now {
+    border: 1px solid #000;
+    background: #fff;
     color: #000;
   }
   /* 계획 막대의 테두리는 이수구분과 상관없이 검게 긋는다 (옅은 회색 빗금이 흐려지지 않게) */

@@ -300,7 +300,7 @@ export function RoadFlow({ road }: { road: Road }) {
             {/* 줄의 한가운데를 재는 자리. 줄 높이는 과목이 가장 많은 학기가 정한다 */}
             <i data-lane style={{ gridColumn: 1, gridRow: i * 2 + 4 }} aria-hidden="true" />
             {stops.map((s) => (
-              <div key={s.index} className="rf-cell" style={{ gridColumn: s.index + 2, gridRow: i * 2 + 4 }}>
+              <div key={s.index} className={`rf-cell ${s.state === "now" ? "is-now" : ""}`} style={{ gridColumn: s.index + 2, gridRow: i * 2 + 4 }}>
                 {(l.cells[s.index]!.length > 0 || none(l, s)) && <span className="sr">{longName(s)}</span>}
                 <Cell lane={l} stop={s} showNone={none(l, s)} />
               </div>

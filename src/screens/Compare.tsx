@@ -231,7 +231,6 @@ export function Compare() {
       <div className="cp-anchor" ref={resultRef} tabIndex={-1}>
         <Panel
           title="비교 결과"
-          icon="compare"
           meta="자동 설계 결과 · 교과 졸업요건 기준"
           aside={
             failed && (
@@ -566,7 +565,7 @@ function Moves({ cases, series, tab, onTab }: { cases: TrackCase[]; series: Seri
     );
 
   return (
-    <Panel title="이수 과목 인정 변화" icon="list" meta={rows.length > 0 ? `제2트랙 과목 ${rows.length}개 · ${total}학점` : undefined} className="cp-moves">
+    <Panel title="이수 과목 인정 변화" meta={rows.length > 0 ? `제2트랙 과목 ${rows.length}개 · ${total}학점` : undefined} className="cp-moves">
       {candidates.length > 1 && (
         <Tabs
           label="인정 변화를 볼 후보"
@@ -681,7 +680,7 @@ function Timing({ cases, series, lines, terms, need, start }: { cases: TrackCase
     </tr>
   );
   return (
-    <Panel title="졸업 시점" icon="chart" meta={`졸업 기준 ${need}학점`} className="cp-cum">
+    <Panel title="졸업 시점" meta={`졸업 기준 ${need}학점`} className="cp-cum">
       <div className="cp-time">
         <TrackLines lines={lines} terms={terms} need={need} start={start} />
         <div className="table-wrap">

@@ -170,7 +170,7 @@ export function SharedOnly() {
         </div>
         <Note>이 로드맵은 이 기기에 저장되며 내 로드맵을 만든 뒤 비교할 수 있습니다.</Note>
       </Panel>
-      <Panel title="졸업까지의 로드맵" icon="route" meta={`배정 ${split.total} / ${split.need}학점`} className="rd-panel">
+      <Panel title="졸업까지의 로드맵" meta={`배정 ${split.total} / ${split.need}학점`} className="rd-panel">
         <RoadFlow road={road} />
         <RoadKey road={road} />
       </Panel>

@@ -261,7 +261,6 @@ export function PlanBoards({
   return (
     <Panel
       title="학기별 계획"
-      icon="columns"
       className="cp-plans"
       aside={
         basis && (

@@ -7,17 +7,20 @@
   padding: 0;
   overflow: auto;
   border: 0;
-  border-radius: var(--r-panel);
+  border-radius: 28px;
   background: var(--white);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.22);
   color: var(--ink);
 }
 .dlg::backdrop {
-  background: rgba(3, 27, 68, 0.6);
+  background: rgba(0, 0, 0, 0.42);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
 .dlg__in {
   display: grid;
-  gap: 18px;
-  padding: 20px 24px 24px;
+  gap: 20px;
+  padding: 24px 26px 26px;
 }
 .dlg__hd {
   display: flex;
@@ -26,19 +29,25 @@
   gap: 12px;
 }
 .dlg__hd h2 {
-  font-size: var(--fs-4);
-  font-weight: 700;
+  font-size: 24px;
+  letter-spacing: -0.04em;
 }
 .dlg__x {
+  position: relative;
   display: grid;
   place-items: center;
+  flex: none;
   width: 40px;
   height: 40px;
-  margin: -6px -10px -6px 0;
+  margin: -4px -6px -4px 0;
   padding: 0;
   border: 0;
-  background: none;
+  border-radius: 50%;
+  background: var(--fill);
   color: var(--ink-2);
+}
+.dlg__x:hover {
+  background: #e4e4e9;
 }
 .dlg__btns {
   display: grid;
@@ -57,18 +66,19 @@
   border: 0;
 }
 .td__terms legend {
-  margin-bottom: 8px;
+  margin-bottom: 10px;
   padding: 0;
-  font-size: var(--fs-2);
-  font-weight: 500;
+  font-size: var(--fs-1);
+  font-weight: 700;
+  color: var(--ink-2);
 }
 .td__terms label {
   position: relative;
   display: grid;
   place-items: center;
-  min-height: 44px;
-  border: 1px solid var(--line);
+  min-height: 48px;
   border-radius: var(--r-ctl);
+  background: var(--fill);
   font-size: var(--fs-2);
   cursor: pointer;
 }
@@ -76,11 +86,11 @@
   font-weight: 700;
 }
 .td__terms label:hover {
-  border-color: var(--blue);
+  background: #e4e4e9;
 }
-.td__terms .is-on {
-  border-color: var(--blue);
-  background: var(--blue);
+.td__terms .is-on,
+.td__terms .is-on:hover {
+  background: var(--accent);
   color: var(--white);
 }
 .td__terms input {
@@ -115,22 +125,23 @@
 /* 밝힌 곳만 비우고 둘레를 어둡게 한다 */
 .gd__spot {
   position: absolute;
-  border-radius: 10px;
-  outline: 2px solid var(--white);
-  box-shadow: 0 0 0 200vmax rgba(3, 27, 68, 0.66);
+  border-radius: 18px;
+  box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.5);
 }
 .gd__card {
   position: absolute;
-  padding: 16px 18px;
-  border-radius: var(--r-panel);
+  padding: 20px 22px;
+  border-radius: 24px;
   background: var(--white);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.22);
 }
 .gd__tip {
   position: absolute;
   top: -7px;
-  width: 14px;
-  height: 14px;
-  margin-left: -7px;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 3px;
   background: var(--white);
   transform: rotate(45deg);
 }
@@ -145,14 +156,13 @@
 }
 .gd__no {
   font-size: var(--fs-4);
-  font-weight: 700;
+  font-weight: 800;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
 .gd__hd h2 {
   flex: 1;
-  font-size: var(--fs-3);
-  font-weight: 700;
+  font-size: var(--fs-4);
 }
 .gd__card > p {
   margin-top: 6px;
@@ -173,39 +183,37 @@
 .gd__dots {
   display: flex;
   flex: 1;
-  gap: 5px;
+  gap: 6px;
 }
 .gd__dots li {
-  width: 18px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--track);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d3d3d9;
 }
 .gd__dots .is-on {
+  width: 20px;
+  border-radius: 4px;
   background: var(--accent);
 }
-.gd__dots .is-past {
-  background: var(--blue);
-}
 
-/* 학생 띠의 학기 변경 */
+/* 학생 카드의 학기 변경 */
 .stu__edit {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   min-height: 40px;
-  padding: 0 12px;
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  border-radius: var(--r-ctl);
-  background: none;
-  font-size: var(--fs-2);
-  font-weight: 500;
-  color: var(--white);
+  padding: 0 15px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--soft);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--blue);
   white-space: nowrap;
 }
 .stu__edit:hover {
-  background: var(--white);
-  color: var(--navy);
+  background: #d9ebff;
 }
 .stu__edit .i {
   width: 16px;
@@ -224,7 +232,7 @@
   position: relative;
 }
 .terms li:hover {
-  outline: 2px solid var(--on-navy);
+  outline: 2px solid #9dcbff;
   outline-offset: 1px;
 }
 .help {
@@ -233,13 +241,13 @@
   width: 40px;
   height: 40px;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 50%;
-  background: none;
+  background: rgba(0, 0, 0, 0.05);
   color: var(--blue);
 }
 .help:hover {
-  border-color: var(--blue);
+  background: rgba(0, 0, 0, 0.08);
 }
 
 @media (max-width: 719px) {

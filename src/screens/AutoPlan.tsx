@@ -371,7 +371,7 @@ function Designer() {
         className="au-cond"
         aside={
           narrow && (
-            <Button size="sm" icon="edit" expanded={openForm} controls={formId} onClick={() => setOpenForm(!openForm)}>
+            <Button size="sm" expanded={openForm} controls={formId} onClick={() => setOpenForm(!openForm)}>
               {openForm ? "조건 닫기" : "조건 변경"}
             </Button>
           )
@@ -425,7 +425,6 @@ function Designer() {
       {/* 설계에 쓴 조건은 한 번만 보인다. 핸드폰에서 조건 칸을 접어 두면 그 칸에 적혀 있으므로 여기서는 뺀다 */}
       <Panel
         title="설계 결과"
-        icon="route"
         meta={view ? (narrow && !openForm ? `${requirementVersion(student.entryYear)} 기준` : `${usedText} · ${requirementVersion(student.entryYear)} 기준`) : undefined}
         className="au-res"
       >
@@ -524,7 +523,7 @@ function Designer() {
 
       {view && split && (
         <>
-          <Panel title="학기별 학점" icon="chart" meta={`졸업 기준 ${split.need}학점 · 학기당 한도 ${cap}학점`} className={`au-chart ${stale}`}>
+          <Panel title="학기별 학점" meta={`졸업 기준 ${split.need}학점 · 학기당 한도 ${cap}학점`} className={`au-chart ${stale}`}>
             <div className="charts__grid">
               <SemesterBars terms={view.terms} caption="학기별 학점" />
               <CumulativeLine
@@ -550,7 +549,6 @@ function Designer() {
 
           <Panel
             title="설계 과목"
-            icon="columns"
             meta={courseText(view)}
             aside={
               <label className="check au-whycheck">

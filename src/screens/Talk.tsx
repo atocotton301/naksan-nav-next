@@ -101,10 +101,9 @@ function Board({ room, posts, talk, draft, setDraft }: { room: Room; posts: Post
     <div className="tk">
       <Panel
         title={room.slot === "both" ? room.label : room.refs[0]!.track.name}
-        icon="list"
         className="tk-main"
         aside={
-          <Button variant="pri" icon="edit" onClick={write}>
+          <Button variant="pri" onClick={write}>
             글쓰기
           </Button>
         }
