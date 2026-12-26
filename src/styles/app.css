@@ -713,6 +713,7 @@ svg {
   color: var(--blue);
 }
 .btn:disabled {
+  border-color: var(--line);
   color: var(--ink-3);
   background: var(--bg);
 }
