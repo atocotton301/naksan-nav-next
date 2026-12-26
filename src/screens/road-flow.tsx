@@ -1,7 +1,7 @@
 // 로드맵 화면의 이수체계도. 입학에서 나온 줄기(교양과 일반선택)에서 제1트랙과 제2트랙이 갈라지고 졸업에서 다시 만난다.
 // 트랙은 그 트랙의 첫 전공 과목을 듣는 학기 바로 앞에서 갈라진다. 트랙이 하나면 가지도 하나다.
 // 넓은 화면은 왼쪽에서 오른쪽으로, 좁은 화면은 위에서 아래로 흐른다. 선은 놓인 상자의 자리를 재서 그리고, 같은 내용이 상자에 글자로 있다.
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { AreaKey, Road, RoadBar, RoadStop } from "../lib/roadmapData";
 import { TERM_STATE_LABEL } from "../lib/chartData";
 import { Icon } from "../ui/icons";
@@ -121,6 +121,21 @@ function Lines({ lanes, places, now, across }: { lanes: Lane[]; places: Places; 
   );
 }
 
+/** 붙여 쓴 긴 과목 이름이 말 중간에서 끊기지 않게 줄을 바꿔도 되는 자리를 넣는다. 「안드로이드/프로그래밍」 */
+const WORDS = /(?<=[가-힣A-Za-z]{2})(?=프로그래밍|소프트웨어|네트워크|시스템|디자인|커뮤니케이션|데이터|마케팅|매니지먼트|애니메이션|포트폴리오|스튜디오|워크숍|세미나|엔지니어링|기초|설계|실습|개론)/;
+export function CourseName({ name }: { name: string }) {
+  return (
+    <>
+      {name.split(WORDS).map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && <wbr />}
+          {part}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 const planned = (s: RoadStop) => s.state === "plan";
 const longName = (s: RoadStop) => (s.extra ? s.label : `${Math.floor(s.index / 2) + 1}학년 ${(s.index % 2) + 1}학기`);
 
@@ -135,7 +150,7 @@ function Cell({ lane, stop, showNone }: { lane: Lane; stop: RoadStop; showNone: 
           {b.title && <b>{b.title}</b>}
           <ul>
             {b.bars.map((c) => (
-              <li key={c.id}>{c.id.startsWith("free") ? `${c.name} ${c.credits}학점` : c.name}</li>
+              <li key={c.id}>{c.id.startsWith("free") ? `${c.name} ${c.credits}학점` : <CourseName name={c.name} />}</li>
             ))}
           </ul>
         </div>
@@ -230,9 +245,9 @@ export function RoadFlow({ road }: { road: Road }) {
   if (across) {
     const years = Array.from({ length: Math.ceil(n / 2) }, (_, c) => stops.slice(c * 2, c * 2 + 2));
     return (
-      <div ref={box} className="rf rf--wide" style={{ gridTemplateColumns: `46px repeat(${n}, minmax(0, 1fr)) 46px` }}>
-        {lines}
+      <div ref={box} className="rf rf--wide" style={{ gridTemplateColumns: `46px repeat(${n}, minmax(0, 1fr)) 72px` }}>
         <i className="rf-now" style={{ gridColumn: now + 2, gridRow: `2 / ${lanes.length * 2 + 4}` }} aria-hidden="true" />
+        {lines}
         {years.map((two, c) => (
           <p key={c} className={`rf-year rd-year--${Math.min(c, 4)}`} style={{ gridColumn: `${c * 2 + 2} / span ${two.length}`, gridRow: 1 }}>
             {two[0]?.extra ? "초과학기" : `${c + 1}학년`}
@@ -245,7 +260,7 @@ export function RoadFlow({ road }: { road: Road }) {
         ))}
         {lanes.map((l, i) => (
           <section key={l.key} className="rf-lane" aria-label={l.name}>
-            <p className="rf-name" style={{ gridRow: i * 2 + 3 }}>
+            <p className={`rf-name${l.key === "t2" ? " is-low" : ""}`} style={{ gridRow: i * 2 + 3 }}>
               <LaneName lane={l} />
             </p>
             {l.key === "trunk" && (

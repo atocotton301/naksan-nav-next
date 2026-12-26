@@ -2112,6 +2112,23 @@ svg {
   }
 }
 
+/* 메뉴 여섯 칸이 한 줄에 들어가게 좁힌다 */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .hd__in {
+    column-gap: 12px;
+  }
+  .hd__side {
+    gap: 8px;
+  }
+  .hd__side .univ {
+    display: none;
+  }
+  .gnb a {
+    padding: 0 9px;
+    font-size: var(--fs-2);
+  }
+}
+
 /* 학생 띠: 세 묶음이 한 줄에 들어가지 않는 폭부터 전체 학기를 한 줄로 내려 폭을 다 쓴다 */
 @media (max-width: 1023px) {
   .stu__terms {
@@ -2126,7 +2143,7 @@ svg {
 }
 
 @media (max-width: 899px) {
-  /* 메뉴가 둘째 줄로 내려가 넷이 한 줄에 나란히 놓인다 */
+  /* 메뉴가 둘째 줄로 내려가 한 줄에 나란히 놓인다 */
   .hd__in {
     grid-template-columns: 1fr auto;
     height: auto;
@@ -2177,8 +2194,14 @@ svg {
   small.only-n {
     display: block;
   }
+  /* 똑같이 나누면 긴 이름이 칸을 넘친다. 글 길이만큼 나눈다 */
   .gnb {
     margin: 0 -16px;
+    grid-auto-columns: auto;
+    justify-content: stretch;
+  }
+  .hd__side {
+    gap: 8px;
   }
   .brand__mark {
     width: 30px;
@@ -2391,5 +2414,20 @@ svg {
     display: grid;
     grid-template-columns: repeat(2, max-content);
     gap: 4px 24px;
+  }
+  .hd__side .univ {
+    display: none;
+  }
+  .gnb a {
+    font-size: var(--fs-1);
+  }
+  .stu__main {
+    gap: 4px 8px;
+  }
+  .stu__sem {
+    font-size: var(--fs-3);
+  }
+  .stu__terms-key {
+    gap: 2px 6px;
   }
 }

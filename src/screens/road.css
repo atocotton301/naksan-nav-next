@@ -59,7 +59,6 @@
 .rf-line {
   fill: none;
   stroke-width: 5;
-  stroke-linecap: round;
 }
 .rf-line--trunk {
   stroke: #6c80a0;
@@ -251,6 +250,19 @@
   padding: 10px 0 6px;
   border-top: 1px solid var(--line);
 }
+/* 아래 줄로 내려오는 가지가 이름을 가로지르지 않게 두 줄로 접는다 */
+.rf--wide .rf-name.is-low {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  justify-items: start;
+}
+.rf--wide .rf-name.is-low b {
+  grid-column: 1 / -1;
+}
+/* 가지가 이름 옆을 지나도 글이 읽히게 바탕을 깐다 */
+.rf--wide .rf-name > * {
+  background: var(--white);
+}
 .rf--wide .rf-cell {
   padding-bottom: 26px;
 }
@@ -266,7 +278,6 @@
 }
 .rf--wide .rf-goal {
   top: 48px;
-  right: -3px;
 }
 .rf-sum {
   position: relative;
@@ -302,7 +313,7 @@
   grid-template-columns: subgrid;
 }
 .rf--tall .rf-name {
-  flex-direction: column;
+  flex-flow: column nowrap;
   align-items: center;
   align-content: start;
   padding-bottom: 14px;

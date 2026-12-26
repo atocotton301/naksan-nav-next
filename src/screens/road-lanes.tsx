@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { Road } from "../lib/roadmapData";
 import { TERM_STATE_LABEL } from "../lib/chartData";
+import { CourseName } from "./road-flow";
 
 export function RoadLanes({ road }: { road: Road }) {
   const { stops, areas, marks } = road;
@@ -98,7 +99,7 @@ export function RoadLanes({ road }: { road: Road }) {
                       <ul>
                         {l.cells[s.index]!.map((b) => (
                           <li key={b.id} className={`rl-bar ${s.state === "plan" ? "is-plan" : ""}`}>
-                            {b.name}
+                            <CourseName name={b.name} />
                             {b.id.startsWith("free") && ` ${b.credits}`}
                           </li>
                         ))}
