@@ -1,5 +1,6 @@
 // 학기별 계획. 트랙마다 학년 열 보드(YearCol, SemBox, CourseRow)를 하나씩 그려 나란히 둔다.
 // 넓은 화면은 세 계획까지, 중간은 둘, 핸드폰은 하나를 보이고 나머지는 탭으로 바꿔 본다.
+// 학기마다 줄이 있어서 옆 계획과 같은 학기가 같은 높이에 놓인다.
 // 후보 계획에는 지금 트랙 계획과 견준 표시가 붙는다: 신규(지금 계획에 없는 과목), 이동(학기가 바뀐 과목), 제외(지금 계획에만 있는 과목).
 import { useMemo } from "react";
 import { normName } from "../data/hansung";
@@ -139,6 +140,8 @@ export function PlanBoards({
 
   const sem = (c: TrackCase, cell: Cell) => {
     const { semester, s, items, dropped, theirs } = cell;
+    // 학년 칸 안의 줄 번호. 1은 학년 머리, 2부터 학기다 (정규 학년은 1학기와 2학기, 초과학기는 차례대로).
+    const row = `cp-r${2 + (semester >= REGULAR ? semester - REGULAR : semester % 2)}`;
     const compared = theirs !== undefined;
     // 같은 학기 이름이 트랙마다 되풀이되어서 제목에 트랙 이름을 읽어 주는 글을 붙인다.
     const name = (
@@ -161,7 +164,7 @@ export function PlanBoards({
     );
     if (!s)
       return (
-        <SemBox key={semester} as="h4" name={name} foot={drop} foldable={narrow}>
+        <SemBox key={semester} as="h4" name={name} foot={drop} foldable={narrow} className={row}>
           <p className="sem__empty">이 계획에 없는 학기</p>
         </SemBox>
       );
@@ -211,6 +214,7 @@ export function PlanBoards({
         tone={semester === start ? "now" : semester >= REGULAR ? "extra" : undefined}
         foldable={narrow}
         foot={drop}
+        className={row}
       >
         {(visible.length > 0 || showFree) && (
           <ul className="sem__list">
@@ -239,6 +243,20 @@ export function PlanBoards({
   };
 
   const anyPlan = shown.some((c) => !broken(c) && c.final.semesters.length > 0);
+  const boards = shown.map((c) => ({ c, years: broken(c) ? [] : yearsOf(cellsOf(c)) }));
+  /** 초과학기 칸의 학기 수. 가장 긴 계획에 맞춘다 */
+  const extras = Math.max(0, ...boards.flatMap((b) => b.years.filter((y) => y.extra).map((y) => y.cells.length)));
+  /** 학년 칸이 차지하는 줄 수: 머리와 학기들 */
+  const spanOf = (extra: boolean) => 1 + (extra ? extras : 2);
+  /** 한 계획 안에서 나란히 놓는 학년 칸 수. 계획이 적고 화면이 넓을수록 많다 */
+  const perLine = Math.max(1, Math.floor((wide ? 4 : narrow ? 1 : 2) / Math.max(1, shown.length)));
+  /** 모든 계획이 같이 쓰는 줄 수. 학년 칸이 perLine개씩 한 단을 이루고 단의 줄 수는 가장 긴 학년 칸이 정한다 */
+  const rowsOf = (years: { extra: boolean }[]) => {
+    let sum = 0;
+    for (let i = 0; i < years.length; i += perLine) sum += Math.max(...years.slice(i, i + perLine).map((y) => spanOf(y.extra)));
+    return sum;
+  };
+  const rows = Math.max(1, ...boards.map((b) => rowsOf(b.years)));
 
   return (
     <Panel
@@ -304,12 +322,11 @@ export function PlanBoards({
 
       {anyPlan ? (
         <div className={`cp-boards cp-boards--${shown.length}`}>
-          {shown.map((c) => {
+          {boards.map(({ c, years }) => {
             const s = seriesById.get(c.ref.track.id);
             const view = viewOf(c);
-            const years = broken(c) ? [] : yearsOf(cellsOf(c));
             return (
-              <section key={c.ref.track.id} className="cp-plan" aria-label={`${s?.role ?? ""} ${c.ref.track.name} 학기별 계획`}>
+              <section key={c.ref.track.id} className={`cp-plan cp-plan--${perLine}`} style={{ gridRow: `span ${1 + rows}` }} aria-label={`${s?.role ?? ""} ${c.ref.track.name} 학기별 계획`}>
                 <div className="cp-plan__hd">
                   <span className="cp-plan__who">
                     <i className={`cp-dot cp-b${s?.slot ?? 1}`} aria-hidden="true" />
@@ -323,9 +340,11 @@ export function PlanBoards({
                 ) : (
                   <Board>
                     {years.map((y) => (
-                      <YearCol key={y.key} title={y.title} credits={y.datum.total} cap={y.datum.cap} bar={<YearBar year={y.datum} />}>
-                        {y.cells.map((cell) => sem(c, cell))}
-                      </YearCol>
+                      <div key={y.key} className="cp-yr" style={{ gridRow: `span ${spanOf(y.extra)}` }}>
+                        <YearCol title={y.title} credits={y.datum.total} cap={y.datum.cap} bar={<YearBar year={y.datum} />}>
+                          {y.cells.map((cell) => sem(c, cell))}
+                        </YearCol>
+                      </div>
                     ))}
                   </Board>
                 )}

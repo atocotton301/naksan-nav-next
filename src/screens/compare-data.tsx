@@ -2,7 +2,7 @@
 // 여기서 새로 세는 것은 없다. 더하기와 빼기뿐이다. 표와 그래프가 이 파일의 같은 함수에서 값을 받아야 숫자가 어긋나지 않는다.
 import { useEffect, useState } from "react";
 import type { Shortfall } from "../lib/autoPlan";
-import type { ScanVerdict, TrackCase } from "../lib/trackSwitch";
+import type { TakenMove, TrackCase } from "../lib/trackSwitch";
 import { REGULAR, type App } from "../state/store";
 import type { Course } from "../types";
 
@@ -79,16 +79,18 @@ export interface View {
 
 const LEAD = "정규 학기 내";
 
+/** 두 트랙이 같은 과목을 요구해서 모자라는지. 한 과목은 한 트랙에만 센다 */
+export const overlaps = (c: TrackCase) => c.final.shortfalls.some((s) => s.cause === "shared");
+
 /** 표의 판정 줄에 적는 글. 색과 함께 글이 판정을 말한다 */
 export function viewOf(c: TrackCase): View {
   if (c.verdict === "ok") return { tone: "ok", lead: LEAD, title: "졸업 가능" };
   if (c.verdict === "extra") return { tone: "bad", lead: LEAD, title: "졸업 불가", detail: `초과학기 ${c.plan.extraSemesters ?? 0}학기 필요` };
   if (c.verdict === "error") return { tone: "hold", title: "계산 실패" };
   if (c.verdict === "short") return { tone: "bad", lead: LEAD, title: "졸업 불가", detail: "학기와 학점 한도 부족" };
-  // 개설 자료가 모자라 끝까지 계산하지 못한 것은 불가능하다는 뜻이 아니라서 판정을 미룬다.
-  return c.final.shortfalls.some((s) => s.cause === "shared")
-    ? { tone: "bad", lead: LEAD, title: "졸업 불가", detail: "두 트랙 전공과목 중복" }
-    : { tone: "hold", title: "판정 보류", detail: "개설 자료 부족" };
+  // 겹치는 과목을 어떻게 셀지는 학과가 정할 몫이라 졸업할 수 없다고 적지 않는다.
+  // 개설 자료가 모자라 끝까지 계산하지 못한 것도 불가능하다는 뜻이 아니라서 판정을 미룬다.
+  return overlaps(c) ? { tone: "bad", title: "요건 미충족", detail: "두 트랙 과목 중복, 학과 확인 필요" } : { tone: "hold", title: "판정 보류", detail: "개설 자료 부족" };
 }
 
 export const fullTitle = (v: View) => (v.lead ? `${v.lead} ${v.title}` : v.title);
@@ -100,13 +102,24 @@ export const CAUSE: Record<Shortfall["cause"], string> = {
   capacity: "학기·한도 부족",
 };
 
-/** 다른 트랙 찾기의 가벼운 판정 (남은 정규 학기로만 본다) */
-export const SCAN: Record<ScanVerdict, { text: string; cls: string }> = {
+/** 다른 트랙 찾기의 판정 (남은 정규 학기로만 본다). 미충족과 보류는 비교 결과의 판정과 같은 말을 쓴다 */
+export type ScanKind = "ok" | "more" | "lack" | "hold" | "error";
+
+export const SCAN: Record<ScanKind, { text: string; cls: string }> = {
   ok: { text: "정규 학기 내 가능", cls: "v-plan" },
   more: { text: "학기 추가 필요", cls: "cp-warn" },
-  blocked: { text: "요건 미충족", cls: "v-lack" },
+  lack: { text: "요건 미충족", cls: "v-lack" },
+  hold: { text: "판정 보류", cls: "cp-warn" },
   error: { text: "계산 실패", cls: "cp-z" },
 };
+
+export const scanKind = (c: TrackCase): ScanKind =>
+  c.verdict === "error" ? "error" : graduates(c) ? "ok" : c.verdict === "short" ? "more" : overlaps(c) ? "lack" : "hold";
+
+/* ───────── 이수 과목 인정 변화 ───────── */
+
+/** 이수 과목 하나가 그 트랙에서 마지막에 세어지는 과목. 계획이 인정 트랙을 바꿔 셌으면 바꾼 뒤의 과목이다 */
+export const landed = (c: TrackCase, m: TakenMove): Course => c.reassigned.find((r) => r.from.id === m.to.id)?.to ?? m.to;
 
 /** 표의 한 열을 그릴 때 읽는 값. TrackCase에 있는 값을 꺼내 쓸 뿐이다 */
 export function factsOf(c: TrackCase, base: TrackCase | undefined) {
@@ -222,6 +235,9 @@ export function lineData(app: App, cases: TrackCase[], series: Series[], start: 
     return [{ series: series[i]!, credits, values, last: credits.length - 1, total: acc, graduates: graduates(c), tone, end }];
   });
 }
+
+/** 학기의 상태. 틀의 학생 띠, 학기별 계획과 같은 말을 쓴다 */
+export const stateOf = (semester: number, start: number) => (semester < start ? "이수" : semester === start ? "수강 중" : "계획");
 
 export interface TermName {
   index: number;

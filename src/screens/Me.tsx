@@ -29,18 +29,29 @@ interface Row {
 }
 
 /**
- * 학기별 학점 막대. 한 칸이 한 학기이고 윗선이 학기당 한도다.
- * 숫자는 label과 「표로 보기」에 그대로 있다.
+ * 학기별 학점 막대. 한 칸이 한 학기이고 윗선이 학기당 한도다. current는 지금 학기의 칸이다.
+ * 채움은 다른 그래프와 같다: 이수 남색, 수강 중 하늘, 계획 빗금. 숫자는 label과 「표로 보기」에 그대로 있다.
  */
-function Spark({ credits, cap, label }: { credits: number[]; cap: number; label: string }) {
+function Spark({ credits, current, cap, label }: { credits: number[]; current: number; cap: number; label: string }) {
+  const hatch = `s${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const W = credits.length * 10 - 2;
   const H = 28;
   const top = Math.max(cap, ...credits);
   const at = (c: number) => Math.round((c / top) * 24);
   return (
     <svg className="me-spark" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} focusable="false">
+      <defs>
+        <pattern id={hatch} patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)">
+          <rect className="st-paper" width="4" height="4" />
+          <rect className="st-plan" width="2" height="4" />
+        </pattern>
+      </defs>
       <path className="me-spark__cap" d={`M0 ${H - at(cap) - 1}H${W}`} />
-      {credits.map((c, i) => (c > 0 ? <rect key={i} x={i * 10} y={H - at(c)} width="8" height={at(c)} className="st-done" /> : <rect key={i} x={i * 10} y={H - 2} width="8" height="2" className="st-rest" />))}
+      {credits.map((c, i) => {
+        if (c <= 0) return <rect key={i} x={i * 10} y={H - 2} width="8" height="2" className="st-rest" />;
+        const box = { x: i * 10, y: H - at(c), width: 8, height: at(c) };
+        return i > current ? <rect key={i} {...box} fill={`url(#${hatch})`} /> : <rect key={i} {...box} className={i === current ? "st-now" : "st-done"} />;
+      })}
     </svg>
   );
 }
@@ -55,6 +66,10 @@ export function Me() {
   const [name, setName] = useState("");
   const [asking, setAsking] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  /** 제2트랙을 바꾼 뒤 그 칸 아래에 알리는 줄 */
+  const [moved, setMoved] = useState<string | null>(null);
+  /** 지우기를 한 번 누른 설계. 한 번 더 눌러야 지워진다 */
+  const [dropping, setDropping] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [tagSaid, setTagSaid] = useState<string | null>(null);
 
@@ -63,6 +78,8 @@ export function Me() {
   const pending = pick !== null && pick !== current2;
   const nameOf = (trackId: string | null) => (trackId ? (trackOf(trackId)?.track.name ?? trackId) : "없음");
   const cap = app.capOf(saved.current);
+  // 트랙을 다시 바꾸면 전공으로 돌아간 과목도 extraCourses에 남는다. 학업계획에 놓여 있는 것만 일반선택으로 남은 과목이다.
+  const generals = saved.extraCourses.filter((c) => saved.plans.some((p) => p.courseIds.includes(c.id)));
 
   const toggle = (tag: string) => {
     const has = saved.interests.includes(tag);
@@ -72,7 +89,7 @@ export function Me() {
     app.setInterests(has ? saved.interests.filter((t) => t !== tag) : [...saved.interests, tag]);
   };
 
-  // 지금 설계와 저장한 설계의 학기별 학점. 저장한 설계의 제2트랙이 지금과 다르면 그 트랙의 과목 목록에서 학점을 찾는다.
+  // 지금 설계와 저장한 설계의 학기별 학점. 저장한 설계는 그 설계의 제2트랙 과목 목록에서 학점을 찾는다 (되돌렸을 때 스토어가 세는 값과 같다).
   const rows = useMemo<Row[]>(() => {
     const tables = new Map<string, Map<string, number>>();
     const tableOf = (track2: string | null) => {
@@ -86,9 +103,9 @@ export function Me() {
       return table;
     };
     const semesters = (data: Design): number[] => {
-      const other = (data.track2 ?? "") === (saved.track2 ?? "") ? null : tableOf(data.track2);
+      const table = tableOf(data.track2);
       const extra = new Map(data.extraCourses.map((c) => [c.id, c.credits]));
-      const of = (id: string) => other?.get(id) ?? extra.get(id) ?? app.byId.get(id)?.credits ?? 0;
+      const of = (id: string) => table.get(id) ?? extra.get(id) ?? 0;
       return data.plans.map((p) => p.free + p.courseIds.reduce((acc, id) => acc + of(id), 0));
     };
     const sum = (list: number[]) => list.reduce((acc, c) => acc + c, 0);
@@ -104,8 +121,22 @@ export function Me() {
     return list.map((r) => ({ ...r, credits: Array.from({ length: n }, (_, i) => r.credits[i] ?? 0) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved.versions, saved.plans, saved.track2, app.byId, student.track1, student.entryYear]);
-  const terms = rows[0]!.credits.map((_, i) => app.labelOf(i));
-  const sparkText = (r: Row) => `${r.name} 학기별 학점. ${r.credits.map((c, i) => `${terms[i]} ${c}`).join(", ")}. 합계 ${r.total}학점`;
+  // 학기 이름. 초과학기는 좁은 칸에 들어가는 이름을 같이 둔다
+  const terms = rows[0]!.credits.map((_, i) => {
+    const name = app.labelOf(i);
+    const n = i - REGULAR + 1;
+    return n > 0 ? { name, short: `초과${n}`, tiny: `초${n}` } : { name, short: name, tiny: name };
+  });
+  const sparkText = (r: Row) => {
+    const part = (from: number, to: number) => r.credits.slice(from, to).reduce((acc, c) => acc + c, 0);
+    const { current } = saved;
+    return `${r.name} 학기별 학점. ${r.credits.map((c, i) => `${terms[i]!.name} ${c}`).join(", ")}. 이수 ${part(0, current)}, 수강 중 ${part(current, current + 1)}, 계획 ${part(current + 1, r.credits.length)}, 합계 ${r.total}학점`;
+  };
+  /** 확인 상자가 닫히면 초점을 제2트랙 칸으로 돌려준다 */
+  const closePick = () => {
+    setPick(null);
+    document.getElementById(ids.track2)?.focus({ preventScroll: true });
+  };
 
   const save = (e: FormEvent) => {
     e.preventDefault();
@@ -137,11 +168,25 @@ export function Me() {
           </label>
           <div className="su-v field">
             <div className="su-line">
-              <TrackSelect id={ids.track2} value={pick ?? current2} empty="아직 없음" disabledId={saved.track1} onChange={setPick} />
+              <TrackSelect
+                id={ids.track2}
+                value={pick ?? current2}
+                empty="아직 없음"
+                disabledId={saved.track1}
+                onChange={(v) => {
+                  setPick(v);
+                  setMoved(null);
+                }}
+              />
               <Button size="sm" icon="compare" onClick={() => go("compare")}>
                 트랙 비교
               </Button>
             </div>
+            {!pending && (
+              <p className="said" role="status">
+                {moved}
+              </p>
+            )}
           </div>
           {pending && (
             <div className="su-v su-v--full">
@@ -153,9 +198,11 @@ export function Me() {
                   <li>
                     <b>학업계획</b> : 그대로 유지
                   </li>
-                  <li>
-                    <b>이전 제2트랙 과목</b> : 새 트랙에 같은 과목이 있으면 인정, 없으면 일반선택으로 남음
-                  </li>
+                  {saved.track2 && (
+                    <li>
+                      <b>이전 제2트랙 과목</b> : {pick ? "새 트랙" : "제1트랙"}에 같은 과목이 있으면 인정, 없으면 일반선택으로 남음
+                    </li>
+                  )}
                   <li>
                     <b>변경 전 설계</b> : 저장한 설계에 자동 저장
                   </li>
@@ -165,14 +212,14 @@ export function Me() {
                     variant="pri"
                     onClick={() => {
                       app.changeTrack2(pick || null);
-                      setPick(null);
-                      setDone("제2트랙을 바꾸고 변경 전 설계를 저장했습니다.");
+                      closePick();
+                      setMoved("제2트랙을 바꾸고 변경 전 설계를 저장했습니다.");
                     }}
                   >
                     제2트랙만 바꾸기
                   </Button>
                   <Button onClick={() => go("compare")}>트랙 비교에서 먼저 보기</Button>
-                  <Button className="btn--quiet" onClick={() => setPick(null)}>
+                  <Button className="btn--quiet" onClick={closePick}>
                     취소
                   </Button>
                 </div>
@@ -227,7 +274,7 @@ export function Me() {
         </div>
       </Panel>
 
-      <div className="cols cols--7-5">
+      <div className="cols cols--7-5 me-cols">
         <Panel title="저장한 설계" icon="save" meta={`${saved.versions.length}개`}>
           <form className="me-save" onSubmit={save}>
             <label className="sr" htmlFor={ids.name}>
@@ -277,14 +324,34 @@ export function Me() {
                       {r.track2}
                     </td>
                     <td role="cell" className="me-list__spark">
-                      <Spark credits={r.credits} cap={cap} label={sparkText(r)} />
+                      <Spark credits={r.credits} current={saved.current} cap={cap} label={sparkText(r)} />
                     </td>
                     <td role="cell" className="n me-list__sum">
                       {r.total}
                       <span className="only-n">학점</span>
                     </td>
                     <td role="cell" className="me-list__acts">
-                      {r.version && (
+                      {/* 버튼 둘의 자리는 그대로 두고 글만 바꾼다. 초점이 두 번째 버튼(취소)에 남는다 */}
+                      {r.version && (dropping === r.id ? (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn--sm btn--danger"
+                            aria-label={`${r.name} 지우기 확인`}
+                            onClick={() => {
+                              app.deleteVersion(r.version!.id);
+                              setDropping(null);
+                              setDone(`「${r.name}」 설계를 지웠습니다.`);
+                            }}
+                          >
+                            지우기 확인
+                          </button>
+                          {/* 두 번 눌러도 지워지지 않게 「지우기」가 있던 자리에 「취소」가 온다 */}
+                          <button type="button" className="btn btn--sm btn--quiet" aria-label={`${r.name} 지우기 취소`} onClick={() => setDropping(null)}>
+                            취소
+                          </button>
+                        </>
+                      ) : (
                         <>
                           <button
                             type="button"
@@ -292,6 +359,8 @@ export function Me() {
                             aria-label={`${r.name} 되돌리기`}
                             onClick={() => {
                               app.restoreVersion(r.version!.id);
+                              setPick(null);
+                              setMoved(null);
                               setDone(`「${r.name}」 설계로 되돌렸습니다. 되돌리기 전 설계도 저장했습니다.`);
                             }}
                           >
@@ -301,15 +370,12 @@ export function Me() {
                             type="button"
                             className="btn btn--sm btn--quiet"
                             aria-label={`${r.name} 지우기`}
-                            onClick={() => {
-                              app.deleteVersion(r.version!.id);
-                              setDone(`「${r.name}」 설계를 지웠습니다.`);
-                            }}
+                            onClick={() => setDropping(r.id)}
                           >
                             지우기
                           </button>
                         </>
-                      )}
+                      ))}
                     </td>
                   </tr>
                 ))}
@@ -318,10 +384,18 @@ export function Me() {
           </div>
           {saved.versions.length === 0 && <Empty title="저장한 설계 없음" />}
 
-          <ul className="key">
+          <ul className="key" aria-label="막대 색">
             <li>
               <Swatch kind="done" />
-              학기별 학점 ({terms[0]} ~ {terms[terms.length - 1]})
+              이수
+            </li>
+            <li>
+              <Swatch kind="now" />
+              수강 중
+            </li>
+            <li>
+              <Swatch kind="plan" />
+              계획
             </li>
             <li>
               <svg className="me-capkey" width="12" height="12" aria-hidden="true" focusable="false">
@@ -332,26 +406,29 @@ export function Me() {
           </ul>
           <TableView>
             <div className="table-wrap">
-              <table className="tbl">
+              {/* 설계 이름을 묶음 머리 줄로 올려 초과학기까지 열세 칸이 핸드폰 폭에 들어오게 한다 */}
+              <table className="tbl me-terms">
                 <caption className="sr">설계마다 학기별 학점과 합계</caption>
                 <thead>
                   <tr>
-                    <th scope="col">설계</th>
                     {terms.map((t) => (
-                      <th key={t} scope="col">
-                        {t}
+                      <th key={t.name} scope="col" aria-label={t.name}>
+                        <span className="only-w">{t.short}</span>
+                        <span className="only-n">{t.tiny}</span>
                       </th>
                     ))}
                     <th scope="col">합계</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.id}>
-                      <th scope="row">
+                {rows.map((r) => (
+                  <tbody key={r.id}>
+                    <tr className="grp">
+                      <th colSpan={terms.length + 1} scope="rowgroup">
                         {r.name}
-                        {r.time && <small> {r.time}</small>}
+                        {r.time && <span>{r.time} 저장</span>}
                       </th>
+                    </tr>
+                    <tr>
                       {r.credits.map((c, i) => (
                         <td key={i} className={c === 0 ? "z" : undefined}>
                           {c}
@@ -361,8 +438,8 @@ export function Me() {
                         <b>{r.total}</b>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
+                  </tbody>
+                ))}
               </table>
             </div>
           </TableView>
@@ -370,9 +447,9 @@ export function Me() {
         </Panel>
 
         <div className="stack">
-          {saved.extraCourses.length > 0 && <Extra courses={saved.extraCourses} />}
+          {generals.length > 0 && <Extra courses={generals} />}
 
-          <Panel level="sub" title="자료 지우기">
+          <Panel level="sub" title="자료 지우기" className="me-wipe">
             <ul className="notes">
               <li>
                 <b>지워지는 것</b> : 학번, 트랙, 관심 분야, 학업계획, 저장한 설계

@@ -3,18 +3,18 @@
 // 그림과 표의 숫자는 풀이가 준 학기별 과목을 담았을 때의 값을 lib의 요건 계산으로 다시 센 것이다 (autoplan-data.tsx).
 // 놓는 순서: 설계 조건 → 설계 결과(판정, 요건 그림) → 학기별 학점(쌓은 막대, 누적 선) → 설계 과목(학년 열 보드, 계획에 담기) → 전제.
 import "./autoplan.css";
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { go } from "../App";
 import { planToGraduate, type GraduationPlan, type LpSolver, type Shortfall } from "../lib/autoPlan";
 import { catTotals, creditSplit, TERM_STATE_LABEL, type TermDatum } from "../lib/chartData";
 import { loadSolver, resetSolver } from "../lib/highsSolver";
 import { requirementVersion } from "../lib/requirements";
-import { REGULAR, useApp, type App } from "../state/store";
+import { calIndex, REGULAR, useApp, type App } from "../state/store";
 import { CatLegend, CumulativeLine, SemesterBars, SemesterTable, TableView, YearBar } from "../ui/charts";
 import { Icon } from "../ui/icons";
 import { Board, Button, CourseRow, Empty, Judge, Note, Notes, Panel, Seg, SemBox, useNarrow, YearCol } from "../ui/kit";
 import { ReqCompareTable, ReqFigure } from "./autoplan-charts";
-import { CAUSE, designView, isFresh, reasonText, type DesignView } from "./autoplan-data";
+import { CAUSE, changeOf, designView, reasonText, type DesignView } from "./autoplan-data";
 
 type Run = { state: "loading" } | { state: "done" } | { state: "none" } | { state: "error"; message: string };
 
@@ -97,20 +97,32 @@ const whyLine = (list: string[]) =>
     </Fragment>
   ));
 
+/** 설계 과목 판의 머리 글: 저장된 계획에 견주어 새로 넣은 과목과 학기가 바뀐 과목의 수 */
+function courseText({ placed, fresh, shifted }: DesignView): string | undefined {
+  if (placed === 0) return undefined;
+  if (fresh === placed) return `과목 ${placed}개 모두 신규`;
+  if (fresh + shifted === 0) return "신규 과목 없음";
+  return `과목 ${placed}개 가운데 ${[fresh > 0 && `신규 ${fresh}개`, shifted > 0 && `이동 ${shifted}개`].filter(Boolean).join(", ")}`;
+}
+
 /** 과목이 없는 학기의 글. 학업계획의 학기 칸과 같은 말을 쓴다 */
 const emptyText = (state: TermDatum["state"]) => (state === "done" ? "이수 과목 없음" : state === "now" ? "수강 과목 없음" : "배정 과목 없음");
 
 /**
  * 학기 칸 하나. 설계 범위 앞의 학기는 저장된 그대로 보인다.
- * 새로 넣은 과목은 학기 머리에 「신규 N개」로 한 번 적고, 그대로 둔 과목과 섞인 학기에서만 과목마다 「신규」를 적는다.
+ * 새로 넣은 과목은 학기 머리에 「신규 N개」로 한 번 적고, 다른 과목과 섞인 학기에서만 과목마다 「신규」를 적는다.
  * 설계한 과목이 모두 새 과목이거나 새 과목이 없으면 (tagFresh가 false) 가르는 것이 없으므로 적지 않고 판 머리에 한 번 적는다.
+ * 저장된 계획의 다른 학기에 있던 과목은 새 과목이 아니라 「3-2에서 이동」이다 (트랙 비교와 같은 말).
  */
 function Term({ app, view, t, narrow, showWhy, tagFresh }: { app: App; view: DesignView; t: TermDatum; narrow: boolean; showWhy: boolean; tagFresh: boolean }) {
   const designed = view.designed.has(t.index);
   const list = view.after.coursesOf(t.index);
   const reasons = view.final.reasons;
-  const fresh = tagFresh && designed ? list.filter((c) => isFresh(app, t.index, c.id)) : [];
-  const mixed = fresh.length > 0 && fresh.length < list.length;
+  const change = new Map(designed ? list.map((c) => [c.id, changeOf(app, t.index, c.id)] as const) : []);
+  const count = (kind: "new" | "moved") => [...change.values()].filter((c) => c.kind === kind).length;
+  const fresh = tagFresh ? count("new") : 0;
+  const shifted = count("moved");
+  const mixed = fresh > 0 && fresh < list.length;
   // 담아 둔 과목을 그대로 두어 한도를 넘는 학기. 학업계획의 학기 칸과 같은 글로 알린다.
   const over = t.total > t.cap;
   return (
@@ -138,7 +150,14 @@ function Term({ app, view, t, narrow, showWhy, tagFresh }: { app: App; view: Des
           <span className="sr">학점</span>
         </>
       }
-      agg={fresh.length > 0 ? <span className="au-mark">신규 {fresh.length}개</span> : undefined}
+      agg={
+        fresh + shifted > 0 ? (
+          <>
+            {fresh > 0 && <span className="au-mark">신규 {fresh}개</span>}
+            {shifted > 0 && <span>이동 {shifted}개</span>}
+          </>
+        ) : undefined
+      }
       tone={t.state === "now" ? "now" : t.extra ? "extra" : undefined}
       foldable={narrow}
       defaultOpen={designed}
@@ -149,6 +168,7 @@ function Term({ app, view, t, narrow, showWhy, tagFresh }: { app: App; view: Des
         <ul className="sem__list">
           {list.map((c) => {
             const why = designed ? (reasons[c.id] ?? []) : [];
+            const diff = change.get(c.id);
             // 이름과 작은 글 사이에 빈칸을 둔다. 화면 낭독기가 「데이터베이스제2트랙」으로 붙여 읽지 않는다.
             return (
               <CourseRow
@@ -164,10 +184,16 @@ function Term({ app, view, t, narrow, showWhy, tagFresh }: { app: App; view: Des
                         <small>제2트랙</small>
                       </>
                     )}
-                    {mixed && fresh.includes(c) && (
+                    {mixed && diff?.kind === "new" && (
                       <>
                         {" "}
                         <small className="au-mark">신규</small>
+                      </>
+                    )}
+                    {diff?.kind === "moved" && (
+                      <>
+                        {" "}
+                        <small>{app.labelOf(diff.from)}에서 이동</small>
                       </>
                     )}
                     {c.source === "sample" && (
@@ -201,7 +227,16 @@ function Term({ app, view, t, narrow, showWhy, tagFresh }: { app: App; view: Des
   );
 }
 
+/**
+ * 지금 학기나 그 달력이 바뀌면 처음부터 다시 설계한다.
+ * 이 화면을 연 채로 지금 학기를 바꾸면 앞서 계산한 설계에 이미 이수한 학기가 들어 있어 그대로 담을 수 없다.
+ */
 export function AutoPlan() {
+  const { saved, calOf } = useApp();
+  return <Designer key={`${saved.current}-${calIndex(calOf(saved.current))}`} />;
+}
+
+function Designer() {
   const app = useApp();
   const { saved, student, courses, labelOf, calOf } = app;
   const { plans } = saved;
@@ -231,6 +266,11 @@ export function AutoPlan() {
   const [openForm, setOpenForm] = useState(false);
   /** 학업계획에 담고 화면을 떠나는 중이면 다시 계산하지 않는다 */
   const leaving = useRef(false);
+  /** 판정 자리. 「설계」나 「다시 계산」을 누르면 초점을 여기로 옮긴다 (누른 버튼은 접히거나 사라진다) */
+  const judgeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (tries > 0) judgeRef.current?.focus();
+  }, [tries]);
 
   useEffect(() => {
     if (leaving.current) return;
@@ -302,7 +342,8 @@ export function AutoPlan() {
   const split = view ? creditSplit(view.after) : null;
   // 설계한 학기가 든 학년만 보인다.
   const years = view ? view.years.filter((y) => y.terms.some((t) => view.designed.has(t.index))) : [];
-  const cols = Math.min(years.length, 4);
+  // 줄에 혼자 남는 마지막 학년은 학기를 옆으로 놓아 폭을 다 쓴다. 그 학년의 학기 수를 CSS에 넘긴다.
+  const lastTerms = years[years.length - 1]?.terms.length ?? 1;
   // 그대로 둔 과목과 새로 넣은 과목이 섞여 있을 때만 「신규」로 가른다.
   const tagFresh = !!view && view.fresh > 0 && view.fresh < view.placed;
   // 못 채운 요건의 원인마다 한 줄. 초과학기를 넣어 채운 계획에는 적지 않는다 (표 머리에 적혀 있다).
@@ -314,7 +355,7 @@ export function AutoPlan() {
   ];
 
   const wait = (
-    <div className="au-wait" role="status">
+    <div className="au-wait">
       <span className="judge__label">교과 졸업요건 판정</span>
       <b>계산 중</b>
       <span>졸업요건과 개설 학기 대조</span>
@@ -335,7 +376,8 @@ export function AutoPlan() {
           )
         }
       >
-        {narrow && !openForm && <p className="au-cond__used">{usedText}</p>}
+        {/* 인쇄에는 고르는 칸 대신 설계에 쓴 조건 한 줄을 찍는다 */}
+        <p className={`au-cond__used ${narrow && !openForm ? "" : "printonly"}`}>{usedText}</p>
         <div id={formId} className="au-form" hidden={narrow && !openForm}>
           <label className="field au-form__start">
             <span>시작 학기</span>
@@ -386,59 +428,51 @@ export function AutoPlan() {
         meta={view ? (narrow && !openForm ? `${requirementVersion(student.entryYear)} 기준` : `${usedText} · ${requirementVersion(student.entryYear)} 기준`) : undefined}
         className="au-res"
       >
-        {!view && busy && wait}
-
-        {run.state === "error" && (
-          <div className="au-fail" role="alert">
+        {/* 판정은 계산 중, 결과, 실패가 같은 자리에서 바뀐다. 바뀐 글을 화면 낭독기가 읽는다 */}
+        <div ref={judgeRef} className="au-res__judge" role="status" tabIndex={-1}>
+          {busy ? (
+            wait
+          ) : run.state === "error" ? (
             <Judge label="교과 졸업요건 판정" tone="bad" title="계산 실패" sub={run.message}>
               <Button variant={dirty ? "line" : "pri"} onClick={() => setTries((n) => n + 1)}>
                 다시 계산
               </Button>
             </Judge>
-          </div>
-        )}
-
-        {run.state === "none" && (
-          <Empty title="설계할 학기 없음">
-            <Button icon="plan" href="#/plan">
-              학업계획
-            </Button>
-          </Empty>
-        )}
-
-        {view && verdict && (
-          <>
-            <div className="au-res__body">
-              {busy ? (
-                wait
-              ) : (
-                <div role="status">
-                  <Judge
-                    label="교과 졸업요건 판정"
-                    tone={verdict.tone}
-                    title={verdict.title}
-                    sub={verdict.sub}
-                    facts={[
-                      { label: "설계 학기", value: view.first === view.last ? labelOf(view.first) : `${labelOf(view.first)} ~ ${labelOf(view.last)}` },
-                      { label: "과목", value: `${view.placed}개 ${view.placedCredits}학점` },
-                      { label: "자유 선택", value: `${view.freeCredits}학점` },
-                      ...(view.sampleCount > 0 ? [{ label: "예시 과목", value: `${view.sampleCount}개` }] : []),
-                    ]}
-                  >
-                    <Button variant={dirty ? "line" : "pri"} icon="plan" onClick={apply}>
-                      계획에 담기
-                    </Button>
-                    {verdict.pickTrack && (
-                      <Button icon="compare" href="#/compare">
-                        트랙 비교
-                      </Button>
-                    )}
-                  </Judge>
-                </div>
+          ) : run.state === "none" ? (
+            <Empty title="설계할 학기 없음">
+              <Button icon="plan" href="#/plan">
+                학업계획
+              </Button>
+            </Empty>
+          ) : view && verdict ? (
+            <Judge
+              label="교과 졸업요건 판정"
+              tone={verdict.tone}
+              title={verdict.title}
+              sub={verdict.sub}
+              facts={[
+                { label: "설계 학기", value: view.first === view.last ? labelOf(view.first) : `${labelOf(view.first)} ~ ${labelOf(view.last)}` },
+                { label: "과목", value: `${view.placed}개 ${view.placedCredits}학점` },
+                { label: "자유 선택", value: `${view.freeCredits}학점` },
+                ...(view.sampleCount > 0 ? [{ label: "예시 과목", value: `${view.sampleCount}개` }] : []),
+              ]}
+            >
+              <Button variant={dirty ? "line" : "pri"} icon="plan" onClick={apply}>
+                계획에 담기
+              </Button>
+              {verdict.pickTrack && (
+                <Button icon="compare" href="#/compare">
+                  트랙 비교
+                </Button>
               )}
-              <div className={stale} aria-busy={busy}>
-                <ReqFigure pairs={view.pairs} />
-              </div>
+            </Judge>
+          ) : null}
+        </div>
+
+        {view && (
+          <>
+            <div className={stale} aria-busy={busy}>
+              <ReqFigure pairs={view.pairs} />
             </div>
 
             {view.shorts.length > 0 && (
@@ -516,7 +550,7 @@ export function AutoPlan() {
           <Panel
             title="설계 과목"
             icon="columns"
-            meta={view.placed === 0 ? undefined : view.fresh === 0 ? "신규 과목 없음" : tagFresh ? `과목 ${view.placed}개 가운데 신규 ${view.fresh}개` : `과목 ${view.placed}개 모두 신규`}
+            meta={courseText(view)}
             aside={
               <label className="check au-whycheck">
                 <input type="checkbox" checked={showWhy} onChange={(e) => setShowWhy(e.target.checked)} />
@@ -525,7 +559,7 @@ export function AutoPlan() {
             }
             className={`au-plan ${stale}`}
           >
-            <div className="au-board" data-cols={cols}>
+            <div className="au-board" data-cols={years.length} style={{ "--n": lastTerms } as CSSProperties}>
               <Board>
                 {years.map((y) => (
                   <YearCol key={y.key} title={y.title} credits={y.total} cap={y.cap} bar={<YearBar year={y} />}>
@@ -555,7 +589,7 @@ export function AutoPlan() {
             <TableView label="전제 보기">
               <Notes
                 items={[
-                  `${labelOf(view.first)} 이전 학기는 바꾸지 않습니다.`,
+                  ...(view.first > 0 ? [`${labelOf(view.first)} 이전 학기는 바꾸지 않습니다.`] : []),
                   "개설 학기는 2026학년도와 같다고 보고 계산합니다.",
                   "선수과목 자료가 없어 권장 학년보다 앞선 학기에는 배정하지 않습니다.",
                   ...(student.track2 ? ["두 트랙에 모두 있는 과목은 한 트랙에만 인정합니다."] : []),

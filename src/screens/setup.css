@@ -88,8 +88,11 @@
 }
 .su-hero__demo b span {
   display: inline-block;
-  margin-right: 6px;
   white-space: nowrap;
+}
+.su-hero__demo b span + span::before {
+  content: "·";
+  margin: 0 4px;
 }
 .su-hero .error {
   margin-top: 6px;
@@ -259,7 +262,8 @@
   }
 }
 
-@media (max-width: 719px) {
+/* 인쇄에서는 입력 표를 이름 칸과 값 칸 그대로 찍는다 (A4도 폭이 좁아서 screen을 적는다) */
+@media screen and (max-width: 719px) {
   /* 그림이 띠의 아랫줄로 내려가고 글이 그 위에 놓인다 */
   .su-hero {
     margin-top: 16px;
@@ -280,6 +284,14 @@
   }
   .su-hero__demo .btn {
     width: 100%;
+  }
+  /* 두 줄로 나눈다. 줄 끝에 가운뎃점이 남지 않는다 */
+  .su-hero__demo b span {
+    display: block;
+    white-space: normal;
+  }
+  .su-hero__demo b span + span::before {
+    content: none;
   }
   .su-hero__art {
     height: 88px;
@@ -319,5 +331,19 @@
 @media print {
   .su-hero__art {
     display: none;
+  }
+  /* 고르기 칸은 고른 값만 글자로 찍는다 */
+  .su-form .su-v select {
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    font-weight: 500;
+  }
+  .su-form .pair {
+    display: flex;
+    gap: 12px;
+  }
+  .su-form .pair select {
+    width: auto;
   }
 }

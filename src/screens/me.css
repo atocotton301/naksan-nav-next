@@ -68,6 +68,10 @@
 .me-list__acts .btn + .btn {
   margin-left: 4px;
 }
+/* 「지우기」가 있던 자리에 「취소」가 같은 폭으로 온다 */
+.me-list__acts .btn--quiet {
+  min-width: 60px;
+}
 .me-list__sum .only-n {
   margin-left: 2px;
   font-size: var(--fs-1);
@@ -88,6 +92,20 @@
   shape-rendering: crispEdges;
 }
 
+/* 표로 보기: 설계 이름이 묶음 머리 줄이고 그 아래 줄에 학기별 학점이 온다 */
+.tv .tbl.me-terms th:first-child {
+  text-align: right;
+}
+.tv .tbl.me-terms .grp th {
+  padding: 12px 6px 0;
+  text-align: left;
+  white-space: normal;
+}
+.tv .tbl.me-terms .grp + tr td {
+  padding-top: 4px;
+  white-space: nowrap;
+}
+
 /* 자료 지우기 */
 .me-reset {
   display: flex;
@@ -96,7 +114,26 @@
   border-color: var(--red);
 }
 
-@media (max-width: 719px) {
+/* 나란히 두면 목록의 설계 이름이 한 글자씩 꺾인다. 좁은 화면에서는 판을 아래로 내린다 */
+@media (max-width: 1199px) {
+  .cols.me-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 인쇄에서는 목록을 표 그대로 찍는다 (A4도 폭이 좁아서 screen을 적는다) */
+@media screen and (max-width: 719px) {
+  /* 초과학기 네 칸이 더해져 열세 칸이 되어도 375 폭에서 밀리지 않게 한다 */
+  .tv .tbl.me-terms td,
+  .tv .tbl.me-terms thead th {
+    padding-left: 1px;
+    padding-right: 1px;
+    font-size: var(--fs-1);
+  }
+  .tv .tbl.me-terms .grp th {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
   .me-save {
     flex-wrap: wrap;
   }
@@ -188,7 +225,7 @@
 
 @media print {
   .me-save,
-  .me-reset,
+  .me-wipe,
   .me-pick {
     display: none;
   }

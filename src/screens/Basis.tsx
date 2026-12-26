@@ -111,6 +111,12 @@ function Axis({ max, step }: { max: number; step: number }) {
   );
 }
 
+/** 조사 중인 버전의 비고. 앞에 학번을 이름으로 적으므로 글머리의 같은 학번은 뺀다 */
+const noteOf = (spec: RequirementSpec) => {
+  const text = formal(spec.note ?? "");
+  return text.startsWith(spec.version) ? text.slice(spec.version.length).replace(/^[은는]?\s+/, "") : text;
+};
+
 /** 표의 머리에 쓰는 짧은 이름. 「24학번 이후」 → 「24 이후」 */
 const shortVersion = (version: string) => version.replace("학번", "");
 
@@ -558,7 +564,15 @@ export function Basis() {
                   {SPECS.map((spec) => (
                     <tr key={spec.version} className={spec.version === mine?.version ? "is-now" : undefined}>
                       <th scope="row">{spec.version}</th>
-                      <td>{spec.liberalBasic.map((r) => `${r.label} ${r.need}`).join(" · ")}</td>
+                      <td>
+                        <ul className="bs-inline">
+                          {spec.liberalBasic.map((r) => (
+                            <li key={r.group}>
+                              {r.label} {r.need}
+                            </li>
+                          ))}
+                        </ul>
+                      </td>
                       <td className="n">{basicSum(spec)}</td>
                     </tr>
                   ))}
@@ -581,7 +595,7 @@ export function Basis() {
             </li>
             {SPECS.filter((spec) => spec.note).map((spec) => (
               <li key={spec.version}>
-                <b>{spec.version}</b> : {formal(spec.note!)}
+                <b>{spec.version}</b> : {noteOf(spec)}
               </li>
             ))}
             <li>
@@ -605,7 +619,7 @@ export function Basis() {
               ["계획 충족", "취득은 기준 미만이고 계획 포함이 기준 이상"],
               ["부족 (미충족)", "계획 포함이 기준 미만. 부족 학점 = 기준 − 계획 포함"],
               ["교과 졸업요건 판정", "미충족 요건이 없으면 충족 또는 계획 충족. 비교과 포인트와 트랙별 졸업요건은 판정에서 제외"],
-              ["졸업 예정", "과목을 담은 마지막 학기를 마친 뒤의 학위수여 달. 1학기는 그해 8월, 2학기는 다음 해 2월"],
+              ["졸업 예정", "과목이나 자유 선택 학점을 담은 마지막 학기를 마친 뒤의 학위수여 달. 1학기는 그해 8월, 2학기는 다음 해 2월"],
               ["자유 선택", "과목을 정하지 않고 잡아 둔 일반선택 학점. 졸업학점에 포함"],
               ["인정 구분", "과목이 세어지는 요건. 제1트랙 전공필수, 선택필수교양 · 분야 등"],
               ["예시 과목", "개설 자료가 없는 트랙에 넣은 가상의 과목. 「예시」 이름표로 표시"],
@@ -683,28 +697,28 @@ export function Basis() {
                 [
                   "두 트랙이 서로 인정하는 전공과목은 새 트랙 전공으로 자동 인정",
                   <>
-                    「트랙제 소속 학생의 트랙변경에 따른 학점인정 전공과목 전공 인정 신청 안내」
+                    「트랙제 소속 학생의 트랙변경에 따른 학점인정 전공과목 전공 인정 신청 안내」{" "}
                     <small>학사운영팀 2026-09-10 · 유의사항 6</small>
                   </>,
                 ],
                 [
                   "인정되지 않은 이전 트랙 전공과목은 일반선택으로 변경",
                   <>
-                    같은 공지
+                    같은 공지{" "}
                     <small>유의사항 4</small>
                   </>,
                 ],
                 [
                   "같은 과목을 제1트랙과 제2트랙에서 함께 인정받을 수 없음",
                   <>
-                    같은 공지
+                    같은 공지{" "}
                     <small>유의사항 5</small>
                   </>,
                 ],
                 [
                   "서로 인정하는 과목은 성적 확정 뒤에도 신청 기간에 인정 트랙 변경 가능",
                   <>
-                    「선택 트랙 간 상호(제1트랙⇄제2트랙) 전공과목 변경신청 시행 안내」
+                    「선택 트랙 간 상호(제1트랙⇄제2트랙) 전공과목 변경신청 시행 안내」{" "}
                     <small>학사운영팀 2026-10-13</small>
                   </>,
                 ],
@@ -718,19 +732,13 @@ export function Basis() {
                 <b>상호 인정 과목</b> : 새 트랙 교육과정에 이름이 같은 과목이 있으면 상호 인정 과목으로 계산. 상호 인정 과목 목록 자료가 없어 둔 가정이며 실제 인정 여부는 신청 결과에 따름
               </li>
               <li>
-                <b>일반선택 전환</b> : 인정되지 않는 이전 트랙 전공과목은 일반선택으로 전환. 졸업학점에는 포함
-              </li>
-              <li>
-                <b>중복 인정</b> : 한 과목은 한 트랙에만 인정
+                <b>일반선택으로 바뀐 과목</b> : 졸업학점에는 포함
               </li>
               <li>
                 <b>학점인정프로그램</b> : 현장실습, 교환학생 등으로 받은 전공학점은 별도 신청 필요
               </li>
               <li>
                 <b>과목 배치</b> : 후보 트랙의 계획은 지금 트랙의 계획과 같은 학기에 과목을 두고 꼭 달라지는 과목만 변경
-              </li>
-              <li>
-                <b>판정 범위</b> : 교과 졸업요건. 비교과 포인트와 트랙별 졸업요건 제외
               </li>
               <li>
                 <b>다른 트랙 찾기</b> : 이미 이수한 과목이 많이 인정되는 순서이며 추천 순서가 아님. 판정은 남은 정규 학기 기준이고 초과학기 수는 비교에 넣은 뒤 계산
@@ -773,7 +781,7 @@ export function Basis() {
               [
                 "2026-1·2학기 개설 과목",
                 <>
-                  종합정보시스템 「시간표 및 수업계획서조회」
+                  종합정보시스템 「시간표 및 수업계획서조회」{" "}
                   <small>{JS_COLLECTED_AT} 수집</small>
                 </>,
                 "트랙 전공 과목과 교양 과목. 가장 먼저 사용",
@@ -782,7 +790,7 @@ export function Basis() {
               [
                 "2026-2 수강신청 책자",
                 <>
-                  「2026-2 수강신청책자 강의정보」
+                  「2026-2 수강신청책자 강의정보」{" "}
                   <small>2026-09-04 판</small>
                 </>,
                 "위 두 자료에 없는 트랙의 2학기 전공 과목",
@@ -790,7 +798,7 @@ export function Basis() {
               [
                 "AI응용학과 교육과정",
                 <>
-                  <Out href={OFFICIAL_LINKS.curriculumAI}>AI응용학과 「교육과정소개」</Out>
+                  <Out href={OFFICIAL_LINKS.curriculumAI}>AI응용학과 「교육과정소개」</Out>{" "}
                   <small>2026-11 확인</small>
                 </>,
                 "AI응용학과 전공 과목",
@@ -798,7 +806,7 @@ export function Basis() {
               [
                 "단과대학 · 학부 · 트랙",
                 <>
-                  한성대학교 홈페이지 단과대학 · 학과 안내
+                  한성대학교 홈페이지 단과대학 · 학과 안내{" "}
                   <small>2026-11 기준</small>
                 </>,
                 "트랙 선택 목록",
@@ -910,10 +918,10 @@ export function Basis() {
             className="bs-ask"
             stack
             rows={[
-              ["학사운영팀", <span className="num">760-4219</span>, "졸업요건 충족 여부의 확정, 트랙 변경 신청"],
+              ["학사운영팀", <span className="num">02-760-4219</span>, "졸업요건 충족 여부의 확정, 트랙 변경 신청"],
               ...offices.map((ref, i) => [
                 <>
-                  {ref.track.name} 사무실
+                  {ref.track.name} 사무실{" "}
                   <small>
                     제{i + 1}트랙 · {ref.track.room}
                   </small>

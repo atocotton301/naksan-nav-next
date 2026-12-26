@@ -3,7 +3,7 @@
 // 트랙은 한 파랑 계열의 명도 단계(남색, 파랑, 하늘)와 글자 이름으로 가르고, 계획분은 공용 그래프의 약속대로 빗금과 점선으로 그린다.
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Swatch } from "../ui/charts";
-import type { BarGroup, LineData, Series, TermName } from "./compare-data";
+import { stateOf, type BarGroup, type LineData, type Series, type TermName } from "./compare-data";
 
 const useUid = () => `g${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -56,11 +56,16 @@ export function SeriesKey({ series, label = "비교하는 트랙" }: { series: S
 
 /* ───────── 요건별 묶음 막대 ───────── */
 
-const B = { title: 24, row: 20, bar: 12, gap: 10, axis: 24 };
+/** 묶음 막대의 크기. 칸이 넓으면 옆의 표와 높이가 비슷해지게 막대를 키운다 */
+const BAR_SIZE = {
+  small: { title: 24, row: 20, bar: 12, gap: 10, axis: 24 },
+  large: { title: 26, row: 26, bar: 16, gap: 16, axis: 24 },
+};
 
 function BarsSvg({ groups, width }: { groups: BarGroup[]; width: number }) {
   const uid = useUid();
   const w = Math.max(240, Math.min(640, width));
+  const B = w < 360 ? BAR_SIZE.small : BAR_SIZE.large;
   const slots = [...new Set(groups.flatMap((g) => g.rows.map((r) => r.series.slot)))];
   const roles = ["기준", ...groups.flatMap((g) => g.rows.map((r) => r.series.role))];
   const lackOf = (need: number, end: number) => Math.max(0, need - end);
@@ -167,7 +172,7 @@ function BarsSvg({ groups, width }: { groups: BarGroup[]; width: number }) {
 
 /**
  * 요건별 묶음 막대. 요건마다 기준, 지금 트랙, 후보 트랙의 막대를 나란히 둔다.
- * 트랙 막대의 채운 부분은 이수, 빗금은 계획이고 막대 끝의 숫자는 계획 포함 학점이다. 기준에 못 미치면 부족한 학점을 빨간 글자로 붙인다.
+ * 트랙 막대의 채운 부분은 이수, 빗금은 지금 학기부터의 계획이고 막대 끝의 숫자는 계획 포함 학점이다. 기준에 못 미치면 부족한 학점을 빨간 글자로 붙인다.
  */
 export function ReqBars({ groups, planFrom }: { groups: BarGroup[]; planFrom: string }) {
   const [ref, width] = useWidth();
@@ -188,7 +193,7 @@ export function ReqBars({ groups, planFrom }: { groups: BarGroup[]; planFrom: st
         </li>
         <li>
           <Swatch kind="plan" />
-          계획 ({planFrom}부터)
+          수강 중·계획 ({planFrom}부터)
         </li>
       </ul>
     </figure>
@@ -221,6 +226,8 @@ function LinesSvg({ lines, terms, need, start, width }: { lines: LineData[]; ter
   const ticks = Array.from({ length: Math.floor(yTop / step) }, (_, k) => (k + 1) * step).filter((v) => y(v) - y(need) > 14);
   const widths = WIDTHS[Math.min(3, lines.length)] ?? [2];
   const radii = RADII[Math.min(3, lines.length)] ?? [4.5];
+  // 이수분은 트랙이 바뀌어도 학점이 같다. 같으면 선 하나로 그리고 갈라지는 계획분만 트랙마다 그린다.
+  const shared = lines.length > 1 && lines.every((l) => l.values.slice(0, start).every((v, i) => v === lines[0]!.values[i]));
 
   // 가로축 이름: 칸에 들어가는 꼴을 고르고 그래도 붙으면 지금 학기를 기준으로 한 칸 걸러 적는다.
   const fits = (pick: (t: TermName) => string) => Math.max(0, ...terms.map((t) => textWidth(pick(t)))) + 4 <= slot;
@@ -236,7 +243,18 @@ function LinesSvg({ lines, terms, need, start, width }: { lines: LineData[]; ter
     // 이수분은 시작 학기 앞까지, 계획분은 그 마지막 점에서 이어 그린다.
     const taken = pts.slice(0, start);
     const planned = pts.slice(Math.max(0, start - 1));
-    return { l, pts, taken: taken.length > 1 ? path(taken) : "", planned: planned.length > 1 ? path(planned) : "", width: widths[k] ?? 2, r: radii[k] ?? 4 };
+    const once = shared && k > 0;
+    return {
+      l,
+      pts,
+      dots: once ? pts.slice(start) : pts,
+      taken: taken.length > 1 && !once ? path(taken) : "",
+      planned: planned.length > 1 ? path(planned) : "",
+      width: widths[k] ?? 2,
+      takenWidth: shared ? 2.5 : (widths[k] ?? 2),
+      r: radii[k] ?? 4,
+      takenR: shared ? 4.5 : (radii[k] ?? 4),
+    };
   });
 
   // 숫자: 이수의 마지막 점과 선마다 마지막 점. 같은 자리의 끝은 트랙 이름을 묶어 한 번만 적는다.
@@ -263,18 +281,35 @@ function LinesSvg({ lines, terms, need, start, width }: { lines: LineData[]; ter
   const boxes: (Mark & { tx: number; ty: number })[] = [];
   for (const m of [...marks].reverse()) {
     const tw = textWidth(m.text) + 6;
-    const tx = Math.min(Math.max(m.x, left + tw / 2), right - tw / 2);
-    // 점 위에 적는다. 다른 글과 겹치면 한 층씩 올리고 그림 밖으로 나가면 점 아래에 적는다.
-    const tries = [m.y - 13, m.y - 29, m.y - 45, m.y + 24].filter((cand) => cand >= 14);
-    const ty = tries.find((cand) => ![...taken0, ...boxes].some((b) => Math.abs(b.tx - tx) < (textWidth(b.text) + 6 + tw) / 2 && Math.abs(b.ty - cand) < 15));
-    if (ty !== undefined) boxes.push({ ...m, tx, ty });
+    const within = (x: number) => Math.min(Math.max(x, left + tw / 2), right - tw / 2);
+    // 점 위에 적는다. 다른 글과 겹치면 한 층씩 올리고 그림 밖으로 나가면 점의 오른쪽 아래에 적는다 (왼쪽에서 올라오는 선을 가리지 않게).
+    const tries = [-13, -29, -45, 24].map((dy) => ({ tx: within(dy > 0 ? m.x + tw / 2 - 8 : m.x), ty: m.y + dy })).filter((t) => t.ty >= 14);
+    const at = tries.find((t) => ![...taken0, ...boxes].some((b) => Math.abs(b.tx - t.tx) < (textWidth(b.text) + 6 + tw) / 2 && Math.abs(b.ty - t.ty) < 15));
+    if (at) boxes.push({ ...m, ...at });
   }
 
-  // 가로축 아래 묶음: 이수 학기와 계획 학기
-  const brackets = [
-    ...(start > 0 ? [{ key: "done", x0: left + 4, x1: left + slot * Math.min(start, n) - 4, text: "이수" }] : []),
-    ...(start < n ? [{ key: "plan", x0: left + slot * Math.max(0, start) + 4, x1: right - 4, text: "계획" }] : []),
-  ];
+  // 가로축 아래 묶음: 이수 / 수강 중 / 계획 학기. 칸이 좁아 글이 붙으면 옆으로 민다.
+  const spans: { from: number; to: number }[] = [
+    { from: 0, to: Math.min(start, n) },
+    { from: start, to: Math.min(start + 1, n) },
+    { from: start + 1, to: n },
+  ].filter((b) => b.to > b.from);
+  const brackets = spans.map((b) => {
+    const text = stateOf(b.from, start);
+    const x0 = left + slot * b.from + 4;
+    const x1 = left + slot * b.to - 4;
+    return { text, x0, x1, half: textWidth(text) / 2, tx: (x0 + x1) / 2 };
+  });
+  let edge = 2;
+  for (const b of brackets) {
+    b.tx = Math.max(b.tx, edge + b.half);
+    edge = b.tx + b.half + 8;
+  }
+  edge = w - 2;
+  for (const b of [...brackets].reverse()) {
+    b.tx = Math.min(b.tx, edge - b.half);
+    edge = b.tx - b.half - 8;
+  }
 
   const label = `트랙별 누적 학점. ${lines
     .map((l) => `${l.series.role} ${l.series.name}: ${l.values.map((v, i) => `${terms[i]?.label ?? i}까지 ${v}학점`).join(", ")}. ${l.end}`)
@@ -315,15 +350,16 @@ function LinesSvg({ lines, terms, need, start, width }: { lines: LineData[]; ter
       {drawn.map((d) => (
         <g key={d.l.series.id} className={`cp-k${d.l.series.slot}`}>
           {d.planned && <path d={d.planned} className="cp-line cp-line--plan" strokeWidth={d.width} />}
-          {d.taken && <path d={d.taken} className="cp-line" strokeWidth={d.width} />}
+          {d.taken && <path d={d.taken} className="cp-line" strokeWidth={d.takenWidth} />}
         </g>
       ))}
       {drawn.map((d) => (
         <g key={d.l.series.id} className={`cp-k${d.l.series.slot}`}>
-          {d.pts.map((p) => (
-            <circle key={p.i} cx={r1(p.x)} cy={r1(p.y)} r={p.plan ? Math.max(2, d.r - 1) : d.r} className={p.plan ? "cp-pt--plan" : `cp-pt--done cp-f${d.l.series.slot}`}>
+          {d.dots.map((p) => (
+            <circle key={p.i} cx={r1(p.x)} cy={r1(p.y)} r={p.plan ? Math.max(2, d.r - 1) : d.takenR} className={p.plan ? "cp-pt--plan" : `cp-pt--done cp-f${d.l.series.slot}`}>
               <title>
-                {d.l.series.role} {terms[p.i]?.label ?? ""}까지 {p.v}학점{p.plan ? " 계획" : ""}
+                {shared && !p.plan ? "" : `${d.l.series.role} `}
+                {terms[p.i]?.label ?? ""}까지 {p.v}학점 {stateOf(p.i, start)}
               </title>
             </circle>
           ))}
@@ -335,9 +371,9 @@ function LinesSvg({ lines, terms, need, start, width }: { lines: LineData[]; ter
         </text>
       ))}
       {brackets.map((b) => (
-        <g key={b.key}>
+        <g key={b.text}>
           <path d={`M${r1(b.x0)} ${base + 27}V${base + 32}H${r1(b.x1)}V${base + 27}`} className="c-axis" />
-          <text x={r1((b.x0 + b.x1) / 2)} y={base + 49} textAnchor="middle" className="c-x">
+          <text x={r1(b.tx)} y={base + 49} textAnchor="middle" className="c-x">
             {b.text}
           </text>
         </g>
@@ -348,7 +384,7 @@ function LinesSvg({ lines, terms, need, start, width }: { lines: LineData[]; ter
 
 /**
  * 트랙별 누적 학점 선. 트랙마다 학기까지의 누적 학점을 잇고 졸업 기준을 점선으로 긋는다.
- * 이수분은 실선과 채운 점, 계획분은 점선과 속이 빈 점이다. 선이 끝나는 학기가 그 트랙 계획의 마지막 학기다.
+ * 이수분은 실선과 채운 점(트랙마다 학점이 같으면 선 하나), 지금 학기부터는 점선과 속이 빈 점이다. 선이 끝나는 학기가 그 트랙 계획의 마지막 학기다.
  */
 export function TrackLines({ lines, terms, need, start }: { lines: LineData[]; terms: TermName[]; need: number; start: number }) {
   const [ref, width] = useWidth();

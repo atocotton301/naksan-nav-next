@@ -114,8 +114,28 @@
   stroke: var(--navy);
   stroke-width: 2;
 }
-/* 밖으로 나가는 링크 */
+/* 한 줄로 잇는 짧은 목록. 이름과 숫자가 줄 사이에서 갈리지 않게 항목째로 줄을 바꾼다 */
+.bs-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  /* 줄 머리에 온 항목의 가운뎃점은 목록 밖이라 잘려서 보이지 않는다 */
+  overflow: hidden;
+}
+.bs-inline li {
+  position: relative;
+}
+.bs-inline li + li::before {
+  content: "·";
+  position: absolute;
+  left: -9px;
+  color: var(--ink-3);
+}
+/* 밖으로 나가는 링크. 위아래로 누르는 자리를 40px까지 넓히되 글의 줄 간격은 그대로 둔다 */
 .bs-out {
+  display: inline-block;
+  margin: -9px 0;
+  padding: 9px 0;
   color: var(--blue);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -215,6 +235,10 @@
 .bs-spec__tbl thead .is-mine {
   font-weight: 700;
   color: var(--navy);
+}
+/* 「표로 보기」 안에서도 세부 줄을 들여 쓴다 */
+.tv .tbl.bs-spec__tbl .sub th {
+  padding-left: 18px;
 }
 /* 좁은 자리(시작 화면의 곁 판): 이름과 합계를 한 줄에, 막대를 아랫줄에 */
 .bs-spec--stack .bs-spec__rows {
@@ -356,15 +380,6 @@
     padding: 0 10px;
     color: var(--blue);
   }
-  /* 손으로 누르는 폭에서는 글 속의 링크도 높이를 40px로 맞춘다 */
-  .bs-out {
-    display: inline-flex;
-    align-items: center;
-    min-height: 40px;
-  }
-  .bs-out .i {
-    margin: 0 0 0 2px;
-  }
 }
 
 @media (max-width: 719px) {
@@ -396,7 +411,10 @@
   .bs-left {
     grid-template-columns: minmax(0, 1fr);
   }
+}
 
+/* 인쇄에서는 표 그대로 찍는다 (A4도 폭이 좁아서 screen을 적는다) */
+@media screen and (max-width: 719px) {
   /* 긴 글이 두세 칸으로 나뉘는 표는 줄마다 세로로 쌓는다. 표의 뜻(role)은 Basis.tsx에서 따로 적어 둔다 */
   .bs-stack {
     display: block;
@@ -435,9 +453,9 @@
     font-weight: 500;
     color: var(--ink-3);
   }
+  /* 때와 자리를 적은 작은 글은 덩어리째 다음 줄로 넘어간다. 사이는 빈칸이라 줄 머리가 들여쓰이지 않는다 */
   .bs .bs-stack small {
-    display: inline;
-    margin-left: 6px;
+    display: inline-block;
   }
   /* 순서 표: 번호를 왼쪽에 두고 단계와 내용을 그 옆에 쌓는다 */
   .bs-steps.bs-stack tr {
@@ -461,6 +479,9 @@
   }
   .bs-toc {
     display: none;
+  }
+  .bs-flow {
+    break-inside: avoid;
   }
   /* 흑백에서는 막대가 옅은 회색이 되기도 해서 값 글자를 검정에 흰 테두리로 찍는다 */
   .bs-bar text {

@@ -110,8 +110,15 @@ function FlowSvg({ now, after, width }: { now: CreditSplit; after: CreditSplit; 
       {after.have > 0 && <path d={`M1.5 ${F.armEnd}V${F.armY}H${r1(xHave - 2)}V${F.armEnd}`} className="c-axis" />}
       {after.plan > 0 && (
         <g className="au-arrow">
-          <path d={`M${r1(xHave + 2)} ${F.armEnd}V${F.armY}H${r1(xTotal - 1.5)}`} />
-          <path d={`M${r1(xTotal - 7)} ${F.armY - 4}L${r1(xTotal - 1.5)} ${F.armY}L${r1(xTotal - 7)} ${F.armY + 4}`} />
+          {/* 계획이 몇 학점뿐이면 화살표가 들어갈 자리가 없다. 그때는 계획 조각의 가운데에 짧은 금만 긋는다 */}
+          {xTotal - xHave >= 14 ? (
+            <>
+              <path d={`M${r1(xHave + 2)} ${F.armEnd}V${F.armY}H${r1(xTotal - 1.5)}`} />
+              <path d={`M${r1(xTotal - 7)} ${F.armY - 4}L${r1(xTotal - 1.5)} ${F.armY}L${r1(xTotal - 7)} ${F.armY + 4}`} />
+            </>
+          ) : (
+            <path d={`M${r1((xHave + xTotal) / 2)} ${F.armEnd}V${F.armY - 2}`} />
+          )}
         </g>
       )}
       {labels.map((s, i) => (
@@ -144,12 +151,23 @@ function FlowSvg({ now, after, width }: { now: CreditSplit; after: CreditSplit; 
   );
 }
 
-/** 졸업학점 흐름 막대. 굵은 막대는 설계 뒤, 그 아래 가는 막대는 지금이다. 기준을 넘는 학점도 자르지 않고 기준선을 막대 안에 긋는다 */
+/** 세로로 놓은 A4에서 판 안쪽의 폭 */
+const PAPER = 670;
+
+/**
+ * 졸업학점 흐름 막대. 굵은 막대는 설계 뒤, 그 아래 가는 막대는 지금이다. 기준을 넘는 학점도 자르지 않고 기준선을 막대 안에 긋는다.
+ * 인쇄할 때는 화면 폭을 다시 재지 않으므로 종이 폭으로 그린 그림을 따로 둔다 (넓은 화면에서 잰 그림은 오른쪽이 잘린다).
+ */
 function FlowBar({ now, after }: { now: CreditSplit; after: CreditSplit }) {
   const [ref, width] = useWidth();
   return (
-    <div ref={ref} className="au-flow">
-      {width > 0 && <FlowSvg now={now} after={after} width={width} />}
+    <div className="au-flow">
+      <div ref={ref} className="noprint">
+        {width > 0 && <FlowSvg now={now} after={after} width={width} />}
+      </div>
+      <div className="printonly">
+        <FlowSvg now={now} after={after} width={PAPER} />
+      </div>
     </div>
   );
 }
@@ -254,7 +272,12 @@ export function ReqFigure({ pairs }: { pairs: ReqPair[] }) {
             <div key={after.key} className={`au-pair ${after.sub ? "au-pair--sub" : ""}`} role="listitem">
               <span className="au-pair__name">
                 {name}
-                {!after.sub && isTrack && after.groupNote && <small>{after.groupNote}</small>}
+                {!after.sub && isTrack && after.groupNote && (
+                  <>
+                    {" "}
+                    <small>{after.groupNote}</small>
+                  </>
+                )}
               </span>
               <span className="au-pair__bars">
                 <SplitBar split={after} label={barLabel(after, "설계 뒤")} />

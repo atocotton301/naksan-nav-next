@@ -1,4 +1,4 @@
-// 트랙 비교. 조건 → 요건별 묶음 막대와 같은 숫자의 표(맨 아래 판정) → 인정이 달라지는 과목과 누적 학점 → 학기별 계획 → 다른 트랙 찾기 → 전제와 확인처.
+// 트랙 비교. 조건 → 요건별 묶음 막대와 같은 숫자의 표(맨 아래 판정) → 졸업 시점과 누적 학점 → 인정이 달라지는 과목 → 학기별 계획 → 다른 트랙 찾기 → 전제와 확인처.
 // 계산은 lib/trackSwitch.ts를 그대로 쓴다. 표와 그래프의 값은 compare-data에서 같이 받는다.
 import "./compare.css";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -12,7 +12,7 @@ import { TableView } from "../ui/charts";
 import { Button, CatTag, Empty, Note, Panel, Seg, Tabs, useNarrow } from "../ui/kit";
 import { PlanBoards } from "./compare-board";
 import { ReqBars, SeriesKey, TrackLines } from "./compare-charts";
-import { barGroups, broken, CAUSE, factsOf, fullTitle, graduates, lineData, seriesOf, signed, sumCredits, termNames, viewOf, withRo, type LineData, type Series, type TermName } from "./compare-data";
+import { barGroups, broken, CAUSE, factsOf, fullTitle, graduates, landed, lineData, seriesOf, signed, stateOf, sumCredits, termNames, viewOf, withRo, type LineData, type Series, type TermName } from "./compare-data";
 import { Finder } from "./compare-finder";
 
 type Run = { state: "loading" } | { state: "error" } | { state: "done"; ctx: SwitchContext; cases: TrackCase[] };
@@ -22,7 +22,7 @@ const pause = (ms = 0) => new Promise<void>((resolve) => window.setTimeout(resol
 const dash = <span className="cp-z">–</span>;
 
 /** 인정 트랙을 바꿔 센 과목. 「자료구조(제1트랙 인정)」 */
-const reassignedNames = (c: TrackCase) => c.reassigned.map((r) => `${r.from.name}(제${r.to.trackSlot ?? 1}트랙 인정)`).join(", ");
+const reassignedNames = (c: TrackCase) => c.reassigned.map((r) => `${r.from.name}(제${r.to.trackSlot ?? 1}트랙 인정)`);
 
 export function Compare() {
   const app = useApp();
@@ -120,6 +120,8 @@ export function Compare() {
   const addPick = (id: string) => {
     setPicks((prev) => [prev[0], id]);
     setTab(id);
+    // 누른 버튼은 「비교 중」으로 잠기므로 초점도 결과로 옮긴다.
+    resultRef.current?.focus({ preventScroll: true });
     resultRef.current?.scrollIntoView({ block: "start" });
   };
 
@@ -131,19 +133,26 @@ export function Compare() {
   /** 확인할 곳: 제1트랙과 비교한 트랙의 사무실 (같은 트랙은 한 번만) */
   const offices = [student.track1, ...cases.map((c) => c.ref)].filter((r, i, list) => list.findIndex((x) => x.track.id === r.track.id) === i);
 
-  const premises: [string, string][] = [
+  const premises: [string, ReactNode][] = [
+    ["비교 계획", `${hasTrack2 ? "지금 트랙과 후보 트랙 모두 " : ""}시작 학기에 담은 과목을 두고 남은 학기를 자동 설계한 결과. 학업계획에 담은 계획과 다를 수 있음`],
     ["상호 인정 과목", "후보 트랙 교육과정에 이름이 같은 과목 (상호 인정 과목 목록 자료가 없어 둔 가정)"],
     ["일반선택 전환", "인정되지 않는 이전 트랙 전공과목. 졸업학점에는 포함"],
     ["학점인정프로그램", "현장실습이나 교환학생으로 받은 전공학점은 별도 신청 필요"],
     ["중복 인정", "한 과목은 한 트랙에만 인정. 상호 인정 과목은 신청 기간에 인정 트랙 변경 가능"],
-    ...(hasTrack2 ? ([["과목 배치", "후보 계획은 지금 트랙 계획과 같은 학기에 우선 배치"]] as [string, string][]) : []),
+    ...(hasTrack2 ? ([["과목 배치", "같은 과목은 지금 트랙 계획과 같은 학기에 우선 배치"]] as [string, ReactNode][]) : []),
     ["개설 학기", "2026학년도와 같은 학기에 개설된다고 가정"],
     ["제외 항목", "비교과 포인트, 트랙별 졸업요건"],
-    ["근거 공지", "학사운영팀 「트랙변경에 따른 학점인정 전공과목 전공 인정 신청 안내」(2026-09-10), 「선택 트랙 간 상호 전공과목 변경신청 시행 안내」(2026-10-13)"],
+    [
+      "근거 공지",
+      <>
+        학사운영팀 「트랙변경에 따른 학점인정 전공과목 전공 인정 신청 안내」<span className="cp-nb">(2026-09-10)</span>, 「선택 트랙 간 상호 전공과목 변경신청 시행 안내」
+        <span className="cp-nb">(2026-10-13)</span>
+      </>,
+    ],
   ];
   const premiseTable = (
     <div className="table-wrap">
-      <table className="tbl cp-info">
+      <table className="tbl cp-info cp-info--pre">
         <caption className="sr">비교 전제</caption>
         <thead>
           <tr>
@@ -162,8 +171,6 @@ export function Compare() {
       </table>
     </div>
   );
-
-  const moves = cases.length > 0 && <Moves cases={cases} series={series} tab={tab} onTab={setTab} />;
 
   return (
     <>
@@ -197,6 +204,7 @@ export function Compare() {
               ]}
               onChange={setLight}
             />
+            <b className="printonly">{light ? "15학점" : `한도 ${app.capOf(start)}학점`}</b>
           </div>
         </div>
         <dl className="cp-facts" aria-label="계산 기준">
@@ -209,7 +217,7 @@ export function Compare() {
             <dd>{sumCredits(ctx.taken)}학점</dd>
           </div>
           <div>
-            <dt>남은 정규 학기</dt>
+            <dt>계획할 정규 학기</dt>
             <dd>{Math.max(0, REGULAR - start)}개</dd>
           </div>
           <div>
@@ -219,11 +227,11 @@ export function Compare() {
         </dl>
       </Panel>
 
-      <div className="cp-anchor" ref={resultRef}>
+      <div className="cp-anchor" ref={resultRef} tabIndex={-1}>
         <Panel
           title="비교 결과"
           icon="compare"
-          meta="교과 졸업요건 기준"
+          meta="자동 설계 결과 · 교과 졸업요건 기준"
           aside={
             failed && (
               <Button size="sm" onClick={() => setAgain((n) => n + 1)}>
@@ -232,8 +240,12 @@ export function Compare() {
             )
           }
         >
+          {/* 다시 계산해서 판정이 바뀌면 읽어 준다. 칸이 늘 있어야 바뀐 글을 읽는다 */}
+          <p className="sr" role="status">
+            {loading ? "계산 중" : cases.map((c, i) => `${series[i]!.role} ${c.ref.track.name} ${fullTitle(viewOf(c))}`).join(", ")}
+          </p>
           {loading && (
-            <div className="cp-wait" role="status">
+            <div className="cp-wait" aria-hidden="true">
               <b>계산 중</b>
               <span>트랙별 졸업요건과 개설 학기 대조</span>
             </div>
@@ -247,15 +259,9 @@ export function Compare() {
         </Panel>
       </div>
 
-      {cases.length > 0 &&
-        (lines.length > 0 ? (
-          <div className="cols cols--7-5">
-            {moves}
-            <Timing cases={cases} series={series} lines={lines} terms={terms} need={need} start={start} />
-          </div>
-        ) : (
-          moves
-        ))}
+      {lines.length > 0 && <Timing cases={cases} series={series} lines={lines} terms={terms} need={need} start={start} />}
+
+      {cases.length > 0 && <Moves cases={cases} series={series} tab={tab} onTab={setTab} />}
 
       {cases.length > 0 && <PlanBoards cases={cases} series={series} tab={tab} onTab={setTab} onlyDiff={onlyDiff} onOnlyDiff={setOnlyDiff} />}
 
@@ -267,26 +273,31 @@ export function Compare() {
         </Panel>
         <Panel title="확인처" level="sub">
           <div className="table-wrap">
-            <table className="tbl cp-info">
+            <table className="tbl cp-info cp-info--where">
               <caption className="sr">트랙 변경을 확인할 곳</caption>
               <thead>
                 <tr>
                   <th scope="col">구분</th>
-                  <th scope="col">위치</th>
+                  <th scope="col" className="only-w">
+                    위치
+                  </th>
                   <th scope="col">전화</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <th scope="row">학사운영팀</th>
-                  <td>{dash}</td>
-                  <td className="cp-tel">760-4219</td>
+                  <td className="only-w">{dash}</td>
+                  <td className="cp-tel">02-760-4219</td>
                 </tr>
                 {offices.map((r) => (
                   <tr key={r.track.id}>
                     <th scope="row">{r.track.name} 사무실</th>
-                    <td>{r.track.room}</td>
-                    <td className="cp-tel">{r.track.phone}</td>
+                    <td className="only-w">{r.track.room}</td>
+                    <td className="cp-tel">
+                      {r.track.phone}
+                      <small className="only-n">{r.track.room}</small>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -317,13 +328,19 @@ function Result({
   const { student, saved, labelOf } = useApp();
   const hasTrack2 = !!student.track2;
   const boxId = useId();
+  const actsRef = useRef<HTMLDivElement>(null);
+  /** 확인 상자를 닫고 초점을 그 상자를 연 버튼으로 돌려준다 */
+  const cancel = () => {
+    actsRef.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus();
+    onAsk(null);
+  };
   const base = cases.find((c) => c.current);
   const groups = barGroups(cases, series);
   const cols = cases.map((c, i) => ({ c, s: series[i]!, view: viewOf(c), dead: broken(c), ...factsOf(c, base) }));
   type Col = (typeof cols)[number];
   const span = cols.length + 2;
-  /** 계획을 다 들어도 못 채우는 요건. 트랙마다 다를 수 있어서 이름으로 모아 줄을 세운다 */
-  const shorts = [...new Map(cols.flatMap((x) => (x.dead ? [] : x.c.final.shortfalls.map((s) => [s.key, s.label] as const)))).entries()];
+  /** 계획을 다 들어도 못 채우는 요건 가운데 제2트랙 전공 요건이 아닌 것. 제2트랙 요건은 위의 줄에 부족한 학점과 까닭을 함께 적는다 */
+  const shorts = [...new Map(cols.flatMap((x) => (x.dead ? [] : x.c.final.shortfalls.filter((s) => !s.key.startsWith("t2-")).map((s) => [s.key, s.label] as const)))).entries()];
   const candidates = cols.filter((x) => !x.c.current && !x.dead);
   const asked = candidates.find((x) => x.s.id === asking);
   const verb = hasTrack2 ? "변경" : "선택";
@@ -352,9 +369,6 @@ function Result({
 
   return (
     <>
-      <p className="sr" role="status">
-        {cols.map((x) => `${x.s.role} ${x.s.name} ${fullTitle(x.view)}`).join(", ")}
-      </p>
       <SeriesKey series={series} />
 
       <div className={`cp-result cp-result--${cols.length}`}>
@@ -399,11 +413,11 @@ function Result({
                         </td>
                       );
                     const lack = Math.max(0, p.need - p.end);
+                    const cause = c.final.shortfalls.find((x) => x.key === `t2-${g.key}`)?.cause;
                     return (
                       <td key={s.id} className={`n ${lack > 0 ? "cp-lack" : ""}`}>
                         <b>{p.end}</b>
                         <span className="only-w">학점</span>
-                        {lack > 0 && <em className="v-lack">{lack}학점 부족</em>}
                         <small>
                           이수 {p.now}
                           {g.key === "total" && (
@@ -413,6 +427,13 @@ function Result({
                             </>
                           )}
                         </small>
+                        {lack > 0 && (
+                          <em className="v-lack">
+                            {lack}
+                            <span className="cp-u">학점</span> 부족
+                          </em>
+                        )}
+                        {lack > 0 && cause && <small>{CAUSE[cause]}</small>}
                       </td>
                     );
                   })}
@@ -422,7 +443,7 @@ function Result({
 
             {shorts.length > 0 && (
               <tbody>
-                {head("미충족 요건")}
+                {head("그 밖의 미충족 요건")}
                 {shorts.map(([key, label]) =>
                   line(
                     label,
@@ -432,7 +453,7 @@ function Result({
                         <>
                           <em className="v-lack">
                             {s.short}
-                            {s.unit} 부족
+                            <span className={s.unit === "학점" ? "cp-u" : undefined}>{s.unit}</span> 부족
                           </em>
                           <small>{CAUSE[s.cause]}</small>
                         </>
@@ -460,7 +481,9 @@ function Result({
                       {view.lead && <span className="cp-j__lead">{view.lead} </span>}
                       {view.title}
                     </b>
-                    {view.detail && <small>{view.detail}</small>}
+                    {view.detail?.split(", ").map((d) => (
+                      <small key={d}>{d}</small>
+                    ))}
                   </td>
                 ))}
               </tr>
@@ -470,7 +493,7 @@ function Result({
       </div>
 
       {candidates.length > 0 && (
-        <div className="cp-acts" role="group" aria-label={`제2트랙 ${verb}`}>
+        <div ref={actsRef} className="cp-acts" role="group" aria-label={`제2트랙 ${verb}`}>
           {candidates.map(({ s }) => {
             const open = asking === s.id;
             return (
@@ -487,7 +510,7 @@ function Result({
           <b>
             {verb}할 제2트랙 : {asked.s.name}
           </b>
-          <p>앱 안의 학업계획만 바뀌며 지금 계획은 내 정보의 저장한 설계에 남습니다.</p>
+          <p>앱 안의 학업계획만 바뀌며 변경 전 계획은 내 정보의 저장한 설계에 남습니다.</p>
           <p>실제 {hasTrack2 ? "트랙 변경" : "제2트랙 선택"}은 정해진 기간에 종합정보시스템에서 신청합니다.</p>
           <p className={`cp-v--${asked.view.tone}`}>
             판정 : {fullTitle(asked.view)}
@@ -497,7 +520,7 @@ function Result({
             <Button variant="pri" icon="plan" onClick={() => onApply(asked.c)}>
               {verb}하고 계획 담기
             </Button>
-            <Button onClick={() => onAsk(null)}>취소</Button>
+            <Button onClick={cancel}>취소</Button>
           </div>
         </div>
       )}
@@ -512,30 +535,37 @@ function Moves({ cases, series, tab, onTab }: { cases: TrackCase[]; series: Seri
   const now = cases.find((c) => c.current);
   const candidates = cases.flatMap((c, i) => (c.current ? [] : [{ c, s: series[i]! }]));
   const shown = candidates.find((x) => x.s.id === tab) ?? candidates[0];
-  const kept = shown ? shown.c.moves.filter((m) => m.fate !== "general") : [];
-  const lost = shown ? shown.c.moves.filter((m) => m.fate === "general") : [];
-  const total = shown ? sumCredits(shown.c.moves.map((m) => m.from)) : 0;
+  const rows = shown ? shown.c.moves.map((m) => ({ m, to: landed(shown.c, m) })) : [];
+  type Row = (typeof rows)[number];
+  /** 어디에 세어지는지로 묶는다: 제2트랙 전공, 제1트랙 전공, 일반선택 */
+  const parts = [
+    { key: "t2", label: "제2트랙", list: rows.filter((r) => r.to.trackSlot === 2) },
+    { key: "t1", label: "제1트랙", list: rows.filter((r) => r.to.trackSlot === 1) },
+    { key: "is", label: "일반선택", list: rows.filter((r) => !r.to.trackSlot) },
+  ].filter((p) => p.list.length > 0);
+  const total = sumCredits(rows.map((r) => r.m.from));
   /** 앞서 트랙을 바꾸면서 이미 일반선택이 된 과목. 이번에 새로 바뀌는 것이 아니다 */
   const was = (m: TakenMove) => m.from.category === "일반선택";
-  const already = lost.filter(was).length;
+  const lost = (r: Row) => !r.to.trackSlot && !was(r.m);
+  const already = rows.filter((r) => !r.to.trackSlot && was(r.m)).length;
   /** 이미 들은 과목의 인정 트랙을 바꿔야 성립하는 계획. 보고 있는 후보와 지금 트랙 */
   const swaps = [...(shown ? [{ role: shown.s.role, c: shown.c }] : []), ...(now ? [{ role: "지금", c: now }] : [])].flatMap((x) => (x.c.reassigned.length > 0 ? [{ role: x.role, names: reassignedNames(x.c) }] : []));
 
-  const fate = (m: TakenMove) =>
-    m.fate === "recognized" ? (
-      "전공 인정"
-    ) : m.fate === "toTrack1" ? (
+  const fate = (r: Row) =>
+    r.to.trackSlot === 2 ? (
+      "제2트랙 인정"
+    ) : r.to.trackSlot === 1 ? (
       <>
         제1트랙 인정 <small>확인 필요</small>
       </>
-    ) : was(m) ? (
-      "일반선택 유지"
-    ) : (
+    ) : lost(r) ? (
       <b className="v-lack">일반선택 전환</b>
+    ) : (
+      "일반선택 유지"
     );
 
   return (
-    <Panel title="이수 과목 인정 변화" icon="list" meta={shown && shown.c.moves.length > 0 ? `제2트랙 과목 ${shown.c.moves.length}개 · ${total}학점` : undefined} className="cp-moves">
+    <Panel title="이수 과목 인정 변화" icon="list" meta={rows.length > 0 ? `제2트랙 과목 ${rows.length}개 · ${total}학점` : undefined} className="cp-moves">
       {candidates.length > 1 && (
         <Tabs
           label="인정 변화를 볼 후보"
@@ -555,7 +585,7 @@ function Moves({ cases, series, tab, onTab }: { cases: TrackCase[]; series: Seri
       )}
       {!shown && <Empty title="비교할 후보 트랙 없음" />}
       {shown &&
-        (shown.c.moves.length === 0 ? (
+        (rows.length === 0 ? (
           <Empty title="이수한 제2트랙 과목 없음" />
         ) : (
           <div className="table-wrap">
@@ -576,31 +606,39 @@ function Moves({ cases, series, tab, onTab }: { cases: TrackCase[]; series: Seri
                 </tr>
               </thead>
               <tbody>
-                {[...kept, ...lost].map((m) => (
-                  <tr key={m.from.id} className={m.fate === "general" && !was(m) ? "is-lack" : undefined}>
-                    <th scope="row">
-                      {m.from.name}
-                      <small className="only-n">지금 {m.from.category}</small>
-                    </th>
-                    <td className="n">{m.from.credits}</td>
-                    <td className="only-w">{m.from.category}</td>
-                    <td>
-                      <span className="cp-fate">
-                        <CatTag category={m.to.category} short />
-                        <span>{fate(m)}</span>
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {parts
+                  .flatMap((p) => p.list)
+                  .map((r) => (
+                    <tr key={r.m.from.id} className={lost(r) ? "is-lack" : undefined}>
+                      <th scope="row">
+                        {r.m.from.name}
+                        <small className="only-n">지금 {r.m.from.category}</small>
+                      </th>
+                      <td className="n">{r.m.from.credits}</td>
+                      <td className="only-w">{r.m.from.category}</td>
+                      <td>
+                        <span className="cp-fate">
+                          <CatTag category={r.to.category} short />
+                          <span>{fate(r)}</span>
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
               </tbody>
               <tfoot>
                 <tr>
-                  <th scope="row">합계 {shown.c.moves.length}과목</th>
+                  <th scope="row">합계 {rows.length}과목</th>
                   <td className="n">{total}</td>
                   <td className="only-w" />
                   <td>
-                    인정 {kept.length}과목 {total - shown.c.general}학점 · 일반선택 {lost.length}과목 {shown.c.general}학점
-                    {already > 0 && ` (이미 일반선택 ${already}과목)`}
+                    <span className="cp-sums">
+                      {parts.map((p) => (
+                        <span key={p.key}>
+                          {p.label} {p.list.length}과목 {sumCredits(p.list.map((r) => r.to))}학점
+                          {p.key === "is" && already > 0 && <small> 기존 {already}과목 포함</small>}
+                        </span>
+                      ))}
+                    </span>
                   </td>
                 </tr>
               </tfoot>
@@ -612,8 +650,8 @@ function Moves({ cases, series, tab, onTab }: { cases: TrackCase[]; series: Seri
           <dl className="cp-facts cp-swaps">
             {swaps.map((x) => (
               <div key={x.role}>
-                <dt>{x.role} 계획</dt>
-                <dd>{x.names}</dd>
+                <dt>{x.role} 인정 변경</dt>
+                <dd>{x.names.join(", ")}</dd>
               </div>
             ))}
           </dl>
@@ -624,7 +662,7 @@ function Moves({ cases, series, tab, onTab }: { cases: TrackCase[]; series: Seri
   );
 }
 
-/* ───────── 졸업 시점: 누적 학점 선과 남은 학기 계획의 숫자 ───────── */
+/* ───────── 졸업 시점: 누적 학점 선과 그 옆의 숫자 표 ───────── */
 
 function Timing({ cases, series, lines, terms, need, start }: { cases: TrackCase[]; series: Series[]; lines: LineData[]; terms: TermName[]; need: number; start: number }) {
   const { labelOf, gradOf } = useApp();
@@ -642,61 +680,74 @@ function Timing({ cases, series, lines, terms, need, start }: { cases: TrackCase
     </tr>
   );
   return (
-    <Panel title="졸업 시점" level="sub" meta={`졸업 기준 ${need}학점`} className="cp-cum">
-      <TrackLines lines={lines} terms={terms} need={need} start={start} />
-      <div className="table-wrap">
-        <table className={`tbl cp-cmp cp-cmp--${cols.length}`}>
-          <caption className="sr">트랙별 졸업 예정과 남은 학기 계획</caption>
-          <thead>
-            <tr>
-              <th scope="col">구분</th>
-              {cols.map(({ s }) => (
-                <th key={s.id} scope="col" className="n">
-                  <span className="cp-vs__role">
-                    <i className={`cp-dot cp-b${s.slot}`} aria-hidden="true" />
-                    {s.role}
-                  </span>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {line("졸업 예정", ({ c, gap }) =>
-              graduates(c) ? (
-                <>
-                  <b>{gradOf(c.lastSemester)}</b>
-                  <small>{labelOf(c.lastSemester)}</small>
-                  {gap !== null && <small>{gap === 0 ? "지금과 같음" : `지금 대비 ${signed(gap)}학기`}</small>}
-                </>
-              ) : (
-                dash
-              ),
-            )}
-            {line("누적 학점", ({ line: l }) =>
-              l ? (
-                <>
-                  <b>{l.total}</b>
-                  <span className="only-w">학점</span>
-                  <small>{labelOf(l.last)}까지</small>
-                </>
-              ) : (
-                dash
-              ),
-            )}
-            {line("추가 이수 전공", ({ c, dead, more }) =>
-              dead ? (
-                dash
-              ) : (
-                <>
-                  <b>{c.toTake}</b>
-                  <span className="only-w">학점</span>
-                  {more !== null && <small>{more === 0 ? "지금과 같음" : `지금 대비 ${signed(more)}`}</small>}
-                </>
-              ),
-            )}
-            {line("예시 과목", ({ c, dead }) => (dead ? dash : c.sampleCount > 0 ? <b>{c.sampleCount}개</b> : "없음"))}
-          </tbody>
-        </table>
+    <Panel title="졸업 시점" icon="chart" meta={`졸업 기준 ${need}학점`} className="cp-cum">
+      <div className="cp-time">
+        <TrackLines lines={lines} terms={terms} need={need} start={start} />
+        <div className="table-wrap">
+          <table className={`tbl cp-cmp cp-cmp--${cols.length}`}>
+            <caption className="sr">트랙별 졸업 예정과 남은 학기 계획</caption>
+            <thead>
+              <tr>
+                <th scope="col">구분</th>
+                {cols.map(({ s }) => (
+                  <th key={s.id} scope="col" className="n">
+                    <span className="cp-vs__role">
+                      <i className={`cp-dot cp-b${s.slot}`} aria-hidden="true" />
+                      {s.role}
+                    </span>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {line("졸업 예정", ({ c, gap }) =>
+                graduates(c) ? (
+                  <>
+                    <b>{gradOf(c.lastSemester)}</b>
+                    <small>{labelOf(c.lastSemester)}</small>
+                    {gap !== null && (
+                      <small>
+                        {gap === 0 ? (
+                          "지금과 같음"
+                        ) : (
+                          <>
+                            지금 대비 <span className="cp-nb">{signed(gap)}학기</span>
+                          </>
+                        )}
+                      </small>
+                    )}
+                  </>
+                ) : (
+                  dash
+                ),
+              )}
+              {line("누적 학점", ({ c, line: l }) =>
+                l ? (
+                  <>
+                    <b>{l.total}</b>
+                    <span className="only-w">학점</span>
+                    {/* 졸업 시기가 정해진 트랙은 바로 위 줄에 마지막 학기가 있다 */}
+                    {!graduates(c) && <small>{labelOf(l.last)}까지</small>}
+                  </>
+                ) : (
+                  dash
+                ),
+              )}
+              {line("추가 이수 전공", ({ c, dead, more }) =>
+                dead ? (
+                  dash
+                ) : (
+                  <>
+                    <b>{c.toTake}</b>
+                    <span className="only-w">학점</span>
+                    {more !== null && <small>{more === 0 ? "지금과 같음" : `지금 대비 ${signed(more)}`}</small>}
+                  </>
+                ),
+              )}
+              {line("예시 과목", ({ c, dead }) => (dead ? dash : c.sampleCount > 0 ? <b>{c.sampleCount}개</b> : "없음"))}
+            </tbody>
+          </table>
+        </div>
       </div>
       <TableView label="학기별 표로 보기">
         <div className="table-wrap">
@@ -716,7 +767,7 @@ function Timing({ cases, series, lines, terms, need, start }: { cases: TrackCase
               {terms.map((t) => (
                 <tr key={t.index} className={t.index === start ? "is-now" : undefined}>
                   <th scope="row">
-                    {t.short} <small>{t.index < start ? "이수" : "계획"}</small>
+                    {t.short} <small>{stateOf(t.index, start)}</small>
                   </th>
                   {lines.map((l) =>
                     t.index <= l.last ? (

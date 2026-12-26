@@ -2,10 +2,10 @@
 import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { LpSolver } from "../lib/autoPlan";
 import { loadSolver, resetSolver } from "../lib/highsSolver";
-import { glance, scanVerdict, type ScanVerdict, type SwitchContext } from "../lib/trackSwitch";
+import { evaluateCase, glance, type SwitchContext } from "../lib/trackSwitch";
 import type { TrackRef } from "../types";
 import { Button, Empty, Note, Panel, Tabs } from "../ui/kit";
-import { SCAN } from "./compare-data";
+import { SCAN, scanKind, type ScanKind } from "./compare-data";
 
 type Filter = "all" | "ok" | "more" | "blocked";
 
@@ -13,13 +13,30 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: "전체" },
   { value: "ok", label: "가능" },
   { value: "more", label: "학기 추가" },
-  { value: "blocked", label: "미충족" },
+  { value: "blocked", label: "미충족·보류" },
 ];
+const inFilter = (filter: Filter, kind: ScanKind | undefined) => filter === "all" || (filter === "blocked" ? kind === "lack" || kind === "hold" : kind === filter);
 
 /** 처음 보이는 줄 수 */
 const FIRST_ROWS = 12;
 
 const pause = (ms = 0) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+/**
+ * 한 트랙을 남은 정규 학기로 한 번만 푼다. 미충족이면 까닭(과목 중복인지 개설 자료 부족인지)까지 알아야 비교 결과와 같은 말로 적을 수 있어서 evaluateCase를 쓴다.
+ * 초과학기를 늘려 가며 다시 푸는 것은 둘째 풀이를 막아 멈춘다. 풀이는 오류를 받으면 정규 학기의 결과를 돌려준다.
+ */
+function scanOne(ctx: SwitchContext, ref: TrackRef, solver: LpSolver): ScanKind {
+  let used = false;
+  const once: LpSolver = {
+    solve: (problem, options) => {
+      if (used) throw new Error("정규 학기만 푼다");
+      used = true;
+      return solver.solve(problem, options);
+    },
+  };
+  return scanKind(evaluateCase(ctx, ref, once));
+}
 
 export function Finder({
   ctx,
@@ -38,10 +55,10 @@ export function Finder({
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [showAll, setShowAll] = useState(false);
-  const [scan, setScan] = useState<{ ctx: SwitchContext | null; done: Record<string, ScanVerdict> }>({ ctx: null, done: {} });
+  const [scan, setScan] = useState<{ ctx: SwitchContext | null; done: Record<string, ScanKind> }>({ ctx: null, done: {} });
   const [noSolver, setNoSolver] = useState(false);
   /** 계산해 둔 판정. 접었다가 다시 열면 이어서 계산한다 */
-  const store = useRef<{ ctx: SwitchContext | null; done: Record<string, ScanVerdict> }>({ ctx: null, done: {} });
+  const store = useRef<{ ctx: SwitchContext | null; done: Record<string, ScanKind> }>({ ctx: null, done: {} });
   const bodyId = useId();
 
   // 풀이 없이 바로 알 수 있는 값으로 먼저 줄을 세운다. 인정 학점이 많은 순, 일반선택 학점이 적은 순, 이름 순.
@@ -66,7 +83,8 @@ export function Finder({
     void (async () => {
       for (const row of rows) {
         const id = row.ref.track.id;
-        if (mine.done[id]) continue;
+        // 계산에 실패한 트랙은 목록을 다시 열 때 한 번 더 계산한다.
+        if (mine.done[id] && mine.done[id] !== "error") continue;
         await pause();
         // 비교 결과를 계산하는 동안에는 기다린다.
         while (alive && busy.current) await pause(60);
@@ -79,9 +97,9 @@ export function Finder({
           return;
         }
         if (!alive) return;
-        let verdict: ScanVerdict;
+        let verdict: ScanKind;
         try {
-          verdict = scanVerdict(ctx, row.ref, solver);
+          verdict = scanOne(ctx, row.ref, solver);
         } catch {
           verdict = "error";
         }
@@ -98,7 +116,7 @@ export function Finder({
 
   const done = scan.ctx === ctx ? scan.done : {};
   const count = rows.filter((r) => done[r.ref.track.id]).length;
-  const list = rows.filter((r) => filter === "all" || done[r.ref.track.id] === filter);
+  const list = rows.filter((r) => inFilter(filter, done[r.ref.track.id]));
   const visible = showAll ? list : list.slice(0, FIRST_ROWS);
 
   return (
@@ -119,7 +137,7 @@ export function Finder({
             <div className="cp-find__bar">
               <Tabs label="판정으로 거르기" value={filter} options={FILTERS} onChange={setFilter} />
               <p className="cp-find__count" role="status">
-                판정 <b>{count}</b> / {rows.length}
+                정규 학기 기준 판정 <b>{count}</b> / {rows.length}
               </p>
             </div>
             {noSolver && (
@@ -198,7 +216,7 @@ export function Finder({
                 나머지 {list.length - FIRST_ROWS}개 더 보기
               </Button>
             )}
-            <Note>이수 과목의 전공 인정 학점이 많은 순서이며 판정은 남은 정규 학기만 본 결과입니다.</Note>
+            <Note>이수 과목의 전공 인정 학점이 많은 순서이며 추천 순서가 아닙니다.</Note>
           </>
         )}
       </div>

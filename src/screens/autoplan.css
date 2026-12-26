@@ -48,38 +48,59 @@
   color: var(--ink-3);
   cursor: default;
 }
-/* 핸드폰에서 접어 둔 조건: 설계에 쓴 조건 한 줄 */
+/* 핸드폰에서 접어 둔 조건과 인쇄: 설계에 쓴 조건 한 줄 */
 .au-cond__used {
   font-size: var(--fs-2);
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 
-/* ───────── 설계 결과: 판정과 요건 그림 ───────── */
-.au-res__body {
-  display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
-  column-gap: 28px;
+/* ───────── 설계 결과: 판정 띠와 요건 그림 ───────── */
+/* 판정은 가로로 눕는다: 판정 글, 설계 학기와 과목 수, 버튼. 요건 그림은 그 아래에서 폭을 다 쓴다 */
+.au-res__judge {
   min-width: 0;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
 }
-.au-res__body > :first-child {
-  padding-right: 28px;
-  border-right: 1px solid var(--line);
+.au-res__judge:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.au-res__judge:focus {
+  outline: none;
 }
 .au-res .judge {
-  justify-content: flex-start;
-  padding-top: 4px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 28px;
+}
+.au-res .judge > * {
+  grid-column: 1;
+}
+.au-res .judge__facts {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  margin: 0;
+  padding-left: 28px;
+  border-left: 1px solid var(--line);
+}
+.au-res .judge__acts {
+  grid-column: 3;
+  grid-row: 1 / span 3;
+  min-width: 180px;
+  margin: 0;
 }
 /* 다시 계산하는 동안 이전 결과는 흐리게 남겨 둔다 */
 .au-stale {
   opacity: 0.5;
 }
-/* 계산 중. 판정과 같은 자리에 같은 짜임으로 둔다 */
+/* 계산 중. 판정과 같은 자리에 같은 짜임으로 두고 높이를 맞춰 아래의 그림이 튀지 않게 한다 */
 .au-wait {
   display: grid;
-  align-content: start;
+  align-content: center;
   gap: 2px;
-  padding-top: 4px;
+  min-height: 88px;
 }
 .au-wait b {
   font-size: var(--fs-5);
@@ -91,10 +112,6 @@
   font-size: var(--fs-2);
   color: var(--ink-2);
 }
-/* 계산 실패: 판정과 같은 짜임에 까닭 한 줄과 「다시 계산」 */
-.au-fail .judge__acts {
-  justify-items: start;
-}
 
 /* 요건 그림: 줄마다 구분, 막대, 「지금 → 설계 뒤 / 기준」, 판정 */
 .au-fig {
@@ -103,7 +120,7 @@
 .au-fig__hd,
 .au-pair {
   display: grid;
-  grid-template-columns: 172px minmax(0, 1fr) 152px 88px;
+  grid-template-columns: 232px minmax(0, 1fr) 152px 88px;
   align-items: center;
   column-gap: 16px;
 }
@@ -156,8 +173,9 @@
 .au-pair--lead .au-pair__name {
   font-weight: 700;
 }
+/* 트랙 이름은 한 덩어리로 내려간다. 「제1트랙」과 「전공」 사이에서 줄이 바뀌지 않게 한다 */
 .au-pair__name small {
-  margin-left: 4px;
+  display: inline-block;
   font-size: var(--fs-1);
   font-weight: 400;
   color: var(--ink-3);
@@ -248,15 +266,27 @@
   font-weight: 700;
   color: var(--ink);
 }
-/* 「표로 보기」의 요건 표: 머리가 두 줄이다 (설계 뒤 아래에 취득과 계획 포함). 설계 뒤 계획 포함 칸의 숫자는 굵게 */
+/* 「표로 보기」의 요건 표: 머리가 두 줄이다 (설계 뒤 아래에 취득과 계획 포함). 머리 글은 아랫줄에 맞추고 「설계 뒤」 밑에 두 칸을 묶는 줄을 긋는다 */
+.au-cmp thead th {
+  vertical-align: bottom;
+}
 .au-cmp thead tr + tr th {
   border-top: 0;
-  padding-top: 0;
 }
-.au-cmp thead .au-cmp__grp {
-  padding-bottom: 2px;
-  border-bottom: 0;
+.tv .au-cmp .au-cmp__grp {
+  text-align: center;
   color: var(--ink);
+}
+/* 둘째 줄의 「취득」은 구분 칸이 아니라 숫자 칸의 머리다 */
+.tv .au-cmp thead tr + tr th:first-child {
+  text-align: right;
+}
+/* 이름이 긴 줄은 줄을 바꾼다. 세부 줄은 공용 요건 표처럼 들여 쓴다 */
+.tv .au-cmp tbody th:first-child {
+  white-space: normal;
+}
+.tv .au-cmp .sub th {
+  padding-left: 18px;
 }
 .au-cmp td b {
   font-weight: 700;
@@ -272,26 +302,26 @@
 }
 
 /* ───────── 설계 과목: 설계한 학기가 든 학년만 열로 놓는다 ───────── */
-/* 학년이 하나뿐이면 그 학년의 두 학기를 옆으로 놓아 폭을 다 쓴다 */
 .au-board[data-cols="1"] .board {
   grid-template-columns: minmax(0, 1fr);
-}
-.au-board[data-cols="1"] .yr {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.au-board[data-cols="1"] .yr__hd,
-.au-board[data-cols="1"] .yr .sem:nth-child(2):last-child {
-  grid-column: 1 / -1;
-}
-.au-board[data-cols="1"] .yr .sem + .sem {
-  border-left: 1px solid var(--line);
 }
 .au-board[data-cols="2"] .board {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .au-board[data-cols="3"] .board {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* 줄에 혼자 남는 학년(하나뿐인 학년, 다섯째 초과학기)은 그 학기들을 옆으로 놓아 폭을 다 쓴다. --n은 그 학년의 학기 수다 */
+.au-board:is([data-cols="1"], [data-cols="5"]) .yr:last-child {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+}
+.au-board:is([data-cols="1"], [data-cols="5"]) .yr:last-child .yr__hd {
+  grid-column: 1 / -1;
+}
+.au-board:is([data-cols="1"], [data-cols="5"]) .yr:last-child .sem + .sem {
+  border-left: 1px solid var(--line);
 }
 /* 새로 넣은 과목. 이름표 상자 없이 파란 글로만 적는다 (트랙 비교의 「신규」와 같은 약속) */
 .au-plan .au-mark {
@@ -344,52 +374,48 @@
 }
 
 @media (max-width: 1199px) {
-  /* 판정은 위 줄에 가로로 눕고 요건 그림이 폭을 다 쓴다 */
-  .au-res__body {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 16px;
-  }
-  .au-res__body > :first-child {
-    padding: 0 0 16px;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .au-res__body .judge {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: 16px;
-    padding-top: 0;
-  }
-  .au-res__body .judge > * {
-    grid-column: 1;
-  }
-  .au-res__body .judge__acts {
-    grid-column: 2;
-    grid-row: 1 / span 4;
-    min-width: 180px;
-    margin: 0;
-  }
+  /* 두 열이면 셋째 학년도 줄에 혼자 남는다. 학기는 두 칸씩 놓는다 */
   .au-board[data-cols="3"] .board {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .au-board:is([data-cols="1"], [data-cols="3"], [data-cols="5"]) .yr:last-child {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(min(var(--n), 2), minmax(0, 1fr));
+  }
+  .au-board[data-cols="3"] .yr:last-child .yr__hd {
+    grid-column: 1 / -1;
+  }
+  .au-board:is([data-cols="1"], [data-cols="3"], [data-cols="5"]) .yr:last-child .sem:nth-of-type(even) {
+    border-left: 1px solid var(--line);
+  }
+  .au-board:is([data-cols="1"], [data-cols="5"]) .yr:last-child .sem:nth-of-type(odd) {
+    border-left: 0;
+  }
+  .au-board .yr:last-child .sem:nth-of-type(odd):last-child {
+    grid-column: 1 / -1;
   }
 }
 
 @media (min-width: 900px) {
-  /* 판 머리의 제목 줄 높이를 넘지 않게 한다. 좁은 화면에서는 누르기 쉽게 40px을 둔다 */
+  /* 누르는 높이 40px은 두고 판 머리의 제목 줄은 높아지지 않게 한다 */
   .check.au-whycheck {
-    min-height: 0;
+    margin: -8px 0;
   }
 }
 
-@media (max-width: 719px) {
+@media (max-width: 899px) {
+  .au-fig__hd,
+  .au-pair {
+    grid-template-columns: 172px minmax(0, 1fr) 152px 88px;
+  }
+
+  /* 조건 칸 둘씩 두 줄. 「설계」가 혼자 다음 줄로 내려가지 않게 한다 */
   .au-form {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .au-form__start {
-    flex: none;
     max-width: none;
   }
   .au-form .seg {
@@ -402,22 +428,46 @@
   }
   .au-form__go {
     margin-left: 0;
-    padding-top: 4px;
   }
   .au-form__go .btn {
     width: 100%;
   }
+}
 
-  .au-res__body .judge {
+@media (max-width: 719px) {
+  .au-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .au-form__go {
+    padding-top: 4px;
+  }
+
+  .au-res .judge {
     grid-template-columns: minmax(0, 1fr);
   }
-  .au-res__body .judge__acts {
+  .au-res .judge__facts,
+  .au-res .judge__acts {
     grid-column: 1;
     grid-row: auto;
+  }
+  .au-res .judge__facts {
+    margin-top: 8px;
+    padding-left: 0;
+    border-left: 0;
+  }
+  .au-res .judge__acts {
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
     min-width: 0;
     margin-top: 12px;
+  }
+  .au-wait {
+    min-height: 200px;
+    align-content: start;
+  }
+  .tv .au-cmp .sub th {
+    padding-left: 12px;
   }
 
   /* 요건 줄: 이름과 숫자와 판정이 한 줄, 막대가 그 아래 */
@@ -465,10 +515,10 @@
   }
 
   .au-board[data-cols] .board,
-  .au-board[data-cols="1"] .yr {
+  .au-board[data-cols] .yr:last-child {
     grid-template-columns: minmax(0, 1fr);
   }
-  .au-board[data-cols="1"] .yr .sem + .sem {
+  .au-board[data-cols] .yr:last-child .sem:nth-of-type(n) {
     border-left: 0;
   }
   .au-apply .btn {
@@ -479,13 +529,31 @@
   }
 }
 
-/* 인쇄: 조건은 고른 값대로, 요건 줄은 넓은 화면의 꼴로 찍는다 */
+/* 인쇄: 조건은 설계에 쓴 값 한 줄로, 판정과 요건 줄은 넓은 화면의 꼴로 찍는다 */
 @media print {
-  .au-form[hidden] {
-    display: flex !important;
+  .au-form,
+  .au-form[hidden],
+  .au-whycheck {
+    display: none;
   }
   .au-cond__used {
+    margin: 0;
+    font-size: var(--fs-2);
+  }
+  .au-res .judge {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .au-res .judge__facts {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    margin: 0;
+  }
+  .au-res .judge__acts {
     display: none;
+  }
+  .au-flow svg {
+    width: 100%;
+    height: auto;
   }
   .au-fig__hd,
   .au-pair {

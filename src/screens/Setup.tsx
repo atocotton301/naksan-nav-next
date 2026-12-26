@@ -3,7 +3,7 @@
 // 예시 학생으로 둘러보면 자동 설계로 지난 학기를 채운 상태에서 시작한다.
 // 입력 표의 고르기 부품(TrackSelect, TermPair, InterestPicker)은 내 정보 화면도 같이 쓴다.
 import "./setup.css";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import { INTEREST_GROUPS, MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
 import { buildCatalog, sharedTrack2Courses } from "../data/curriculum";
 import { autoPlan } from "../lib/autoPlan";
@@ -238,15 +238,20 @@ export function Setup() {
     if (error?.at === "interests") setError(null);
   };
 
-  /** 잘못된 칸에 알림을 달고 그 칸으로 간다 */
+  /** 잘못된 칸에 알림을 달고 그 칸으로 간다. 화면은 아래의 효과가 알림이 보이는 자리로 옮긴다 */
   const fail = (at: "id" | "track1" | "track2" | "interests", text: string) => {
     setError({ at, text });
-    document.getElementById(ids[at])?.focus();
+    document.getElementById(ids[at])?.focus({ preventScroll: true });
   };
+  // 관심 분야 칸은 핸드폰 화면보다 길어서 칸에 맞춰 옮기면 알림이 화면 밖에 놓인다. 알림을 가운데에 맞춘다.
+  useEffect(() => {
+    if (error) document.getElementById(ids.error)?.scrollIntoView({ block: error.at === "demo" || error.at === "demo2" ? "nearest" : "center" });
+  }, [error, ids.error]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!/^\d{7}$/.test(studentId)) return fail("id", "학번 7자리를 숫자로 입력하시기 바랍니다.");
+    if (version === null) return fail("id", `학번 앞 두 자리(입학년도)가 ${anchor.year}년보다 뒤입니다.`);
     if (!track1) return fail("track1", "제1트랙을 선택하시기 바랍니다.");
     if (track1 === track2) return fail("track2", "제1트랙과 제2트랙은 서로 달라야 합니다.");
     if (interests.length < MIN_INTERESTS) return fail("interests", `관심 분야를 ${MIN_INTERESTS}개 이상 선택하시기 바랍니다.`);
@@ -266,17 +271,22 @@ export function Setup() {
   };
   const demoText = busy ? "예시 자료 준비 중" : "예시 학생으로 둘러보기";
 
-  const entryYear = /^\d{2}/.test(studentId) ? entryYearOf(studentId) : null;
+  /** 학번으로 읽은 입학년도. 앞 두 자리가 지금 학기의 연도보다 뒤면 잘못 넣은 학번이라 졸업요건을 고르지 않는다 (99학번을 2099년 입학으로 읽지 않게) */
+  const entryOf = (id: string, cal: Calendar) => (/^\d{2}/.test(id) && entryYearOf(id) <= cal.year ? entryYearOf(id) : null);
+  const entryYear = entryOf(studentId, anchor);
   const version = entryYear === null ? null : requirementVersion(entryYear);
   const typeId = (value: string) => {
     const id = value.replace(/\D/g, "");
     setStudentId(id);
     if (error?.at === "id") setError(null);
-    if (!picked && /^\d{2}/.test(id)) setCurrent(studyAt(entryYearOf(id), anchor));
+    const year = entryOf(id, anchor);
+    if (!picked && year !== null) setCurrent(studyAt(year, anchor));
   };
   const pickAnchor = (cal: Calendar) => {
     setAnchor(cal);
-    if (!picked && entryYear !== null) setCurrent(studyAt(entryYear, cal));
+    if (error?.at === "id") setError(null);
+    const year = entryOf(studentId, cal);
+    if (!picked && year !== null) setCurrent(studyAt(year, cal));
   };
 
   const alertAt = (at: Field) =>
@@ -317,7 +327,7 @@ export function Setup() {
             <p>
               <b>
                 <span>
-                  {DEMO.studentId.slice(0, 2)}학번 · {demo1} · {demo2} ·
+                  {DEMO.studentId.slice(0, 2)}학번 · {demo1} · {demo2}
                 </span>
                 <span>
                   {studyName(DEMO.current)}
@@ -391,7 +401,7 @@ export function Setup() {
                   describedBy={error?.at === "track1" ? ids.error : undefined}
                   onChange={(v) => {
                     setTrack1(v);
-                    if (error?.at === "track1") setError(null);
+                    if (error?.at === "track1" || error?.at === "track2") setError(null);
                   }}
                 />
                 {alertAt("track1")}
@@ -419,14 +429,15 @@ export function Setup() {
             </div>
           </Panel>
 
-          <Panel level="sub" title="적용 졸업요건" meta={version ?? undefined}>
+          <Panel level="sub" title="적용 졸업요건">
             <SpecBars mine={version} table="fold" compact />
           </Panel>
         </div>
 
         <Panel title="관심 분야" meta={`선택 ${interests.length} / ${MAX_INTERESTS} · ${MIN_INTERESTS}개 이상`}>
-          <InterestPicker id={ids.interests} value={interests} onToggle={toggle} />
+          {/* 알림은 위에 둔다. 아래에 두면 핸드폰에서 이 칸으로 왔을 때 화면 밖에 놓인다 */}
           {alertAt("interests")}
+          <InterestPicker id={ids.interests} value={interests} onToggle={toggle} />
           <Note>요건이 같은 과목 가운데 관심 분야 과목을 자동 설계가 먼저 배정합니다.</Note>
         </Panel>
 
