@@ -5,7 +5,7 @@ import type { App } from "../state/store";
 import { SplitBar } from "../ui/charts";
 import { Icon } from "../ui/icons";
 import { Button, CourseRow, SemBox } from "../ui/kit";
-import { blockOf, Glyph, offTerm, polite } from "./roadmap-bits";
+import { blockOf, Glyph, offTerm } from "./roadmap-bits";
 
 /** 과목이 없는 학기에 적는 말. 지금 학기는 학업 현황의 「이번 학기 수강 과목」과 같은 말을 쓴다. 화면의 학기 칸과 인쇄용 표가 같이 쓴다 */
 const emptyText = (state: TermDatum["state"]) => (state === "done" ? "이수 과목 없음" : state === "now" ? "수강 과목 없음" : "배정 과목 없음");
@@ -163,7 +163,7 @@ export function Term({
                         onChange={(e) => {
                           if (e.target.value === "") return;
                           const why = app.moveCourse(c.id, t.index, Number(e.target.value));
-                          onAlert(why ? { courseId: c.id, text: polite(why) } : null);
+                          onAlert(why ? { courseId: c.id, text: why } : null);
                         }}
                       >
                         <option value="">옮길 학기</option>

@@ -1,7 +1,6 @@
-// 학업계획 화면의 작은 조각들: 공용 아이콘 묶음에 없는 선 아이콘, 스토어가 돌려준 안내 문장의 말씨, 과목을 놓을 수 있는지 미리 알려 주는 값.
+// 학업계획 화면의 작은 조각들: 공용 아이콘 묶음에 없는 선 아이콘, 과목을 놓을 수 있는지 미리 알려 주는 값.
 import type { App } from "../state/store";
 import type { Course } from "../types";
-import { formal } from "../ui/kit";
 
 /** 공용 아이콘(ui/icons.tsx)에 없는 것만 둔다. 출처는 같은 Remix Icon 4의 line 아이콘이다 (Apache License 2.0) */
 const GLYPHS = {
@@ -23,29 +22,6 @@ export function Glyph({ name }: { name: keyof typeof GLYPHS }) {
     </svg>
   );
 }
-
-/** 글자에 받침이 있는지. 한글 음절과 숫자(읽는 소리)만 보고 나머지는 모른다(null) */
-function hasFinal(ch: string): boolean | null {
-  const code = ch.charCodeAt(0);
-  if (code >= 0xac00 && code <= 0xd7a3) return (code - 0xac00) % 28 !== 0;
-  if (ch >= "0" && ch <= "9") return "013678".includes(ch);
-  return null;
-}
-const topic = (ch: string) => {
-  const final = hasFinal(ch);
-  return final === null ? null : final ? "은" : "는";
-};
-
-/**
- * 스토어가 해요체로 돌려준 까닭(과목을 담거나 옮기지 못한 까닭)을 합니다체로 바꾼다. 공용 formal()에 없는 어미 둘을 더한다.
- * 조사도 앞 글자의 받침에 맞춘다: 「데이터베이스은(는)」 → 「데이터베이스는」, 「1-2은 18학점까지」 → 「1-2는 18학점까지」.
- */
-export const polite = (text: string) =>
-  formal(text)
-    .replace(/열려요(?=[.!?]|$)/g, "열립니다")
-    .replace(/못했어요(?=[.!?]|$)/g, "못했습니다")
-    .replace(/(.)은\(는\)/g, (all, ch: string) => (topic(ch) ? ch + topic(ch) : all))
-    .replace(/(.)은(?= \d+학점까지)/g, (all, ch: string) => (topic(ch) ? ch + topic(ch) : all));
 
 /** 지금 학기부터는 개설 학기를 따진다. 그 학기에 열리지 않는 과목이면 true (스토어가 과목을 담을 때 보는 조건과 같다) */
 export const offTerm = (app: App, semester: number, course: Course) =>

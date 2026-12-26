@@ -1,31 +1,10 @@
 // 자동 설계의 요건 그림. 요건마다 설계 뒤(굵은 막대)와 지금(가는 막대)을 나란히 두고, 맨 위 졸업학점 줄은 취득에서 계획을 거쳐 졸업 기준에 닿는 흐름으로 그린다.
 // 숫자는 lib/chartData의 CreditSplit과 RequirementItem 그대로다. 색과 빗금은 공용 그래프의 약속을 따른다 (이수 남색, 수강 중 하늘, 계획 빗금, 빈 자리 옅은 회청색).
-import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { CreditSplit, RequirementItem } from "../lib/chartData";
 import { SplitBar, Swatch } from "../ui/charts";
+import { r1, textWidth, useUid, useWidth } from "../ui/draw";
 import { Icon } from "../ui/icons";
 import type { ReqPair } from "./autoplan-data";
-
-const useUid = () => `g${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-const r1 = (n: number) => Math.round(n * 10) / 10;
-/** 13px 글자의 대략의 폭 (공용 그래프와 같은 셈) */
-const textWidth = (s: string) => [...s].reduce((acc, ch) => acc + (/[\u3131-\uD7A3]/.test(ch) ? 13 : ch === " " ? 4 : 7.5), 0);
-
-/** 놓인 칸의 폭. 그림의 1이 화면의 1px이 되게 폭을 재서 그린다 */
-function useWidth(): [React.RefObject<HTMLDivElement>, number] {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const on = () => setWidth(Math.floor(el.getBoundingClientRect().width));
-    on();
-    const observer = new ResizeObserver(on);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width];
-}
 
 /* ───────── 졸업학점 흐름 막대 ───────── */
 

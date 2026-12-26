@@ -5,6 +5,7 @@ import { buildCatalog, majorCourses, sharedTrack2Courses } from "../data/curricu
 import { normName } from "../data/hansung";
 import { COLLEGES } from "../data/majors";
 import type { AutoPlanInput, AutoPlanResult } from "../lib/autoPlan";
+import { withTopic } from "../lib/josa";
 import { FREE_ID, planView, REGULAR, type PlanView } from "../lib/planView";
 import { applyRequirementVersion, entryYearOf, REQ } from "../lib/requirements";
 import { relabelTaken, type SwitchContext, type TrackCase } from "../lib/trackSwitch";
@@ -183,11 +184,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const blocked = (semester: number, course: Course, ignore?: string) => {
       const name = normName(course.name);
       const dup = plans.some((p) => p.courseIds.some((id) => id !== ignore && normName(byId.get(id)?.name ?? "") === name));
-      if (dup) return `${course.name}은(는) 이미 담은 과목이에요.`;
+      if (dup) return `${withTopic(course.name)} 이미 담은 과목입니다.`;
       // 지난 학기는 실제로 들은 기록이고 휴학이 끼면 달력을 알 수 없어서 개설 학기를 따지지 않는다.
-      if (semester >= saved.current && course.term && course.term !== calOf(semester).term) return `${course.name}은(는) ${course.term}학기에만 열려요.`;
+      if (semester >= saved.current && course.term && course.term !== calOf(semester).term) return `${withTopic(course.name)} ${course.term}학기에만 열립니다.`;
       const load = creditsOf(semester) - (plans[semester]?.courseIds.includes(ignore ?? "") ? course.credits : 0);
-      if (load + course.credits > capOf(semester)) return `${labelOf(semester)}은 ${capOf(semester)}학점까지 담을 수 있어요.`;
+      if (load + course.credits > capOf(semester)) return `${withTopic(labelOf(semester))} ${capOf(semester)}학점까지 담을 수 있습니다.`;
       return null;
     };
     const version = (prev: Saved, name: string): Version => ({
@@ -246,7 +247,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       addCourse: (semester, courseId) => {
         const course = byId.get(courseId);
-        if (!course) return "과목을 찾지 못했어요.";
+        if (!course) return "과목을 찾지 못했습니다.";
         const why = blocked(semester, course);
         if (why) return why;
         update((prev) => ({ ...prev, plans: prev.plans.map((p, i) => (i === semester ? { ...p, courseIds: [...p.courseIds, courseId] } : p)) }));
@@ -256,7 +257,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         update((prev) => ({ ...prev, plans: prev.plans.map((p, i) => (i === semester ? { ...p, courseIds: p.courseIds.filter((id) => id !== courseId) } : p)) })),
       moveCourse: (courseId, from, to) => {
         const course = byId.get(courseId);
-        if (!course || placedAt(courseId) !== from) return "과목을 찾지 못했어요.";
+        if (!course || placedAt(courseId) !== from) return "과목을 찾지 못했습니다.";
         if (from === to) return null;
         const why = blocked(to, course, courseId);
         if (why) return why;
@@ -356,13 +357,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
 export function useRoot(): Root {
   const root = useContext(Ctx);
-  if (!root) throw new Error("AppProvider 밖에서 불렀어요");
+  if (!root) throw new Error("AppProvider 밖에서 부름");
   return root;
 }
 
 /** 설정을 마친 뒤의 화면에서 쓴다 */
 export function useApp(): App {
   const { app } = useRoot();
-  if (!app) throw new Error("학생 정보를 먼저 설정해야 해요");
+  if (!app) throw new Error("학생 정보가 아직 없음");
   return app;
 }

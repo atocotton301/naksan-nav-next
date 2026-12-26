@@ -148,7 +148,7 @@ export function viewOfShare(s: SharedRoadmap): PlanView {
   const hit = views.get(s.id);
   if (hit) return hit;
   const student: Student = { studentId: String(s.entry), entryYear: 2000 + s.entry, track1: trackOf(s.track1)!, track2: trackOf(s.track2), interests: s.sample?.interests ?? [] };
-  const extra = s.extra.map((e, i): Course => ({ id: `${EXTRA}${i}`, name: e.name, credits: e.credits, category: "일반선택", grade: 0, tags: [], professorId: "" }));
+  const extra = s.extra.map((e, i): Course => ({ id: `${EXTRA}${i}`, name: e.name, credits: e.credits, category: "일반선택", grade: 0, tags: [] }));
   const byId = new Map([...buildCatalog(student).courses, ...sharedTrack2Courses(student), ...extra].map((c) => [c.id, c]));
   const view = withRequirement(student.entryYear, () => planView({ student, byId, plans: s.plans, current: s.current, anchor: calFrom(s.firstCal + s.current) }));
   views.set(s.id, view);

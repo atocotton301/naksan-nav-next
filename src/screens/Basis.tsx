@@ -2,15 +2,16 @@
 // 다른 화면에서 뺀 풀이(용어와 판정, 자동 설계와 트랙 비교의 전제)가 여기에 모여 있다.
 // 숫자는 손으로 적지 않고 계산에 쓰는 코드(lib/requirements.ts, data/*, state/store.tsx)에서 읽는다. 학생 정보를 넣기 전에도 볼 수 있다.
 import "./basis.css";
-import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useId, useMemo, type ReactNode } from "react";
 import { majorCourses } from "../data/curriculum";
 import { ACADEMIC_OFFICE, OFFICIAL_LINKS } from "../data/hansung";
 import { JS_COLLECTED_AT } from "../data/jongjeongsi";
 import { specFor, type RequirementSpec } from "../lib/requirements";
 import { MAX_EXTRA, REGULAR, TRACKS, useRoot } from "../state/store";
 import { Swatch, TableView, type SwatchKind } from "../ui/charts";
+import { useWidth } from "../ui/draw";
 import { Icon } from "../ui/icons";
-import { formal, PageTools, Panel } from "../ui/kit";
+import { PageTools, Panel } from "../ui/kit";
 
 /* ───────── 학번별 졸업요건 ───────── */
 
@@ -113,7 +114,7 @@ function Axis({ max, step }: { max: number; step: number }) {
 
 /** 조사 중인 버전의 비고. 앞에 학번을 이름으로 적으므로 글머리의 같은 학번은 뺀다 */
 const noteOf = (spec: RequirementSpec) => {
-  const text = formal(spec.note ?? "");
+  const text = spec.note ?? "";
   return text.startsWith(spec.version) ? text.slice(spec.version.length).replace(/^[은는]?\s+/, "") : text;
 };
 
@@ -218,22 +219,6 @@ export function SpecBars({ mine, table = "open", compact = false }: { mine?: str
 }
 
 /* ───────── 자동 설계 계산 순서 그림 ───────── */
-
-/** 놓인 칸의 폭. 그림의 1이 화면 1px이 되게 그려서 글자가 어느 폭에서나 13px과 15px이다 */
-function useWidth(): [RefObject<HTMLDivElement>, number] {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const on = () => setWidth(Math.floor(el.getBoundingClientRect().width));
-    on();
-    const observer = new ResizeObserver(on);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width];
-}
 
 const FLOW_TEXT = `자동 설계 계산 순서. 설계 조건(졸업요건, 이수 과목, 개설 학기, 권장 학년, 학기당 한도, 관심 분야)을 넣어 정수계획으로 풀고 교과 졸업요건을 판정한다. 모두 충족이면 학기별 계획을 낸다. 미충족이면 원인을 구분해 학기 부족일 때 초과학기를 1학기씩 최대 ${MAX_EXTRA}학기까지 더해 다시 풀고 그 밖의 경우에는 부족 요건과 원인을 표시한다.`;
 

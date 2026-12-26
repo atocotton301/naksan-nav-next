@@ -61,45 +61,13 @@ export interface Course {
   /** official: 학과 공식 교육과정 · book: 수강신청책자 개설 과목 · sample: 데모 샘플 */
   source?: "official" | "book" | "sample" | "transcript";
   code?: string;
-  /** 2026-2 수강신청책자의 분반별 교수·시간·강의실 */
-  sections?: { sec: string; prof: string; time: string; room: string }[];
+  /** 2026학년도에 실제로 분반이 열린 과목 */
+  open?: boolean;
   tags: string[];
-  professorId: string;
   /** 전공 과목이 몇 번째 트랙 소속인지 */
   trackSlot?: 1 | 2;
   /** 필수교양 그룹 또는 선택필수교양 분야 */
   group?: string;
-}
-
-export interface Activity {
-  id: string;
-  name: string;
-  host: string;
-  points: number;
-  tags: string[];
-}
-
-export interface Paper {
-  title: string;
-  venue: string;
-  year: number;
-  plain: string;
-}
-
-export interface Professor {
-  /** 책자에 나온 실제 교수. 논문·연구 정보는 아직 연동 전이라 비워 둔다. */
-  real?: boolean;
-  id: string;
-  name: string;
-  dept: string;
-  focus: string;
-  papers: Paper[];
-}
-
-export interface Catalog {
-  courses: Course[];
-  activities: Activity[];
-  professors: Record<string, Professor>;
 }
 
 export type AdmissionKind = "신입학" | "일반편입" | "학사편입" | "미래플러스" | "대학원" | "평생교육";

@@ -1,40 +1,9 @@
 // 트랙 비교의 그림 둘. 요건별 묶음 막대(기준 / 지금 / 후보)와 트랙별 누적 학점 선.
 // 숫자는 compare-data의 BarGroup과 LineData 그대로다. 표가 같은 값을 읽는다.
 // 트랙은 한 파랑 계열의 명도 단계(남색, 파랑, 하늘)와 글자 이름으로 가르고, 계획분은 공용 그래프의 약속대로 빗금과 점선으로 그린다.
-import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Swatch } from "../ui/charts";
+import { Hatch, r1, textWidth, useUid, useWidth } from "../ui/draw";
 import { stateOf, type BarGroup, type LineData, type Series, type TermName } from "./compare-data";
-
-const useUid = () => `g${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-const r1 = (n: number) => Math.round(n * 10) / 10;
-/** 13px 글자의 대략의 폭 (공용 그래프와 같은 셈) */
-const textWidth = (s: string) => [...s].reduce((acc, ch) => acc + (/[\u3131-\uD7A3]/.test(ch) ? 13 : ch === " " ? 4 : 7.5), 0);
-
-/** 놓인 칸의 폭. 그림의 1이 화면의 1px이 되게 폭을 재서 그린다 */
-function useWidth(): [React.RefObject<HTMLDivElement>, number] {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const on = () => setWidth(Math.floor(el.getBoundingClientRect().width));
-    on();
-    const observer = new ResizeObserver(on);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width];
-}
-
-/** 빗금 무늬. cls는 빗금의 색 */
-function Hatch({ id, cls }: { id: string; cls: string }) {
-  return (
-    <pattern id={id} patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
-      <rect className="st-paper" width="6" height="6" />
-      <rect className={cls} width="3" height="6" />
-    </pattern>
-  );
-}
 
 /* ───────── 트랙 이름 줄 ───────── */
 

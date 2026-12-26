@@ -1,7 +1,7 @@
 // 화면의 표와 그래프가 같이 쓰는 값. 스토어(useApp)가 계산해 둔 값을 표와 그래프가 쓰기 좋은 모양으로 꺼내기만 한다.
 // 여기서 새로 세는 것은 없다. 더하기와 빼기뿐이다. 표와 그래프는 이 파일의 같은 함수에서 값을 받아야 숫자가 어긋나지 않는다.
 import type { Category } from "../types";
-import { STUDY_LABELS } from "./leave";
+import { STUDY_LABELS } from "./terms";
 import type { PlanView } from "./planView";
 import { REQ, type Progress, type RequirementStatus, type TrackProgress } from "./requirements";
 

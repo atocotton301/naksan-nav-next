@@ -50,7 +50,7 @@ function verify(input: AutoPlanInput, result: AutoPlanResult): string[] {
     if (credits !== sem.credits) problems.push(`${sem.semester}학기 학점 합이 다름`);
     if (credits + sem.free > sem.cap) problems.push(`${sem.semester}학기 한도 초과 ${credits + sem.free}/${sem.cap}`);
   }
-  const free: Course = { id: "free", name: "자유 선택", category: "일반선택", credits: result.freeCredits, grade: 0, tags: [], professorId: "" };
+  const free: Course = { id: "free", name: "자유 선택", category: "일반선택", credits: result.freeCredits, grade: 0, tags: [] };
   const plannedNames = planned.map((c) => normName(c.name));
   if (new Set(plannedNames).size !== plannedNames.length) problems.push("계획 안에 같은 이름의 과목이 두 번");
   if (plannedNames.some((n) => takenNames.includes(n))) problems.push("이미 들은 과목을 다시 계획");
@@ -133,7 +133,7 @@ async function main() {
   const full = autoPlan(base, highs);
   const byId = new Map(base.courses.map((c) => [c.id, c]));
   // 1~2학년에 계획한 과목과, 그때 직접 골라 들은 자유 선택 학점을 이수한 것으로 본다.
-  const freeTaken: Course = { id: "free-taken", name: "자유 선택(이수)", category: "일반선택", credits: full.semesters.slice(0, 4).reduce((a, s) => a + s.free, 0), grade: 0, tags: [], professorId: "" };
+  const freeTaken: Course = { id: "free-taken", name: "자유 선택(이수)", category: "일반선택", credits: full.semesters.slice(0, 4).reduce((a, s) => a + s.free, 0), grade: 0, tags: [] };
   const firstTwoYears = [...full.semesters.slice(0, 4).flatMap((s) => s.courseIds.map((id) => byId.get(id)!)), freeTaken];
   console.log("\n=== 시나리오 (24학번 · 빅데이터트랙 + 웹공학트랙)");
   const show = (label: string, input: AutoPlanInput) => {
@@ -154,7 +154,7 @@ async function main() {
   const cat3 = buildCatalog({ track1: t1, track2: t3, entryYear: 2024 });
   if (all) show("3-1에 제2트랙을 모바일소프트웨어트랙으로 바꿈", { ...base, courses: [...cat3.courses, ...sharedTrack2Courses({ track1: t1, track2: t3 })], taken: noTrack2, semesters: [4, 5, 6, 7] });
   if (all) show("2-2 뒤 한 학기 휴학 (엇학기)", { ...base, taken: firstTwoYears, semesters: [4, 5, 6, 7], termOf: (i) => (i >= 4 ? (((i + 1) % 2) + 1) as 1 | 2 : termOf(i)) });
-  const recognized: Course = { id: "transfer-recognized", name: "편입 전 인정학점", category: "일반선택", credits: 65, grade: 0, tags: [], professorId: "" };
+  const recognized: Course = { id: "transfer-recognized", name: "편입 전 인정학점", category: "일반선택", credits: 65, grade: 0, tags: [] };
   if (all) show("3학년 편입 (인정 65학점, 전공 0학점)", { ...base, taken: [recognized], semesters: [4, 5, 6, 7] });
   if (all) show("학기당 15학점만 듣기", { ...base, capOf: () => 15 });
 
@@ -179,7 +179,7 @@ async function main() {
     const all = [...cat.courses, ...sharedTrack2Courses({ track1, track2 })];
     const first = autoPlan({ ...base, courses: all }, highs);
     const lookup = new Map(all.map((c) => [c.id, c]));
-    const filler: Course = { id: "free-taken", name: "자유 선택(이수)", category: "일반선택", credits: first.semesters.slice(0, 4).reduce((a, x) => a + x.free, 0), grade: 0, tags: [], professorId: "" };
+    const filler: Course = { id: "free-taken", name: "자유 선택(이수)", category: "일반선택", credits: first.semesters.slice(0, 4).reduce((a, x) => a + x.free, 0), grade: 0, tags: [] };
     const takenNow = [...first.semesters.slice(0, 4).flatMap((x) => x.courseIds.map((id) => lookup.get(id)!)), filler];
     const student: Student = { studentId: "2491234", entryYear: 2024, track1, track2, interests: ["인공지능"] };
     const ctx: SwitchContext = { student, taken: takenNow, startCourses: [], extraCourses: [], start: 4, startLimit: 18, regular: 8, termOf, light: false };

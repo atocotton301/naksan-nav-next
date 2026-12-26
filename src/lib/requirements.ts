@@ -55,7 +55,7 @@ const SPEC_24: RequirementSpec = {
 const SPEC_16_18: RequirementSpec = {
   ...SPEC_19_23,
   version: "16~18학번",
-  note: "16~18학번 교양 세부 요건은 조사 중이에요. 지금은 19~23학번 교양 구조로 계산해요.",
+  note: "16~18학번 교양 세부 요건은 조사 중입니다. 지금은 19~23학번 교양 구조로 계산합니다.",
 };
 
 const SPEC_15: RequirementSpec = {
@@ -64,7 +64,7 @@ const SPEC_15: RequirementSpec = {
   totalCredits: 140,
   extraPoints: 0,
   maxCreditsPerSemester: 20,
-  note: "15학번 이전은 졸업 140학점, 비교과 요건 없음. 교양·전공 세부 요건은 조사 중이에요.",
+  note: "15학번 이전은 졸업 140학점, 비교과 요건 없음. 교양·전공 세부 요건은 조사 중입니다.",
 };
 
 export function specFor(entryYear: number): RequirementSpec {
@@ -90,7 +90,7 @@ export function applyRequirementVersion(entryYear: number, admission?: import(".
   // 학사편입: 본교 4학기 이상 등록, 취득 65학점(+인정), 비교과 400pt, 교양 이수 의무 없음 (2개 트랙 각 39학점)
   if (admission.kind === "일반편입") {
     REQ.extraPoints = admission.transferGrade === 2 ? 600 : 400;
-    REQ.note = `${admission.transferGrade ?? 3}학년 일반편입 기준이에요. 편입 전 인정학점은 학과 학점인정 결과에 따라 달라요.`;
+    REQ.note = `${admission.transferGrade ?? 3}학년 일반편입 기준입니다. 편입 전 인정학점은 학과 학점인정 결과에 따라 다릅니다.`;
   }
   if (admission.kind === "학사편입") {
     REQ.extraPoints = 400;
@@ -100,7 +100,7 @@ export function applyRequirementVersion(entryYear: number, admission?: import(".
     REQ.note = "학사편입 기준: 본교에서 65학점 이상 취득, 교양 이수 의무 없음, 2개 트랙 각 39학점, 비교과 400pt.";
   }
   if (admission.kind === "미래플러스") {
-    REQ.note = "미래플러스대학(성인학습자) 기준: 130학점·800pt에 학과별 졸업작품·논문 요건이 더해져요. 교양은 대학 자체 개설 과목으로 이수해요.";
+    REQ.note = "미래플러스대학(성인학습자) 기준: 130학점·800pt에 학과별 졸업작품·논문 요건이 더해집니다. 교양은 대학 자체 개설 과목으로 이수합니다.";
   }
 }
 

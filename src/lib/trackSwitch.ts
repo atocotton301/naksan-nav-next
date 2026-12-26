@@ -115,7 +115,7 @@ export function relabelTaken(taken: Course[], track1: Course[], next2: Course[])
     }
     const general: Course = wasGeneral
       ? c
-      : { ...c, id: `${GENERAL_PREFIX}${c.id}`, category: "일반선택", grade: 0, term: undefined, trackSlot: undefined, group: undefined, sections: undefined, code: undefined };
+      : { ...c, id: `${GENERAL_PREFIX}${c.id}`, category: "일반선택", grade: 0, term: undefined, trackSlot: undefined, group: undefined, open: undefined, code: undefined };
     moves.push({ from: c, to: general, fate: "general" });
     return general;
   });

@@ -180,7 +180,7 @@ function buildModel(input: AutoPlanInput): Model {
   }
   const keepArea = new Set<string>();
   for (const list of perArea.values()) {
-    const ranked = [...list].sort((a, b) => matchOf(b).length - matchOf(a).length || Number(!!b.sections?.length) - Number(!!a.sections?.length));
+    const ranked = [...list].sort((a, b) => matchOf(b).length - matchOf(a).length || Number(!!b.open) - Number(!!a.open));
     for (const c of ranked.slice(0, AREA_CANDIDATES)) keepArea.add(c.id);
   }
   const candidates = usable.filter(
@@ -364,7 +364,7 @@ const empty = (input: AutoPlanInput, status: string, size = { variables: 0, cons
 
 /** 남은 학기에 과목을 배치한다. 요건을 다 못 채워도 가장 가까운 계획과 부족분을 돌려준다. */
 export function autoPlan(input: AutoPlanInput, solver: LpSolver): AutoPlanResult {
-  if (!input.semesters.length) return empty(input, "계획할 학기가 없어요");
+  if (!input.semesters.length) return empty(input, "계획할 학기 없음");
   const started = Date.now();
   const model = buildModel(input);
   let solution: LpSolution;

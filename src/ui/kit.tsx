@@ -415,24 +415,6 @@ export function Tabs<T extends string | number>({
 
 /* ───────── 안내, 판정, 빈 상태 ───────── */
 
-/** 해요체 어미와 그 합니다체. 자료에 실제로 있는 어미만 둔다 */
-const FORMAL: [RegExp, string][] = [
-  [/이에요(?=[.!?]|$)/g, "입니다"],
-  [/예요(?=[.!?]|$)/g, "입니다"],
-  [/달라요(?=[.!?]|$)/g, "다릅니다"],
-  [/져요(?=[.!?]|$)/g, "집니다"],
-  [/돼요(?=[.!?]|$)/g, "됩니다"],
-  [/있어요(?=[.!?]|$)/g, "있습니다"],
-  [/없어요(?=[.!?]|$)/g, "없습니다"],
-  [/해요(?=[.!?]|$)/g, "합니다"],
-];
-
-/**
- * 자료(src/lib)에 해요체로 적힌 안내 문장을 합니다체로 바꾼다. 화면에 보일 때만 바꾸고 자료는 그대로 둔다.
- * 문장 끝의 어미만 바꾸며 표에 없는 어미는 그대로 둔다.
- */
-export const formal = (text: string) => FORMAL.reduce((acc, [from, to]) => acc.replace(from, to), text);
-
 /** 「※」 안내 한 줄. 합니다체 한 문장으로 쓴다 */
 export function Note({ children }: { children: ReactNode }) {
   return <p className="note">※ {children}</p>;

@@ -77,7 +77,7 @@ async function main() {
     );
     const byId = new Map(courses.map((c) => [c.id, c]));
     const placed = result.semesters.flatMap((s) => s.courseIds.flatMap((id) => byId.get(id) ?? []));
-    const free: Course = { id: "free", name: "자유 선택", category: "일반선택", credits: result.freeCredits, grade: 0, tags: [], professorId: "" };
+    const free: Course = { id: "free", name: "자유 선택", category: "일반선택", credits: result.freeCredits, grade: 0, tags: [] };
     const st = evaluate([...placed, free], 0, !!b);
     const t = [st.track1, ...(st.track2 ? [st.track2] : [])].flatMap((x) => [x.basic, x.required, x.total]);
     const ok = result.ok && [st.liberalBasicTotal, st.areaCount, st.areaCredits, st.totalCredits, ...t].every(isMet);

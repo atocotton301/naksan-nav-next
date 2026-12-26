@@ -1,7 +1,7 @@
 // 학기마다 놓인 과목에서 학점과 졸업요건을 세는 곳. 내 계획(store)과 공유받은 로드맵(share)이 같은 계산을 쓴다.
 import type { Calendar, SemesterPlan } from "../state/store";
 import type { Course, Student } from "../types";
-import { STUDY_LABELS } from "./leave";
+import { STUDY_LABELS } from "./terms";
 import { evaluate, REQ, type RequirementStatus } from "./requirements";
 
 /** 정규 학기 수 (1-1 ~ 4-2) */
@@ -9,7 +9,7 @@ export const REGULAR = STUDY_LABELS.length;
 
 /** 과목을 정하지 않은 자유 선택 학점을 요건 계산에 넣기 위한 가상 과목 */
 export const FREE_ID = "free:credits";
-const freeCourse = (credits: number): Course => ({ id: FREE_ID, name: "자유 선택", category: "일반선택", credits, grade: 0, tags: [], professorId: "" });
+const freeCourse = (credits: number): Course => ({ id: FREE_ID, name: "자유 선택", category: "일반선택", credits, grade: 0, tags: [] });
 const sum = (list: Course[]) => list.reduce((acc, c) => acc + c.credits, 0);
 
 export interface PlanView {

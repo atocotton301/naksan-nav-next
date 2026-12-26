@@ -1,25 +1,10 @@
 // 그래프 부품. 모두 인라인 SVG이고 자료는 props로만 받는다. 자료를 만드는 함수는 lib/chartData.ts 한곳에 있다 (표와 그래프가 같은 값을 쓴다).
 // 색과 글자는 styles/app.css의 「그래프」 대목에 있다. 상태는 이수(남색) / 수강 중(하늘) / 계획(빗금) / 빈 자리(옅은 회청색)로 나눈다.
 // 계획분은 색이 아니라 빗금이라서 흑백 인쇄에서도 갈린다. 그래프마다 role="img"와 숫자가 든 aria-label이 있고 같은 숫자를 표로도 보인다 (TableView).
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { barParts, CATS, catTotals, TERM_STATE_LABEL, stateTotals, type CatKey, type CreditSplit, type RequirementItem, type TermDatum, type TermState, type YearDatum } from "../lib/chartData";
+import { Hatch, r1, textWidth, useUid, useWidth } from "./draw";
 import { Icon } from "./icons";
-
-/** url(#…)에 쓸 수 있는 id */
-const useUid = () => `g${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-const r1 = (n: number) => Math.round(n * 10) / 10;
-/** 13px 글자의 대략의 폭. 글이 서로 겹치지 않게 놓을 때 쓴다 */
-const textWidth = (s: string) => [...s].reduce((acc, ch) => acc + (/[\u3131-\uD7A3]/.test(ch) ? 13 : ch === " " ? 4 : 7.5), 0);
-
-/** 빗금 무늬. cls는 빗금의 색 (st-plan, cf-pg …) */
-function Hatch({ id, cls }: { id: string; cls: string }) {
-  return (
-    <pattern id={id} patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
-      <rect className="st-paper" width="6" height="6" />
-      <rect className={cls} width="3" height="6" />
-    </pattern>
-  );
-}
 
 /* ───────── 색 칸과 범례 ───────── */
 
@@ -302,23 +287,6 @@ const geo = (width: number, baseWide: number, below: number, top: number): Geo =
 
 /** 세로축 이름 「학점」의 오른쪽 끝. 눈금 숫자와 오른쪽을 맞추되 왼쪽이 그림 밖으로 나가지 않게 한다 (좁은 그림에서 글자가 잘리지 않게) */
 const unitX = (g: Geo) => Math.max(g.left - 7, 24);
-
-/** 놓인 칸의 폭. 처음 그리기 전에 재고 폭이 바뀌면 다시 잰다 */
-function useWidth(): [React.RefObject<HTMLDivElement>, number] {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    // 내림한다: 그림이 칸보다 넓어지면 줄어들어 글자가 13px보다 작아진다.
-    const on = () => setWidth(Math.floor(el.getBoundingClientRect().width));
-    on();
-    const observer = new ResizeObserver(on);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width];
-}
 
 function axisOf(terms: TermDatum[], g: Geo) {
   const n = Math.max(1, terms.length);

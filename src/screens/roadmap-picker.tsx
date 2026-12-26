@@ -7,7 +7,7 @@ import type { App } from "../state/store";
 import type { Category, Course } from "../types";
 import { LoadBar } from "../ui/charts";
 import { Button, countsAs, CourseRow, Empty, Tabs, useNarrow } from "../ui/kit";
-import { blockOf, Glyph, polite } from "./roadmap-bits";
+import { blockOf, Glyph } from "./roadmap-bits";
 
 /** 목록의 순서. 전공이 먼저다 */
 const ORDER: Category[] = ["전공기초", "전공필수", "전공선택", "필수교양", "선택필수교양", "일반선택"];
@@ -94,7 +94,7 @@ export function Picker({ app, term, onClose }: { app: App; term: TermDatum; onCl
 
   const add = (c: Course) => {
     const why = app.addCourse(term.index, c.id);
-    setAlert(why ? polite(why) : null);
+    setAlert(why);
     setLast(why ? null : { id: c.id, name: c.name });
     // 담은 줄은 목록에서 사라진다. 초점이 창 밖으로 나가지 않게 목록에 둔다.
     if (!why) listBox.current?.focus();

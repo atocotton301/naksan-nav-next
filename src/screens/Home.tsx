@@ -9,7 +9,7 @@ import { REGULAR, useApp } from "../state/store";
 import type { Category, Course, Student, TrackRef } from "../types";
 import { CatLegend, CumulativeLine, Gauge, LoadBar, Meters, SemesterBars, SemesterTable, TableView } from "../ui/charts";
 import { Icon } from "../ui/icons";
-import { Button, CatTag, countsAs, Empty, formal, Judge, Note, Notes, Panel, reqRows, ReqTable } from "../ui/kit";
+import { Button, CatTag, countsAs, Empty, Judge, Note, Notes, Panel, reqRows, ReqTable } from "../ui/kit";
 
 /** 채울 과목은 이만큼까지만 보인다 */
 const MAX_FILL = 6;
@@ -377,7 +377,7 @@ export function Home() {
               ...(saved.demo ? ["예시 학생 자료이며 지난 학기 과목은 자동 설계로 채웠습니다."] : []),
               "비교과 포인트와 트랙별 졸업요건(졸업작품 등)은 계산에 포함하지 않습니다.",
               `본 결과는 참고용이며 확정은 ${ACADEMIC_OFFICE.name}(${ACADEMIC_OFFICE.phone})에서 확인하시기 바랍니다.`,
-              ...(REQ.note ? [formal(REQ.note)] : []),
+              ...(REQ.note ? [REQ.note] : []),
             ]}
           />
         </div>

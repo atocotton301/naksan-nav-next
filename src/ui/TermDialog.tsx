@@ -1,7 +1,7 @@
 // 지금 학기 변경 창. 학생 띠의 「학기 변경」이나 학기 칸을 누르면 열린다.
 // 학기를 고르면 그 학기가 열리는 연도와 학기를 오늘 날짜로 맞춰 넣고, 휴학 등으로 다르면 직접 고친다.
 import { useEffect, useId, useRef, useState } from "react";
-import { STUDY_LABELS } from "../lib/leave";
+import { STUDY_LABELS } from "../lib/terms";
 import { calFrom, calIndex, upcomingCalendar, useApp } from "../state/store";
 import { Icon } from "./icons";
 import { Note } from "./kit";

@@ -8,7 +8,7 @@ import { INTEREST_GROUPS, MAX_INTERESTS, MIN_INTERESTS } from "../data/interests
 import { buildCatalog, sharedTrack2Courses } from "../data/curriculum";
 import { autoPlan } from "../lib/autoPlan";
 import { loadSolver } from "../lib/highsSolver";
-import { STUDY_LABELS } from "../lib/leave";
+import { STUDY_LABELS } from "../lib/terms";
 import { applyRequirementVersion, entryYearOf, REQ, requirementVersion } from "../lib/requirements";
 import { calFrom, calIndex, REGULAR, TRACK_GROUPS, trackOf, upcomingCalendar, useRoot, type Calendar, type SemesterPlan, type SetupInput } from "../state/store";
 import { Icon, Mark } from "../ui/icons";
