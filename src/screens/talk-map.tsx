@@ -15,7 +15,7 @@ export function TalkMap({ rooms, counts, now, onPick }: { rooms: Room[]; counts:
       {rooms.map((r, i) => (
         <a key={r.key} className={`tk-node tk-node--${r.slot}`} href={`#/talk/${r.slot}`} aria-current={r === now ? "page" : undefined} onClick={pick}>
           <span className="tk-node__slot">{r.label}</span>
-          {/* 두 트랙 창구는 트랙마다 제 색의 칸을 갖는다 */}
+          {/* 두 트랙 창구는 트랙마다 제 색의 이름표를 갖는다 */}
           <b className="tk-node__name">
             {r.refs.map((x, k) => (
               <Fragment key={x.track.id}>

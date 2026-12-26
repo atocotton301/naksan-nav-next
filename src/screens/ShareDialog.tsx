@@ -7,7 +7,7 @@ import { privateText } from "../lib/talk";
 import { useApp } from "../state/store";
 import { Icon } from "../ui/icons";
 import { Button, Note } from "../ui/kit";
-import { AreaTotals, TermStack } from "./peers-charts";
+import { AreaTotals, StackKey, TermStack } from "./peers-charts";
 import { longTerm } from "./peers-data";
 
 /** 공유 아이콘 (Remix Icon 4 share-line, Apache License 2.0) */
@@ -136,7 +136,8 @@ function ShareDialog({ onClose }: { onClose: () => void }) {
             </div>
             <div className="pr-dlg__what">
               <TermStack road={road} />
-              <AreaTotals road={road} planKey />
+              <StackKey states={(["done", "now", "plan"] as const).filter((state) => road.stops.some((s) => s.state === state && s.total > 0))} />
+              <AreaTotals road={road} dots />
               <dl>
                 <div>
                   <dt>담는 것</dt>

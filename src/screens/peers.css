@@ -19,9 +19,9 @@
 .pr-b--both {
   background: var(--both);
 }
-/* 작은 그래프의 영역 색. 로드맵의 영역 색과 같다. 공유 창처럼 로드맵 밖에서도 쓰므로 여기에 둔다 */
+/* 작은 그래프의 영역 색. 트랙은 로드맵의 색과 같고 교양과 일반선택은 작은 칸이 무겁지 않게 밝은 색을 쓴다. 공유 창처럼 로드맵 밖에서도 쓰므로 여기에 둔다 */
 .pr-g--lib {
-  --g: #0a8f83;
+  --g: var(--c-sg);
 }
 .pr-g--t1 {
   --g: var(--accent);
@@ -30,7 +30,7 @@
   --g: var(--vio);
 }
 .pr-g--gen {
-  --g: #75757b;
+  --g: #c9c9d0;
 }
 
 /* 가운뎃점으로 잇는 말 한 토막. 토막 안에서는 줄이 바뀌지 않는다 */
@@ -129,13 +129,17 @@
     background: var(--bg);
   }
 }
+/* 넓은 화면에는 칸 이름이 따로 있다 */
+.pr-hd__name {
+  display: none;
+}
 .pr-row--hd {
-  padding-top: 0;
+  padding-top: 18px;
   padding-bottom: 10px;
   font-size: var(--fs-1);
   color: var(--ink-3);
 }
-.pr-pick ~ div .pr-row--hd {
+.pr-pick ~ div .pr-hd {
   padding-top: 14px;
 }
 .pr-row--hd > :nth-child(4) {
@@ -200,19 +204,12 @@
   border-radius: 50%;
   background: var(--g);
 }
-/* 계획 학기는 같은 색을 옅게 칠한다 */
-.pr-tot .is-plan i {
-  opacity: 0.3;
-}
 .pr-tot b {
   font-weight: 700;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
-.pr-row--hd .pr-tot {
-  color: inherit;
-}
-/* 공유 창에서는 이름 아래에 숫자를 두고 한 줄에 나란히 놓는다. 좁은 화면의 목록도 같다 */
+/* 공유 창에서는 이름 아래에 숫자를 두고 한 줄에 나란히 놓는다 */
 .pr-dlg .pr-tot {
   justify-content: space-between;
   gap: 6px 10px;
@@ -306,8 +303,17 @@
   background: var(--g);
   background-clip: padding-box;
 }
-.pr-stack__bar i.is-plan {
+/* 이수는 옅게, 수강 중은 진하게, 계획은 회색 칸 하나 */
+.pr-stack .is-done,
+.pr-key .is-done {
   opacity: 0.3;
+}
+.pr-stack .pr-g--gen.is-done {
+  opacity: 0.7;
+}
+.pr-stack .is-plan,
+.pr-key .is-plan {
+  background: var(--fill);
 }
 .pr-stack__bar i:first-child {
   border-bottom-left-radius: 4px;
@@ -611,6 +617,12 @@
   width: 14px;
   height: 14px;
   border-radius: 5px;
+  background: var(--g);
+}
+.pr-key .is-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
 }
 .pr-key .is-need {
   width: 2px;
@@ -629,7 +641,8 @@
   background: var(--both);
 }
 .pr-key .is-apart {
-  background: var(--both);
+  border: 2px solid var(--both);
+  background: var(--white);
 }
 .pr-key .is-me {
   background: var(--me-3);
@@ -748,8 +761,7 @@
 }
 /* 같은 학기에 둘 다 듣는 과목은 두 칸에 걸친 한 상자 */
 .pr-both,
-.pr-only,
-.pr-apart li {
+.pr-only {
   padding: 11px 14px 12px;
   border-radius: var(--r-ctl);
 }
@@ -782,15 +794,16 @@
 .pr-apart + .pr-only {
   margin-top: 6px;
 }
+/* 다른 학기에 듣는 같은 과목은 바탕 없이 테두리만 둔다 */
 .pr-apart li {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0 8px;
-  padding-top: 9px;
-  padding-bottom: 10px;
-  background: var(--both);
+  padding: 7px 12px 8px;
+  border: 2px solid var(--both);
+  border-radius: var(--r-ctl);
   font-weight: 700;
 }
 .pr-apart small {
@@ -898,19 +911,6 @@
 }
 
 /* ───────── 공유 창 ───────── */
-.pr-dlg textarea {
-  width: 100%;
-  min-height: 46px;
-  padding: 11px 14px;
-  border: 1px solid transparent;
-  border-radius: var(--r-ctl);
-  background: var(--fill);
-  font-size: var(--fs-2);
-  font-weight: 400;
-  line-height: 1.5;
-  color: var(--ink);
-  resize: none;
-}
 .pr-dlg .pr-dlg__url {
   font-size: var(--fs-1);
   word-break: break-all;
@@ -925,6 +925,11 @@
   padding: 18px;
   border-radius: var(--r-box);
   background: var(--bg);
+}
+/* 회색 상자 위라서 계획 칸을 조금 진하게 */
+.pr-dlg .pr-stack .is-plan,
+.pr-dlg .pr-key .is-plan {
+  background: var(--track);
 }
 .pr-dlg__what dl {
   display: grid;
@@ -971,13 +976,14 @@
   .cols.pr-charts {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* 맨 윗줄은 작은 그래프의 색 설명만 남긴다 */
-  .pr-row.pr-row--hd {
-    grid-template-columns: minmax(0, 1fr);
-    padding-bottom: 0;
-  }
-  .pr-row--hd > :not(.pr-tot) {
+  .pr-hd .pr-row {
     display: none;
+  }
+  .pr-hd__name {
+    display: block;
+    margin-bottom: 6px;
+    font-size: var(--fs-1);
+    color: var(--ink-3);
   }
   /* 태블릿은 세 칸: 학번과 트랙, 작은 그래프, 같은 과목 수와 비교 단추 */
   .pr-row {
@@ -999,22 +1005,6 @@
   .pr-row .pr-stack {
     grid-column: 2;
     grid-row: 1 / span 2;
-  }
-  .pr-row__what .pr-tot {
-    justify-content: space-between;
-    gap: 6px 8px;
-    max-width: 340px;
-    margin-top: 6px;
-  }
-  .pr-row__what .pr-tot > span {
-    display: grid;
-    grid-template-columns: auto auto;
-    align-content: start;
-    gap: 0 5px;
-  }
-  .pr-row__what .pr-tot b {
-    grid-column: 2;
-    font-size: var(--fs-2);
   }
   .pr-row__same {
     grid-column: 3;
@@ -1107,9 +1097,11 @@
     font-size: var(--fs-1);
   }
   .pr-both,
-  .pr-only,
-  .pr-apart li {
+  .pr-only {
     padding: 10px 12px 11px;
+  }
+  .pr-apart li {
+    padding: 7px 10px 8px;
   }
   .pr-term .pr-both ul {
     gap: 5px 30px;
@@ -1124,6 +1116,11 @@
   .pr-dlg .dlg__in {
     padding: 20px 18px;
     gap: 16px;
+  }
+  .pr-dlg .dlg__btns {
+    margin: -4px -18px -20px;
+    padding-left: 18px;
+    padding-right: 18px;
   }
 }
 /* 가장 좁은 폰: 지우기를 비교 아래로 내려 작은 그래프의 자리를 넓히고, 공유 창의 영역 넷이 한 줄에 들어가게 줄인다 */
@@ -1167,6 +1164,10 @@
   }
   .pr-g--gen {
     --g: #d0d0d0;
+  }
+  .pr-stack .is-plan,
+  .pr-key .is-plan {
+    box-shadow: inset 0 0 0 1px #9a9a9a;
   }
   .pr-row {
     break-inside: avoid;
@@ -1218,9 +1219,11 @@
     font-size: var(--fs-1);
   }
   .pr-both,
-  .pr-only,
-  .pr-apart li {
+  .pr-only {
     padding: 7px 10px 8px;
+  }
+  .pr-apart li {
+    padding: 5px 8px 6px;
   }
   .pr-picks li {
     padding: 8px 0;

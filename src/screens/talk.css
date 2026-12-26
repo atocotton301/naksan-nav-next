@@ -1,5 +1,5 @@
 /* 트랙 커뮤니티. 영역 색은 로드맵(road.css)과 같은 값이다: 제1트랙 파랑, 제2트랙 보라. 색마다 진한 글 / 채움 / 옅음 셋을 쓴다.
-   고른 창구만 채움 색에 흰 글자이고 나머지는 옅은 카드다. */
+   고르는 칸은 모두 옅은 바탕이고 고른 창구만 테두리와 「보는 중」으로 말한다. 채운 색은 단추로 보인다. */
 .tk-map,
 .tk-dlg {
   --t1-1: #0050a8;
@@ -47,10 +47,15 @@
 }
 .tk-node--both {
   --a1: var(--ink);
+  --a2: var(--accent);
   --a3: var(--bg);
   grid-area: 1 / 3 / 3 / 4;
   align-self: center;
-  row-gap: 12px;
+  align-items: baseline;
+  row-gap: 10px;
+}
+.tk-node[aria-current] {
+  box-shadow: inset 0 0 0 2px var(--a2);
 }
 .tk-node__slot {
   font-size: var(--fs-1);
@@ -82,15 +87,18 @@
   line-height: 1.2;
   color: var(--ink);
 }
-.tk-node--1[aria-current],
-.tk-node--2[aria-current] {
-  background: var(--a2);
+/* 보는 중 */
+.tk-node__n > span:first-child:not(:last-child) {
+  font-weight: 700;
+  color: var(--a1);
 }
-.tk-node--1[aria-current] *,
-.tk-node--2[aria-current] * {
-  color: var(--white);
+.tk-node--both[aria-current] {
+  background: var(--white);
 }
-/* 두 트랙 창구: 이름표와 수가 윗줄, 트랙마다 한 칸씩이 아랫줄 */
+.tk-node--both[aria-current] .tk-node__n > span:first-child {
+  color: var(--blue);
+}
+/* 두 트랙 창구: 이름표와 수가 윗줄, 트랙의 이름표 둘이 아랫줄 */
 .tk-node--both .tk-node__slot {
   font-size: var(--fs-2);
   font-weight: 800;
@@ -100,21 +108,16 @@
 }
 .tk-node--both .tk-node__name {
   grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   font-size: var(--fs-2);
 }
 .tk-node--both .tk-node__name > span {
-  display: grid;
-  place-content: center;
-  height: 100%;
-  min-height: 48px;
-  padding: 6px 10px;
-  border-radius: var(--r-ctl);
+  padding: 5px 12px;
+  border-radius: 10px;
   background: var(--t1-3);
-  text-align: center;
   color: var(--t1-1);
 }
 .tk-node--both .tk-node__name > span:last-child {
@@ -125,13 +128,6 @@
   font-style: normal;
   font-weight: 400;
   color: var(--ink-3);
-}
-.tk-node--both[aria-current] .tk-node__name > span {
-  background: var(--t1-2);
-  color: var(--white);
-}
-.tk-node--both[aria-current] .tk-node__name > span:last-child {
-  background: var(--t2-2);
 }
 /* 제2트랙을 고르지 않은 자리 */
 .tk-node--none {
@@ -590,37 +586,27 @@
   margin-top: 10px;
 }
 
-/* 글쓰기 창. 바탕을 창이 아니라 안쪽에 칠한다. 창에 칠하면 긴 글을 쓰고 내렸을 때 크롬이 모서리 뒤의 어두운 막을 지운다 */
-.tk-dlg {
-  width: min(560px, calc(100vw - 32px));
-  background: none;
-}
-/* 글이 길어도 제목과 닫기는 위에, 올리기는 아래에 남는다 */
-.tk-dlg .dlg__in {
-  --x: 26px;
-  --b: 24px;
-  padding: 24px var(--x) var(--b);
-  border-radius: inherit;
-  background: var(--white);
+/* 글쓰기 창. 창의 꼴과 바닥에 붙는 단추 줄은 overlay.css의 .dlg 그대로다. 글이 길어도 제목과 닫기가 위에 남는다 */
+@media (min-width: 720px) {
+  .tk-dlg {
+    width: 560px;
+  }
 }
 .tk-dlg .dlg__hd,
 .tk-dlg .dlg__btns {
-  position: sticky;
   z-index: 1;
-  background: var(--white);
 }
 .tk-dlg .dlg__hd {
+  position: sticky;
   top: 0;
-  margin: -24px calc(-1 * var(--x)) -8px;
-  padding: 24px var(--x) 12px;
+  margin: -24px -26px -8px;
+  padding: 24px 26px 12px;
   border-radius: 28px 28px 0 0;
+  background: var(--white);
 }
 .tk-dlg .dlg__btns {
-  bottom: 0;
-  margin: 0 calc(-1 * var(--x)) calc(-1 * var(--b));
-  padding: 14px var(--x) var(--b);
+  margin-top: 0;
   border-top: 1px solid var(--line);
-  border-radius: 0 0 28px 28px;
 }
 .tk-dlg__room {
   display: flex;
@@ -655,16 +641,14 @@
 .tk-dlg :is(input, textarea) {
   scroll-margin: 104px 0 124px;
 }
+/* 설정 앱처럼 글은 왼쪽, 스위치는 오른쪽 끝 */
 .tk-dlg .tk-check {
-  align-items: start;
-  gap: 12px;
-  padding: 12px 14px;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 14px;
   border-radius: var(--r-ctl);
   background: var(--bg);
-  color: var(--ink);
-}
-.tk-dlg .tk-check input {
-  margin: 1px 0 0;
 }
 .tk-check small {
   display: block;
@@ -689,27 +673,26 @@
   .tk-map {
     --gap-x: 10px;
     grid-template-columns: 1fr 1fr;
-    grid-template-rows: auto 44px auto;
+    grid-template-rows: auto 24px auto;
     gap: 0 var(--gap-x);
   }
   .tk-node {
-    grid-template-columns: minmax(0, 1fr);
     align-content: start;
+    align-items: baseline;
+    gap: 2px 6px;
     min-height: 0;
-    padding: 14px;
+    padding: 11px 12px;
   }
   .tk-node__name {
+    grid-column: 1 / -1;
     font-size: var(--fs-2);
   }
   .tk-node__n {
-    grid-column: 1;
-    grid-row: auto;
-    flex-direction: row-reverse;
-    flex-wrap: wrap;
-    justify-content: flex-end;
+    grid-row: 1;
+    column-gap: 6px;
   }
   .tk-node__n b {
-    font-size: var(--fs-3);
+    font-size: var(--fs-2);
   }
   .tk-node--1 {
     grid-area: 1 / 1;
@@ -719,10 +702,18 @@
   }
   .tk-node--both {
     grid-area: 3 / 1 / 4 / 3;
-    grid-template-columns: minmax(0, 1fr) auto;
   }
-  .tk-node--both .tk-node__n {
-    grid-column: 2;
+  /* 두 트랙의 이름은 바로 위의 두 칸에서 줄이 내려와 말한다. 글 목록이 첫 화면에 들어오게 여기서는 읽어 주기만 한다 */
+  .tk-node--both .tk-node__name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .tk-node--none .tk-node__n {
+    grid-column: 1;
+    grid-row: auto;
   }
   .tk-wire {
     --x1: calc((100% - var(--gap-x)) / 4 - 1.5px);
@@ -748,25 +739,25 @@
     left: var(--x1);
     right: 62%;
     border-left-width: 3px;
-    border-bottom-left-radius: 14px;
+    border-bottom-left-radius: 10px;
   }
   .tk-wire__1 i:last-child {
     left: 37%;
     right: calc(50% + 1.5px);
     border-right-width: 3px;
-    border-top-right-radius: 14px;
+    border-top-right-radius: 10px;
   }
   .tk-wire__2 i:first-child {
     left: 62%;
     right: var(--x1);
     border-right-width: 3px;
-    border-bottom-right-radius: 14px;
+    border-bottom-right-radius: 10px;
   }
   .tk-wire__2 i:last-child {
     left: calc(50% + 1.5px);
     right: 37%;
     border-left-width: 3px;
-    border-top-left-radius: 14px;
+    border-top-left-radius: 10px;
   }
   .tk-map--one {
     grid-template-columns: 1fr 24px 1fr;
@@ -829,32 +820,15 @@
   .tk-reply__ft input {
     font-size: var(--fs-3);
   }
-
-  /* 글쓰기 창은 아래에서 올라온 판처럼 폭을 다 쓴다 */
-  .tk-dlg {
-    width: 100%;
-    max-height: calc(100dvh - 24px);
-    margin: auto 0 0;
-    border-radius: 24px 24px 0 0;
-  }
-  .tk-dlg .dlg__in {
-    --x: 18px;
-    --b: calc(14px + env(safe-area-inset-bottom));
-    gap: 18px;
-    padding-top: 20px;
-  }
-  .tk-dlg .dlg__hd {
-    margin-top: -20px;
-    padding: 20px var(--x) 10px;
-    border-radius: 24px 24px 0 0;
-  }
-  .tk-dlg .dlg__btns {
-    border-radius: 0;
-  }
 }
 
-/* 별명 칸과 단추가 한 줄이면 별명이 잘리는 폭 */
 @media (max-width: 374px) {
+  /* 창구 이름과 「보는 중 글 6」이 한 줄에 들어가지 않는 폭 */
+  .tk-node:not(.tk-node--both) .tk-node__n {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  /* 별명 칸과 단추가 한 줄이면 별명이 잘리는 폭 */
   .tk-reply__ft {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -871,9 +845,6 @@
     --t2-3: #fff;
   }
   .tk-node {
-    border: 1px solid var(--line);
-  }
-  .tk-node--both .tk-node__name > span {
     border: 1px solid var(--line);
   }
   /* 제목은 버튼이지만 내용이라서 찍는다 */

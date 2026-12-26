@@ -32,7 +32,7 @@ interface Row {
 
 /**
  * 학기별 학점 막대. 한 칸이 한 학기이고 윗선이 학기당 한도다. current는 지금 학기의 칸이다.
- * 채움은 다른 그래프와 같다: 이수 진한 파랑, 수강 중 하늘, 계획 빗금. 숫자는 label과 「표로 보기」에 그대로 있다.
+ * 채움은 다른 그래프와 같다: 이수 진한 파랑, 수강 중 하늘, 계획 옅은 빗금 (막대가 가늘어 무늬만 촘촘하다). 숫자는 label과 「표로 보기」에 그대로 있다.
  */
 function Spark({ credits, current, cap, label }: { credits: number[]; current: number; cap: number; label: string }) {
   const hatch = `s${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -45,7 +45,8 @@ function Spark({ credits, current, cap, label }: { credits: number[]; current: n
       <defs>
         <pattern id={hatch} patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)">
           <rect className="st-paper" width="4" height="4" />
-          <rect className="st-plan" width="2" height="4" />
+          <rect className="st-plan" width="4" height="4" opacity="0.2" />
+          <rect className="st-plan" width="2" height="4" opacity="0.42" />
         </pattern>
       </defs>
       <path className="me-spark__cap" d={`M0 ${H - at(cap) - 1}H${W}`} />

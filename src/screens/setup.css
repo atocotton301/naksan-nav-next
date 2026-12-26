@@ -28,23 +28,9 @@
   padding: 60px 32px 0;
 }
 .su-hero__brand {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 2px 8px;
-}
-.su-hero__brand svg {
-  width: 26px;
-  height: 26px;
-}
-.su-hero__brand b {
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: -0.04em;
-}
-.su-hero__brand span {
-  color: var(--ink-3);
+  font-size: var(--fs-3);
+  font-weight: 700;
+  color: var(--blue);
 }
 .su-hero__lead {
   margin-top: 16px;
@@ -109,9 +95,13 @@
   stroke-linecap: round;
   pointer-events: none;
 }
-.su-art path,
-.su-art circle {
+.su-art path {
   vector-effect: non-scaling-stroke;
+}
+.su-art__hill {
+  fill: var(--soft);
+  stroke: none;
+  opacity: 0.6;
 }
 .su-art__far {
   stroke-opacity: 0.45;
@@ -234,6 +224,31 @@
   color: var(--ink-3);
 }
 
+/* 적용 졸업요건: 학번을 넣기 전에는 모든 막대를 범례의 점과 같은 색으로 칠한다. 넣으면 맞는 줄만 그 색으로 남는다 (basis.css).
+   전공은 칸이 넓고 흰 숫자가 얹혀서 대비 4.5가 되는 파랑으로 바꾼다 */
+.su-body .bs-spec {
+  --c-jp: var(--accent);
+}
+.su-body .bs-bar {
+  height: 24px;
+}
+.su-body .bs-spec:not(:has(.is-mine)) .bs-seg--pg {
+  background: var(--c-pg);
+  color: var(--white);
+}
+.su-body .bs-spec:not(:has(.is-mine)) .bs-seg--sg {
+  background: var(--c-sg);
+  color: var(--ink);
+}
+.su-body .bs-spec:not(:has(.is-mine)) .bs-seg--jp {
+  background: var(--c-jp);
+  color: var(--white);
+}
+.su-body .bs-spec:not(:has(.is-mine)) .bs-seg--is {
+  background: var(--c-is);
+  color: var(--ink);
+}
+
 /* 이름이 칸 옆에 있는 동안 「비즈니스·사회」가 한 줄에 들어간다 */
 @media (min-width: 720px) {
   .su-tags .tags__group {
@@ -259,15 +274,8 @@
   .su-hero__in {
     padding: 36px 18px 0;
   }
-  .su-hero__brand svg {
-    width: 22px;
-    height: 22px;
-  }
-  .su-hero__brand b {
-    font-size: var(--fs-3);
-  }
-  .su-hero__brand span {
-    font-size: var(--fs-1);
+  .su-hero__brand {
+    font-size: var(--fs-2);
   }
   .su-hero__lead {
     margin-top: 12px;

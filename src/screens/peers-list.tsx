@@ -8,7 +8,7 @@ import { Icon } from "../ui/icons";
 import { Button, Empty, Note, PageTools, Panel } from "../ui/kit";
 import { CourseName } from "../ui/words";
 import { SAMPLE_NOTE } from "./peers-compare";
-import { AreaTotals, PlanKey, TermStack } from "./peers-charts";
+import { AreaTotals, StackKey, TermStack } from "./peers-charts";
 import { closeLabel, Dots, ENTRIES, entryText, pairRoads, rankPeers, refsOf, roadOf, whenText, type Ranked } from "./peers-data";
 import { ShareButton } from "./ShareDialog";
 
@@ -76,16 +76,19 @@ function Row({ peer, mine, onDrop }: { peer: SharedRoadmap; mine: Road; onDrop?:
   );
 }
 
+/** 목록의 머리. 작은 그래프의 색 설명은 줄마다 되풀이하지 않고 여기에 한 번만 둔다 */
 function RowHead() {
   return (
-    <div className="pr-row pr-row--hd" aria-hidden="true">
-      <span>학번</span>
-      <span>트랙과 관심 분야</span>
-      <span className="pr-tot">
-        학기별 학점 <PlanKey />
-      </span>
-      <span>같은 과목</span>
-      <span />
+    <div className="pr-hd" aria-hidden="true">
+      <p className="pr-hd__name">학기별 학점</p>
+      <StackKey areas={["lib", "t1", "t2", "gen"]} states={["done", "now", "plan"]} />
+      <p className="pr-row pr-row--hd">
+        <span>학번</span>
+        <span>트랙과 관심 분야</span>
+        <span>학기별 학점</span>
+        <span>같은 과목</span>
+        <span />
+      </p>
     </div>
   );
 }

@@ -11,7 +11,6 @@ import { loadSolver } from "../lib/highsSolver";
 import { STUDY_LABELS } from "../lib/terms";
 import { applyRequirementVersion, entryYearOf, REQ, requirementVersion } from "../lib/requirements";
 import { calFrom, calIndex, REGULAR, TRACK_GROUPS, trackOf, upcomingCalendar, useRoot, type Calendar, type SemesterPlan, type SetupInput } from "../state/store";
-import { Mark } from "../ui/icons";
 import { Note, Panel } from "../ui/kit";
 import { SpecBars } from "./Basis";
 
@@ -166,40 +165,23 @@ export function InterestPicker({ id, value, onToggle, said }: { id?: string; val
 
 // 성벽이 왼쪽에서 낮게 이어지다가 오른쪽에서 계단처럼 올라 누각 앞을 지난다.
 // 카드의 폭을 다 쓴다. 카드가 그림보다 좁으면 왼쪽이 잘리고 누각은 늘 오른쪽 끝에 남는다 (xMaxYMax slice).
-const ART = { w: 1180, h: 190, seg: 48, merlon: 16, course: 16 };
+const ART = { w: 1180, h: 190, seg: 48, merlon: 16 };
 /** 성벽 조각마다 윗선의 높이 (왼쪽부터) */
 const TOPS = [150, 146, 144, 145, 149, 154, 158, 160, 160, 158, 155, 151, 146, 140, 132, 123, 113, 103, 94, 86, 79, 74, 70, 70, 70, 70];
 
 function Castle() {
   const segs = TOPS.map((y, k) => ({ x: k * ART.seg - 52, y }));
   const first = segs[0]!;
-  // 성벽의 윤곽. 여장(성가퀴)을 따라 오르내린다. 안을 채워 뒤의 능선과 누각과 나무를 가린다
+  // 성벽의 윤곽. 여장(성가퀴)을 따라 오르내린다. 안을 채워 뒤의 능선과 누각을 가린다
   const outline = `${segs.map(({ x, y }, k) => `${k === 0 ? `M${x} ${y}` : `V${y}`}H${x + 3}V${y - ART.merlon}H${x + 45}V${y}H${x + ART.seg}`).join("")}V${ART.h + 20}H${first.x}Z`;
   // 여장 아래의 윗선과 여장 위의 덮개돌
   const top = segs.map(({ x, y }) => `M${x + 3} ${y}H${x + 45}M${x + 3} ${y - ART.merlon + 3}H${x + 45}`).join("");
   // 여장마다 총안 셋
   const holes = segs.map(({ x, y }) => [9, 22, 35].map((dx) => `M${x + dx} ${y - 9}h4v4h-4z`).join("")).join("");
-  // 성돌: 윗선 아래 세 켜만 그린다. 가로줄과 엇갈린 세로줄
-  const stones = segs
-    .map(({ x, y }) => {
-      let d = "";
-      for (let row = 0, y0 = y; row < 3 && y0 < ART.h; row++, y0 += ART.course) {
-        d += `M${x} ${y0 + ART.course}H${x + ART.seg}`;
-        d += (row % 2 === 0 ? [12, 36] : [0, 24]).map((dx) => `M${x + dx} ${y0}v${ART.course}`).join("");
-      }
-      return d;
-    })
-    .join("");
   return (
     <svg className="su-art" viewBox={`0 0 ${ART.w} ${ART.h}`} preserveAspectRatio="xMaxYMax slice" aria-hidden="true" focusable="false">
-      {/* 먼 능선과 나무 */}
-      <g className="su-art__far">
-        <path d="M0 122C70 92 130 78 200 92S330 132 400 126S560 84 650 92S780 108 860 104" />
-        <circle cx="1004" cy="58" r="11" />
-        <circle cx="1025" cy="46" r="14" />
-        <circle cx="1166" cy="42" r="13" />
-        <path d="M1004 69V84M1025 60V78M1166 55V66" />
-      </g>
+      {/* 먼 능선 */}
+      <path className="su-art__hill" d="M0 122C70 92 130 78 200 92S330 132 400 126S560 84 650 92S780 108 860 104V190H0Z" />
       {/* 누각. 성벽 뒤에 서 있다 */}
       <g className="su-art__near">
         <path className="su-art__fill" d="M1047 28Q1064 24 1074 10H1120Q1130 24 1147 28Z" />
@@ -207,7 +189,7 @@ function Castle() {
       </g>
       <path className="su-art__near su-art__fill" d={outline} />
       <path className="su-art__near" d={top} />
-      <path className="su-art__far" d={holes + stones} />
+      <path className="su-art__far" d={holes} />
     </svg>
   );
 }
@@ -309,11 +291,8 @@ export function Setup() {
     <>
       <section className="su-hero" aria-label="낙산 네비 소개">
         <div className="su-hero__in">
-          <p className="su-hero__brand">
-            <Mark />
-            <b>낙산 네비</b>
-            <span>한성대학교 학업 설계 지원</span>
-          </p>
+          {/* 이름과 심벌은 바로 위의 머리글에 있다 */}
+          <p className="su-hero__brand">한성대학교 학업 설계 지원</p>
           {/* 처음 온 사람이 무엇을 하는 곳인지 이 한 문장으로 안다 */}
           <p className="su-hero__lead">
             <span>졸업요건을 확인하고</span> <span>남은 학기를 설계합니다</span>

@@ -210,6 +210,7 @@
 
 /* 학번별 졸업요건: 범례, 막대 줄, 표 */
 .bs-spec {
+  --c-jp: var(--accent); /* 전공 칸에는 흰 숫자가 얹혀서 대비 4.5가 되는 파랑을 쓴다. 범례의 점도 같이 바뀐다 */
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
@@ -397,23 +398,11 @@
   width: 100%;
   height: auto;
 }
-.bs-flow__in {
+.bs-flow__box {
   fill: var(--bg);
 }
-.bs-flow__box {
-  fill: var(--soft);
-}
 .bs-flow__if {
-  fill: var(--white);
-  stroke: var(--accent);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-}
-.bs-flow__ok {
-  fill: var(--accent);
-}
-.bs-flow__bad {
-  fill: var(--red-soft);
+  fill: var(--soft);
 }
 .bs-flow__line {
   fill: none;
@@ -429,6 +418,12 @@
   font-weight: 700;
   fill: var(--ink);
 }
+.bs-flow__t--ok {
+  fill: var(--blue);
+}
+.bs-flow__t--bad {
+  fill: var(--red);
+}
 .bs-flow__s {
   font-size: var(--fs-1);
   fill: var(--ink-2);
@@ -441,11 +436,6 @@
   font-size: var(--fs-1);
   font-weight: 700;
   fill: var(--ink-3);
-}
-/* 진한 파랑 네모 위의 두 줄은 흰 글자 */
-.bs-flow__ok + text,
-.bs-flow__ok + text + text {
-  fill: var(--white);
 }
 
 /* 판 안의 작은 구역: 작은 제목과 그 아래 표 */
@@ -572,6 +562,13 @@
   }
 }
 
+/* 흐름 그림은 272px보다 좁아지면 글자가 13px보다 작아진다. 모자란 만큼 카드의 여백을 쓴다 */
+@media (max-width: 359px) {
+  .bs-flow > div {
+    margin: 0 -10px;
+  }
+}
+
 @media (max-width: 374px) {
   /* 아주 좁은 화면: 머리의 학번을 두 줄로 접어 구분 칸의 낱말이 끊기지 않을 자리를 낸다 */
   .bs .bs-spec__tbl :is(th, td) {
@@ -672,19 +669,20 @@
   .bs-flow {
     break-inside: avoid;
   }
-  .bs-flow__in,
-  .bs-flow__box,
-  .bs-flow__bad {
+  .bs-flow rect {
     stroke: var(--line);
   }
-  /* 학번별 막대는 흰 바탕에 검은 글자와 줄로, 적용되는 묶음만 회색으로 찍는다 */
-  .bs-spec .bs-bar i {
-    border: 1px solid #000;
-    background: #fff;
-    color: #000;
-  }
-  .bs-spec .is-mine .bs-bar i {
-    background: #dcdcdc;
+  /* 학번별 막대는 모든 줄을 범례의 점과 같은 회색으로 찍는다. 적용되는 묶음은 굵은 이름과 「적용」이 알린다 */
+  .bs-spec {
+    --l-pg: var(--c-pg);
+    --d-pg: #fff;
+    --l-sg: var(--c-sg);
+    --d-sg: #000;
+    --c-jp: var(--c-jg);
+    --l-jp: var(--c-jg);
+    --d-jp: #fff;
+    --l-is: var(--c-is);
+    --d-is: #000;
   }
   .bs-seg--sample {
     border: 1px solid #000;

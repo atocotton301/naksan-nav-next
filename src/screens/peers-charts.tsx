@@ -1,7 +1,8 @@
 // 로드맵 비교의 그림. 나는 파랑, 상대는 보라이고 같은 과목은 두 색이 겹친 색이다. 모든 그림이 같이 쓰고 이름과 숫자를 함께 적는다.
-// 목록의 작은 그래프만 영역 색(.pr-g)을 쓴다. 로드맵의 영역 색과 같다.
+// 목록의 작은 그래프만 영역 색(.pr-g)을 쓴다. 트랙 색은 로드맵과 같고 교양과 일반선택은 한 단계 옅다.
 import { useId, useLayoutEffect, useRef, useState } from "react";
-import { AREA_LABEL, type Road } from "../lib/roadmapData";
+import { TERM_STATE_LABEL, type TermState } from "../lib/chartData";
+import { AREA_LABEL, type AreaKey, type Road } from "../lib/roadmapData";
 import { CourseName } from "../ui/words";
 import { shortTerm, type AreaRow, type AreaSide, type LineSide } from "./peers-data";
 
@@ -25,9 +26,10 @@ function useWidth(): [React.RefObject<HTMLDivElement>, number] {
 
 /* ───────── 목록의 작은 그래프 ───────── */
 
-/** 학기마다 영역별 학점을 쌓은 막대. 계획은 옅은 칸이다 */
+/** 학기마다 영역별 학점을 쌓은 막대. 이수는 옅은 칸, 지금 학기만 진한 칸이고 계획은 영역을 나누지 않은 회색 칸이다 */
 export function TermStack({ road }: { road: Road }) {
   const max = Math.max(18, ...road.stops.map((s) => s.total));
+  const tall = (credits: number) => ({ height: `${(credits / max) * 100}%` });
   const plan = road.stops.find((s) => s.state === "plan" && s.total > 0);
   const label = `학기별 학점. ${road.stops.map((s) => `${s.short} ${s.total}`).join(", ")}. ${plan ? `${plan.short}부터 계획. ` : ""}영역별 합계 ${road.areas.map((a) => `${a.label} ${a.have}`).join(", ")}학점.`;
   const years = Array.from({ length: Math.ceil(road.stops.length / 2) }, (_, y) => road.stops.slice(y * 2, y * 2 + 2));
@@ -38,9 +40,9 @@ export function TermStack({ road }: { road: Road }) {
           <div className="pr-stack__bars">
             {two.map((s) => (
               <span key={s.index} className="pr-stack__bar">
-                {s.groups.map((g) => (
-                  <i key={g.area} className={`pr-g--${g.area} ${s.state === "plan" ? "is-plan" : ""}`} style={{ height: `${(g.bars.reduce((acc, b) => acc + b.credits, 0) / max) * 100}%` }} />
-                ))}
+                {s.state === "plan"
+                  ? s.total > 0 && <i className="is-plan" style={tall(s.total)} />
+                  : s.groups.map((g) => <i key={g.area} className={`pr-g--${g.area} is-${s.state}`} style={tall(g.bars.reduce((acc, b) => acc + b.credits, 0))} />)}
               </span>
             ))}
           </div>
@@ -51,27 +53,36 @@ export function TermStack({ road }: { road: Road }) {
   );
 }
 
-/** 작은 그래프에서 옅은 칸의 뜻 */
-export function PlanKey() {
+/** 작은 그래프의 색 설명. 색은 영역이고 진하기는 학기의 상태다 */
+export function StackKey({ areas = [], states }: { areas?: AreaKey[]; states: TermState[] }) {
   return (
-    <span className="is-plan pr-g--t1">
-      <i aria-hidden="true" />
-      계획
-    </span>
+    <ul className="pr-key">
+      {areas.map((a) => (
+        <li key={a} className={`pr-g--${a}`}>
+          <i className="is-dot" aria-hidden="true" />
+          {AREA_LABEL[a]}
+        </li>
+      ))}
+      {states.map((s) => (
+        <li key={s} className="pr-g--t1">
+          <i className={`is-${s}`} aria-hidden="true" />
+          {TERM_STATE_LABEL[s]}
+        </li>
+      ))}
+    </ul>
   );
 }
 
-/** 영역별 학점 합계 한 줄. 색 칸이 작은 그래프의 색 설명을 겸한다 */
-export function AreaTotals({ road, planKey }: { road: Road; planKey?: boolean }) {
+/** 영역별 학점 합계 한 줄. dots면 영역의 색 점을 붙여 작은 그래프의 색 설명을 겸한다 */
+export function AreaTotals({ road, dots }: { road: Road; dots?: boolean }) {
   return (
     <p className="pr-tot">
       {road.areas.map((a) => (
         <span key={a.key} className={`pr-g--${a.key}`}>
-          <i aria-hidden="true" />
+          {dots && <i aria-hidden="true" />}
           {AREA_LABEL[a.key]} <b>{a.have}</b>
         </span>
       ))}
-      {planKey && road.stops.some((s) => s.state === "plan" && s.total > 0) && <PlanKey />}
     </p>
   );
 }

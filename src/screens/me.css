@@ -296,6 +296,15 @@
   }
 }
 
+/* 두 열의 오른쪽은 900 폭에서 학기 열두 칸과 합계에 좁다 */
+@media screen and (min-width: 900px) and (max-width: 1199px) {
+  .tv .tbl.me-terms td,
+  .tv .tbl.me-terms thead th {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+}
+
 @media screen and (max-width: 719px) {
   /* 초과학기 네 칸이 더해져 열세 칸이 되어도 375 폭에서 밀리지 않게 한다 */
   .tv .tbl.me-terms td,
@@ -368,6 +377,8 @@
   .me-list__k {
     display: none;
   }
+  /* 저장한 것이 없다는 상자는 제목 줄의 「0개」와 같은 말이다. 빼야 표가 앞 쪽에 다 들어간다 */
+  .me-saved .empty,
   .me-save,
   .me-wipe,
   .me-pick,

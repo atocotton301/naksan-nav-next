@@ -173,13 +173,14 @@ const FLOW_TEXT = `자동 설계 계산 순서. 설계 조건(졸업요건, 이�
 
 /**
  * 자동 설계가 계산하는 순서 (lib/autoPlan.ts의 planToGraduate).
- * 옅은 파랑 네모는 처리, 선으로 그린 육각형은 갈림, 진한 파랑과 분홍 네모는 결과다. 오른쪽 줄은 초과학기를 더해 다시 푸는 길이다.
+ * 회색 칸은 처리, 옅은 파랑 칸은 판정이다. 끝나는 두 칸은 바탕이 같고 제목의 색(파랑, 빨강)으로 가른다. 오른쪽 줄은 초과학기를 더해 다시 푸는 길이다.
  */
 function PlanFlow() {
   const [ref, width] = useWidth();
   // 짝수 폭으로 맞춰 칸의 가장자리가 픽셀에 놓이게 한다
-  const W = Math.floor(Math.max(280, Math.min(520, width)) / 2) * 2;
-  const GUT = 112;
+  const W = Math.floor(Math.max(272, Math.min(520, width)) / 2) * 2;
+  // 오른쪽 칸과 틈. 320px 화면에서는 글이 겨우 들어가는 폭까지 줄인다
+  const GUT = W < 290 ? 94 : 112;
   const bw = W - GUT;
   const half = (bw - 12) / 2;
   const cx = bw / 2;
@@ -195,7 +196,6 @@ function PlanFlow() {
   const H = F.y + F.h + 2;
   const midB = B.y + B.h / 2;
   const midE = D.y + D.h / 2;
-  const hex = (x: number, y: number, w: number, h: number) => `M${x + 9} ${y}H${x + w - 9}L${x + w} ${y + h / 2}L${x + w - 9} ${y + h}H${x + 9}L${x} ${y + h / 2}Z`;
   const down = (x: number, y1: number, y2: number) => (
     <>
       <path d={`M${x} ${y1}V${y2 - 6}`} className="bs-flow__line" />
@@ -210,7 +210,7 @@ function PlanFlow() {
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={FLOW_TEXT}>
             <g transform="translate(0 0.5)">
             {/* 설계 조건 */}
-            <rect x="0.5" y={A.y} width={bw - 1} height={A.h} rx="14" className="bs-flow__in" />
+            <rect x="0.5" y={A.y} width={bw - 1} height={A.h} rx="14" className="bs-flow__box" />
             <text x={cx} y={A.y + 25} textAnchor="middle" className="bs-flow__t">
               설계 조건
             </text>
@@ -232,7 +232,7 @@ function PlanFlow() {
             {down(cx, B.y + B.h, C.y)}
 
             {/* 판정 */}
-            <path d={hex(1, C.y, bw - 2, C.h)} className="bs-flow__if" />
+            <rect x="0.5" y={C.y} width={bw - 1} height={C.h} rx="14" className="bs-flow__if" />
             <text x={cx} y={C.y + 27} textAnchor="middle" className="bs-flow__t">
               교과 졸업요건 판정
             </text>
@@ -246,8 +246,8 @@ function PlanFlow() {
             </text>
 
             {/* 결과: 학기별 계획 */}
-            <rect x="0.5" y={D.y} width={half - 1} height={D.h} rx="14" className="bs-flow__ok" />
-            <text x={cxD} y={D.y + 25} textAnchor="middle" className="bs-flow__t">
+            <rect x="0.5" y={D.y} width={half - 1} height={D.h} rx="14" className="bs-flow__if" />
+            <text x={cxD} y={D.y + 25} textAnchor="middle" className="bs-flow__t bs-flow__t--ok">
               학기별 계획
             </text>
             <text x={cxD} y={D.y + 45} textAnchor="middle" className="bs-flow__s">
@@ -255,7 +255,7 @@ function PlanFlow() {
             </text>
 
             {/* 원인 구분 */}
-            <path d={hex(bw - half + 1, D.y, half - 2, D.h)} className="bs-flow__if" />
+            <rect x={bw - half + 0.5} y={D.y} width={half - 1} height={D.h} rx="14" className="bs-flow__if" />
             <text x={cxE} y={D.y + 25} textAnchor="middle" className="bs-flow__t">
               원인 구분
             </text>
@@ -279,8 +279,8 @@ function PlanFlow() {
             <path d={`M${bw + 8} ${midB - 4.5}L${bw + 1} ${midB}L${bw + 8} ${midB + 4.5}Z`} className="bs-flow__head" />
 
             {/* 결과: 부족 요건과 원인 */}
-            <rect x="0.5" y={F.y} width={W - 1} height={F.h} rx="14" className="bs-flow__bad" />
-            <text x={W / 2} y={F.y + 25} textAnchor="middle" className="bs-flow__t">
+            <rect x="0.5" y={F.y} width={W - 1} height={F.h} rx="14" className="bs-flow__box" />
+            <text x={W / 2} y={F.y + 25} textAnchor="middle" className="bs-flow__t bs-flow__t--bad">
               부족 요건과 원인 표시
             </text>
             <text x={W / 2} y={F.y + 45} textAnchor="middle" className="bs-flow__s">

@@ -157,11 +157,11 @@ export function WriteDialog({ room, draft, setDraft, onClose, onPosted }: { room
           {why("nick")}
         </div>
         <label className="check tk-check">
-          <input type="checkbox" checked={draft.road && hasRoad} disabled={!hasRoad} onChange={(e) => put({ road: e.target.checked })} />
           <span>
             내 로드맵 첨부
             <small>{hasRoad ? "입학년도와 트랙, 학기별 과목이 담깁니다." : "담은 과목 없음"}</small>
           </span>
+          <input type="checkbox" checked={draft.road && hasRoad} disabled={!hasRoad} onChange={(e) => put({ road: e.target.checked })} />
         </label>
         {wrong.all && (
           <p className="error" role="alert">
