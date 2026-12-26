@@ -1,9 +1,10 @@
 // 트랙 커뮤니티. 제1트랙, 제2트랙, 두 트랙 함께의 세 창구에서 후기와 질문을 주고받는다 (#/talk/1, #/talk/2, #/talk/both).
-// 서버가 없어서 글은 이 기기에만 저장된다 (lib/talk). 창구가 비어 보이지 않게 둔 글은 「예시 글」이다 (data/talkSamples).
+// 글은 서버에서 읽고, 서버 주소가 없으면 이 기기에만 저장된다 (lib/talk). 창구가 비어 보이지 않게 둔 글은 「예시 글」이다 (data/talkSamples).
 import "./talk.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { samplesOf } from "../data/talkSamples";
-import { KIND_LABEL, roomsOf, useTalk, type Kind, type Post, type Room } from "../lib/talk";
+import { FEED_MAX, KIND_LABEL, reloadTalk, roomsOf, useTalk, type Kind, type Post, type Room, type TalkView } from "../lib/talk";
+import { HAS_SERVER } from "../lib/talkServer";
 import { useHashParts } from "../lib/route";
 import { useApp } from "../state/store";
 import type { TrackRef } from "../types";
@@ -15,10 +16,10 @@ import { blankDraft, WriteDialog, type WriteDraft } from "./talk-write";
 
 export function Talk() {
   const { student } = useApp();
-  const talk = useTalk();
   const [, slot] = useHashParts();
   const { track1, track2 } = student;
   const rooms = useMemo(() => roomsOf(track1, track2), [track1, track2]);
+  const talk = useTalk(rooms.map((r) => r.key));
   // 기본은 마지막 창구 (두 트랙이면 함께, 하나면 제1트랙)
   const room = rooms.find((r) => r.slot === slot) ?? rooms[rooms.length - 1]!;
   const posts = rooms.map((r) => talk.postsOf(r.key, samplesOf(r)));
@@ -40,7 +41,7 @@ export function Talk() {
       <Panel title="트랙 창구" meta="글 수에 예시 글 포함">
         <TalkMap rooms={rooms} counts={posts.map((p) => p.length)} now={room} onPick={() => (keep.current = window.scrollY)} />
       </Panel>
-      <Board key={room.key} room={room} posts={posts[rooms.indexOf(room)]!} likesOf={talk.likesOf} draft={draft} setDraft={setDraft} />
+      <Board key={room.key} room={room} posts={posts[rooms.indexOf(room)]!} talk={talk} draft={draft} setDraft={setDraft} />
       <Notes items={["「예시 글」은 화면을 보이려고 넣은 글이며 실제 학생이 쓴 글이 아닙니다."]} />
     </>
   );
@@ -49,7 +50,7 @@ export function Talk() {
 type Filter = "all" | Kind;
 
 /** 창구 하나의 글 목록과 곁의 그래프, 사무실 */
-function Board({ room, posts, likesOf, draft, setDraft }: { room: Room; posts: Post[]; likesOf: (id: string) => number; draft: WriteDraft; setDraft: (d: WriteDraft) => void }) {
+function Board({ room, posts, talk, draft, setDraft }: { room: Room; posts: Post[]; talk: TalkView; draft: WriteDraft; setDraft: (d: WriteDraft) => void }) {
   const [kind, setKind] = useState<Filter>("all");
   const [course, setCourse] = useState("");
   const [sort, setSort] = useState<"new" | "like">("new");
@@ -73,7 +74,7 @@ function Board({ room, posts, likesOf, draft, setDraft }: { room: Room; posts: P
   const listOf = (k: Filter) => posts.filter((p) => (k === "all" || p.kind === k) && (!picked || p.course === picked));
   const shown = listOf(kind);
   // 공감이 같으면 새것부터인 순서가 그대로 남는다
-  if (sort === "like") shown.sort((a, b) => likesOf(b.id) - likesOf(a.id));
+  if (sort === "like") shown.sort((a, b) => talk.likesOf(b.id).n - talk.likesOf(a.id).n);
 
   const pickKind = (k: Filter) => {
     setKind(k);
@@ -108,7 +109,26 @@ function Board({ room, posts, likesOf, draft, setDraft }: { room: Room; posts: P
           </Button>
         }
       >
-        <Note>지금은 이 기기에만 저장됩니다. 다른 학생에게 보이려면 서버 연결이 필요합니다.</Note>
+        <div role="status">
+          {talk.state === "fail" ? (
+            <p className="error">
+              {talk.why} {posts.some((p) => !p.sample && !p.local) ? "앞서 읽은 글을 보여 줍니다." : "예시 글만 보입니다."}
+            </p>
+          ) : (
+            <Note>
+              {!HAS_SERVER
+                ? "지금은 이 기기에만 저장됩니다. 다른 학생에게 보이려면 서버 연결이 필요합니다."
+                : talk.state === "wait"
+                  ? "글을 불러오는 중입니다."
+                  : "올린 글은 이 사이트를 여는 누구에게나 보입니다."}
+            </Note>
+          )}
+        </div>
+        {talk.state === "fail" && (
+          <Button onClick={reloadTalk}>
+            다시 불러오기
+          </Button>
+        )}
         <div ref={list} className="tk-tools">
           <Tabs<Filter>
             label="글 종류"
@@ -156,7 +176,7 @@ function Board({ room, posts, likesOf, draft, setDraft }: { room: Room; posts: P
               <TalkPost
                 key={p.id}
                 post={p}
-                likes={likesOf(p.id)}
+                like={talk.likesOf(p.id)}
                 open={open.has(p.id)}
                 focus={fresh === p.id}
                 onToggle={() => toggle(p.id)}
@@ -165,6 +185,7 @@ function Board({ room, posts, likesOf, draft, setDraft }: { room: Room; posts: P
             ))}
           </ul>
         )}
+        {posts.filter((p) => !p.sample && !p.local).length >= FEED_MAX && <Note>최근 글 {FEED_MAX}개까지 보입니다.</Note>}
       </Panel>
 
       <div className="stack tk-side">
@@ -199,7 +220,7 @@ function Board({ room, posts, likesOf, draft, setDraft }: { room: Room; posts: P
             setSort("new");
             setOpen(new Set([id]));
             setFresh(id);
-            setSaid("글을 이 기기에 저장했습니다.");
+            setSaid(HAS_SERVER ? "글을 올렸습니다." : "글을 이 기기에 저장했습니다.");
           }}
         />
       )}

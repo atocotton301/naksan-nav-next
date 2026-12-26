@@ -16,6 +16,7 @@ import { REGULAR, useApp, useRoot } from "./state/store";
 import { Guide, guideSeen, markGuideSeen, type GuideStep } from "./ui/Guide";
 import { Icon, Mark } from "./ui/icons";
 import { hashParts, useHashParts } from "./lib/route";
+import { HAS_SERVER } from "./lib/talkServer";
 import { PAGE_SLOT } from "./ui/kit";
 import { CourseName } from "./ui/words";
 import { TermDialog } from "./ui/TermDialog";
@@ -165,7 +166,7 @@ function Frame({
           <a className="ft__link" href="#/basis" aria-current={route === "basis" ? "page" : undefined}>
             계산 근거
           </a>
-          <p className="ft__note">입력한 정보는 이 기기의 브라우저에만 저장됩니다.</p>
+          <p className="ft__note">{HAS_SERVER ? "커뮤니티에 올린 글, 답글, 공감은 서버에 저장되고 그 밖에 입력한 정보는 이 기기의 브라우저에만 저장됩니다." : "입력한 정보는 이 기기의 브라우저에만 저장됩니다."}</p>
           <nav className="ft__links" aria-label="한성대학교 홈페이지 안내">
             <b>한성대학교 홈페이지</b>
             {SCHOOL_LINKS.map(([label, href]) => (

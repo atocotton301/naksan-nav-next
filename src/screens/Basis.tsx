@@ -7,6 +7,7 @@ import { majorCourses } from "../data/curriculum";
 import { ACADEMIC_OFFICE, OFFICIAL_LINKS } from "../data/hansung";
 import { JS_COLLECTED_AT } from "../data/jongjeongsi";
 import { specFor, type RequirementSpec } from "../lib/requirements";
+import { HAS_SERVER } from "../lib/talkServer";
 import { MAX_EXTRA, REGULAR, TRACKS, useRoot } from "../state/store";
 import { Swatch, TableView, type SwatchKind } from "../ui/charts";
 import { useWidth } from "../ui/draw";
@@ -521,7 +522,8 @@ export function Basis() {
             className="bs-def"
             rows={[
               ["근거 자료", "학칙과 2026학년도 개설 과목. 추천 점수와 졸업생 통계는 사용하지 않음"],
-              ["계산 위치", "이 기기의 브라우저. 입력한 정보를 서버로 보내지 않음"],
+              ["계산 위치", "이 기기의 브라우저. 계산에 쓰는 정보를 서버로 보내지 않음"],
+              ...(HAS_SERVER ? [["커뮤니티", "올린 글, 답글, 공감과 함께 적은 별명, 학번 두 자리, 트랙, 첨부한 로드맵만 서버에 저장. 도배를 막으려고 접속 주소를 알아볼 수 없게 바꿔 잠시 보관"]] : []),
               ["언어모델", "언어모델(AI 챗봇)을 호출하지 않음"],
               ["가정", "자료가 없어 정해 둔 것은 「가정」 구역에 모두 기재"],
               ["결과의 효력", "참고용. 확정은 학사운영팀과 트랙 사무실에서 확인"],

@@ -8,7 +8,7 @@ import { buildCatalog, sharedTrack2Courses } from "../data/curriculum";
 import { MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
 import { requirementVersion } from "../lib/requirements";
 import { clearReceived } from "../lib/share";
-import { clearTalk } from "../lib/talk";
+import { clearTalk, dropTalk } from "../lib/talk";
 import { calIndex, REGULAR, trackOf, useApp, useRoot, type Saved, type Version } from "../state/store";
 import { Swatch, TableView } from "../ui/charts";
 import { Icon } from "../ui/icons";
@@ -61,8 +61,12 @@ function Spark({ credits, current, cap, label }: { credits: number[]; current: n
 export function Me() {
   const app = useApp();
   const { reset } = useRoot();
-  const wipe = () => {
-    clearTalk();
+  /** 자료 지우기의 진행. 서버의 커뮤니티 글을 지우지 못하면 이유를 적고 멈춘다 */
+  const [wiping, setWiping] = useState<{ busy: boolean; why: string }>({ busy: false, why: "" });
+  const wipe = async (onlyHere: boolean) => {
+    setWiping({ busy: true, why: "" });
+    const why = onlyHere ? dropTalk() : await clearTalk();
+    if (why) return setWiping({ busy: false, why });
     clearReceived();
     reset();
   };
@@ -468,11 +472,29 @@ export function Me() {
             {asking ? (
               <div className="confirm me-danger" role="group" aria-label="자료 지우기 확인">
                 <b>모든 자료를 지웁니다. 되돌릴 수 없습니다.</b>
+                {wiping.why && (
+                  <p className="error" role="alert">
+                    커뮤니티에 올린 글을 지우지 못했습니다. {wiping.why} 이 기기의 자료만 먼저 지우면 올린 글은 더 지울 수 없습니다.
+                  </p>
+                )}
                 <div className="confirm__btns">
-                  <Button className="btn--danger" icon="trash" onClick={wipe}>
-                    모두 지우고 다시 시작
+                  <Button className="btn--danger" icon="trash" disabled={wiping.busy} onClick={() => void wipe(false)}>
+                    {wiping.busy ? "지우는 중" : wiping.why ? "다시 지우기" : "모두 지우고 다시 시작"}
                   </Button>
-                  <Button onClick={() => setAsking(false)}>취소</Button>
+                  {wiping.why && (
+                    <Button className="btn--danger" onClick={() => void wipe(true)}>
+                      이 기기의 자료만 지우기
+                    </Button>
+                  )}
+                  <Button
+                    disabled={wiping.busy}
+                    onClick={() => {
+                      setAsking(false);
+                      setWiping({ busy: false, why: "" });
+                    }}
+                  >
+                    취소
+                  </Button>
                 </div>
               </div>
             ) : (

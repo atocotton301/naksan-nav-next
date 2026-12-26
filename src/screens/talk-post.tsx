@@ -1,6 +1,7 @@
 // 커뮤니티의 글 하나. 제목을 누르면 그 자리에서 펼쳐 읽고 공감, 답글, 지우기를 한다.
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { addReply, KIND_LABEL, LIMIT, problemOf, removePost, removeReply, toggleLike, useTalk, type Post, type Writer } from "../lib/talk";
+import { addReply, KIND_LABEL, LIMIT, newId, problemOf, publishPost, removePost, removeReply, toggleLike, useNick, type Post, type Writer } from "../lib/talk";
+import { HAS_SERVER } from "../lib/talkServer";
 import { entryText } from "../lib/share";
 import { trackOf, useApp } from "../state/store";
 import { Icon } from "../ui/icons";
@@ -12,7 +13,7 @@ const two = (n: number) => String(n).padStart(2, "0");
 /** 글쓴이로 적을 것. 학번은 앞 두 자리만 쓴다 */
 export function useWriter(): Writer {
   const { student } = useApp();
-  const { nick } = useTalk();
+  const nick = useNick();
   const entry = student.entryYear % 100;
   return { nick: nick || entryText(entry), entry, tracks: [student.track1.track.id, student.track2?.track.id ?? null] };
 }
@@ -48,7 +49,8 @@ function By({ by, children }: { by: Writer; children?: ReactNode }) {
 }
 
 /** 지우기. 한 번 누르면 무엇이 지워지는지 적고 다시 묻는다 */
-function Remove({ what, more, onRemove }: { what: string; more?: string; onRemove: () => void }) {
+function Remove({ what, more, onRemove }: { what: string; more?: string; onRemove: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<"idle" | "ask" | "back">("idle");
   if (step !== "ask")
     return (
@@ -63,8 +65,16 @@ function Remove({ what, more, onRemove }: { what: string; more?: string; onRemov
         {more ?? `이 ${what}을 지웁니다.`} 되돌릴 수 없습니다.
       </b>
       <div className="confirm__btns">
-        <button type="button" className="btn btn--danger" onClick={onRemove}>
-          지우기
+        <button
+          type="button"
+          className="btn btn--danger"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            void onRemove().finally(() => setBusy(false));
+          }}
+        >
+          {busy ? "지우는 중" : "지우기"}
         </button>
         <button type="button" className="btn" autoFocus onClick={() => setStep("back")}>
           취소
@@ -76,14 +86,14 @@ function Remove({ what, more, onRemove }: { what: string; more?: string; onRemov
 
 export function TalkPost({
   post,
-  likes,
+  like,
   open,
   focus,
   onToggle,
   onRemoved,
 }: {
   post: Post;
-  likes: number;
+  like: { n: number; mine: boolean };
   open: boolean;
   /** 방금 올린 글이면 초점을 받는다 */
   focus: boolean;
@@ -97,7 +107,14 @@ export function TalkPost({
   useEffect(() => {
     if (focus) title.current?.focus();
   }, [focus]);
-  const mine = !post.sample;
+  /** 서버의 답을 기다리는 단추. 두 번 눌러도 한 번만 보낸다 */
+  const [busy, setBusy] = useState<"like" | "up" | null>(null);
+  const run = async (what: "like" | "up", go: () => Promise<string | null>, done: string) => {
+    if (busy) return;
+    setBusy(what);
+    setNote((await go()) ?? done);
+    setBusy(null);
+  };
 
   return (
     <li className={`tk-post ${open ? "is-open" : ""}`}>
@@ -109,7 +126,7 @@ export function TalkPost({
               <CourseName name={post.course} />
             </span>
           )}
-          <When at={post.at} what="글" />
+          {post.local ? <span className="badge">이 기기에만 있음</span> : <When at={post.at} what="글" />}
         </p>
         <h3>
           <button
@@ -134,7 +151,7 @@ export function TalkPost({
           {!open && (
             <p className="tk-post__n">
               <span>
-                공감 <b>{likes}</b>
+                공감 <b>{like.n}</b>
               </span>
               <span>
                 답글 <b>{post.replies.length}</b>
@@ -148,21 +165,27 @@ export function TalkPost({
         <div id={id} className="tk-post__in">
           <p className="tk-text">{post.body}</p>
           <div className="tk-acts">
-            <button type="button" className={`btn btn--sm ${likes ? "btn--soft" : ""}`} aria-pressed={likes > 0} onClick={(e) => e.detail < 2 && setNote(toggleLike(post.id) ?? "")}>
-              {likes > 0 && <Icon name="check" />}
-              공감 {likes}
-            </button>
+            {post.local ? (
+              <button type="button" className="btn btn--sm btn--soft" onClick={() => void run("up", () => publishPost(post.id), "글을 올렸습니다.")}>
+                {busy === "up" ? "올리는 중" : "모두에게 올리기"}
+              </button>
+            ) : (
+              <button type="button" className={`btn btn--sm ${like.mine ? "btn--soft" : ""}`} aria-pressed={like.mine} aria-busy={busy === "like"} onClick={(e) => e.detail < 2 && void run("like", () => toggleLike(post.id), "")}>
+                {like.mine && <Icon name="check" />}
+                공감 {like.n}
+              </button>
+            )}
             {post.road && (
               <Button size="sm" icon="map" href={`#/r/${post.road}`}>
                 로드맵 비교
               </Button>
             )}
-            {mine && (
+            {post.mine && (
               <Remove
                 what="글"
                 more={post.replies.length ? `이 글과 답글 ${post.replies.length}개를 지웁니다.` : undefined}
-                onRemove={() => {
-                  const why = removePost(post.id);
+                onRemove={async () => {
+                  const why = await removePost(post.id);
                   if (why) return setNote(why);
                   onRemoved();
                   document.getElementById("main")?.focus({ preventScroll: true });
@@ -176,14 +199,16 @@ export function TalkPost({
                 {post.replies.map((r) => (
                   <li key={r.id}>
                     <By by={r}>
-                      <When at={r.at} what="답글" />
+                      {r.local ? <span className="badge">이 기기에만 있음</span> : <When at={r.at} what="답글" />}
                     </By>
                     <p className="tk-text">{r.body}</p>
-                    {r.at !== null && (
+                    {r.mine && (
                       <Remove
                         what="답글"
-                        onRemove={() => {
-                          setNote(removeReply(r.id) ?? "답글을 지웠습니다.");
+                        onRemove={async () => {
+                          const why = await removeReply(r.id);
+                          setNote(why ?? "답글을 지웠습니다.");
+                          if (why) return;
                           title.current?.focus({ preventScroll: true });
                         }}
                       />
@@ -192,7 +217,7 @@ export function TalkPost({
                 ))}
               </ul>
             )}
-            <ReplyForm postId={post.id} onSaid={setNote} />
+            {post.local ? <p className="note">※ 올린 뒤에 다른 학생이 보고 답글을 달 수 있습니다.</p> : <ReplyForm postId={post.id} onSaid={setNote} />}
             <p className="said" role="status">
               {note}
             </p>
@@ -203,23 +228,25 @@ export function TalkPost({
   );
 }
 
-/** 쓰던 답글. 글을 접거나 창구를 옮겨도 남고, 올리면 지운다 */
-const drafts = new Map<string, string>();
+/** 쓰던 답글과 그 id. 글을 접거나 창구를 옮겨도 남고, 올리면 지운다 */
+const drafts = new Map<string, { id: string; body: string }>();
 
 function ReplyForm({ postId, onSaid }: { postId: string; onSaid: (text: string) => void }) {
   const id = useId();
   const me = useWriter();
-  const [body, setBody] = useState(() => drafts.get(postId) ?? "");
+  const [body, setBody] = useState(() => drafts.get(postId)?.body ?? "");
+  const [busy, setBusy] = useState(false);
   const put = (text: string) => {
-    drafts.set(postId, text);
+    drafts.set(postId, { id: drafts.get(postId)?.id ?? newId(), body: text });
     setBody(text);
   };
   /** 올린 때. 「답글 올리기」를 두 번 누르면 두 번째는 빈 답글이라서 넘긴다 */
   const sent = useRef(0);
   const [nick, setNick] = useState(me.nick);
   const [why, setWhy] = useState<{ at: "body" | "nick"; text: string } | null>(null);
-  const send = (e: FormEvent) => {
+  const send = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     if (!body && Date.now() - sent.current < 800) return;
     const wrong = [{ at: "body" as const, text: problemOf("답글", body) }, { at: "nick" as const, text: problemOf("별명", nick) }].find((x) => x.text);
     if (wrong?.text) {
@@ -227,12 +254,15 @@ function ReplyForm({ postId, onSaid }: { postId: string; onSaid: (text: string) 
       document.getElementById(`${id}-${wrong.at}`)?.focus();
       return;
     }
-    const got = addReply(postId, { ...me, nick, body });
-    if ("why" in got) return setWhy({ at: "body", text: got.why });
     setWhy(null);
-    put("");
+    setBusy(true);
+    const got = await addReply(drafts.get(postId)?.id ?? newId(), postId, { ...me, nick, body });
+    setBusy(false);
+    if ("why" in got) return setWhy({ at: "body", text: got.why });
+    drafts.delete(postId);
+    setBody("");
     sent.current = Date.now();
-    onSaid("답글을 이 기기에 저장했습니다.");
+    onSaid(HAS_SERVER ? "답글을 올렸습니다." : "답글을 이 기기에 저장했습니다.");
   };
   return (
     <form className="tk-reply" onSubmit={send} noValidate>
@@ -243,6 +273,7 @@ function ReplyForm({ postId, onSaid }: { postId: string; onSaid: (text: string) 
           rows={2}
           maxLength={LIMIT.reply}
           value={body}
+          readOnly={busy}
           aria-invalid={why?.at === "body"}
           aria-describedby={why ? `${id}-why` : undefined}
           onChange={(e) => {
@@ -261,8 +292,8 @@ function ReplyForm({ postId, onSaid }: { postId: string; onSaid: (text: string) 
           별명
           <input id={`${id}-nick`} maxLength={LIMIT.nick} value={nick} autoComplete="off" aria-invalid={why?.at === "nick"} onChange={(e) => setNick(e.target.value)} />
         </label>
-        <button type="submit" className="btn">
-          답글 올리기
+        <button type="submit" className="btn" aria-busy={busy}>
+          {busy ? "올리는 중" : "답글 올리기"}
         </button>
       </div>
     </form>

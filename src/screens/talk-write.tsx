@@ -1,13 +1,16 @@
 // 커뮤니티의 글쓰기 창. 쓰던 글은 창을 닫아도 남고, 올리면 비운다.
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { decodeShare, encodeShare, shareOf } from "../lib/share";
-import { addPost, courseGroups, KIND_LABEL, LIMIT, problemOf, type Kind, type Room } from "../lib/talk";
+import { addPost, courseGroups, KIND_LABEL, LIMIT, newId, problemOf, type Kind, type Room } from "../lib/talk";
+import { HAS_SERVER } from "../lib/talkServer";
 import { useApp } from "../state/store";
 import { Icon } from "../ui/icons";
 import { Note, Seg } from "../ui/kit";
 import { useWriter } from "./talk-post";
 
 export interface WriteDraft {
+  /** 올릴 글의 id. 답을 받지 못해 다시 올려도 두 번 올라가지 않는다 */
+  id: string;
   kind: Kind;
   course: string;
   title: string;
@@ -16,7 +19,7 @@ export interface WriteDraft {
   nick: string | null;
   road: boolean;
 }
-export const blankDraft = (): WriteDraft => ({ kind: "review", course: "", title: "", body: "", nick: null, road: false });
+export const blankDraft = (): WriteDraft => ({ id: newId(), kind: "review", course: "", title: "", body: "", nick: null, road: false });
 
 type Field = "title" | "body" | "nick";
 
@@ -28,6 +31,7 @@ export function WriteDialog({ room, draft, setDraft, onClose, onPosted }: { room
   /** 창 바깥에서 누르기 시작했는지. 내용의 글자를 끌어 고르다가 밖에서 놓아도 창이 닫히지 않는다 */
   const outside = useRef(false);
   const [wrong, setWrong] = useState<Partial<Record<Field | "all", string>>>({});
+  const [busy, setBusy] = useState(false);
   const groups = useMemo(() => courseGroups(room), [room]);
   useEffect(() => {
     const el = ref.current;
@@ -40,8 +44,9 @@ export function WriteDialog({ room, draft, setDraft, onClose, onPosted }: { room
   const hasRoad = app.plans.some((p) => p.courseIds.length > 0);
   const put = (more: Partial<WriteDraft>) => setDraft({ ...draft, ...more });
 
-  const send = (e: FormEvent) => {
+  const send = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     const found = { title: problemOf("제목", draft.title), body: problemOf("내용", draft.body), nick: problemOf("별명", nick) };
     const first = (Object.keys(found) as Field[]).find((k) => found[k]);
     if (first) {
@@ -52,7 +57,9 @@ export function WriteDialog({ room, draft, setDraft, onClose, onPosted }: { room
     const road = draft.road && hasRoad ? encodeShare(shareOf(app, nick, "")) : undefined;
     // 붙인 것처럼 보이고 빠지지 않게 다시 열리는지 먼저 본다
     if (road && !decodeShare(road)) return setWrong({ all: "이 로드맵은 붙일 수 없습니다. 「내 로드맵 첨부」를 끄면 글만 올릴 수 있습니다." });
-    const got = addPost({
+    setWrong({});
+    setBusy(true);
+    const got = await addPost(draft.id, {
       ...me,
       nick,
       room: room.key,
@@ -62,6 +69,7 @@ export function WriteDialog({ room, draft, setDraft, onClose, onPosted }: { room
       body: draft.body,
       road,
     });
+    setBusy(false);
     if ("why" in got) return setWrong({ all: got.why });
     onPosted(got.id);
   };
@@ -81,15 +89,17 @@ export function WriteDialog({ room, draft, setDraft, onClose, onPosted }: { room
       className="dlg tk-dlg noprint"
       aria-labelledby={`${id}-h`}
       onClose={onClose}
+      // 올리는 중에는 닫지 않는다. 올라갔는지 알 수 없게 된다
+      onCancel={(e) => busy && e.preventDefault()}
       onPointerDown={(e) => (outside.current = e.target === ref.current)}
       onClick={(e) => {
-        if (outside.current && e.target === ref.current) ref.current?.close();
+        if (!busy && outside.current && e.target === ref.current) ref.current?.close();
       }}
     >
       <form className="dlg__in" onSubmit={send} noValidate>
         <div className="dlg__hd">
           <h2 id={`${id}-h`}>글쓰기</h2>
-          <button type="button" className="dlg__x" aria-label="닫기" onClick={() => ref.current?.close()}>
+          <button type="button" className="dlg__x" aria-label="닫기" disabled={busy} onClick={() => ref.current?.close()}>
             <Icon name="close" />
           </button>
         </div>
@@ -156,13 +166,17 @@ export function WriteDialog({ room, draft, setDraft, onClose, onPosted }: { room
             {wrong.all}
           </p>
         )}
-        <Note>지금은 이 기기에만 저장됩니다. 다른 학생에게 보이려면 서버 연결이 필요합니다.</Note>
+        <Note>
+          {HAS_SERVER
+            ? "이 사이트를 여는 누구에게나 보입니다. 별명, 학번 두 자리, 트랙이 함께 올라가며 지금 쓰는 브라우저에서만 지울 수 있습니다."
+            : "지금은 이 기기에만 저장됩니다. 다른 학생에게 보이려면 서버 연결이 필요합니다."}
+        </Note>
         <div className="dlg__btns">
-          <button type="button" className="btn" onClick={() => ref.current?.close()}>
+          <button type="button" className="btn" disabled={busy} onClick={() => ref.current?.close()}>
             취소
           </button>
-          <button type="submit" className="btn btn--pri">
-            올리기
+          <button type="submit" className="btn btn--pri" aria-busy={busy}>
+            {busy ? "올리는 중" : "올리기"}
           </button>
         </div>
       </form>
