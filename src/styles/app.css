@@ -399,6 +399,7 @@ svg {
   font-size: var(--fs-2);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .terms .is-done,
 .stu__terms-key .is-done {
@@ -2081,6 +2082,13 @@ svg {
     width: auto;
     min-width: 0;
     height: 40px;
+  }
+  /* 초과학기까지 열 칸이 넘으면 두 자리 숫자가 쪼개지지 않게 틈을 줄인다 */
+  .terms:has(> :nth-child(11)) {
+    gap: 2px;
+  }
+  .terms:has(> :nth-child(11)) li {
+    font-size: var(--fs-1);
   }
 }
 

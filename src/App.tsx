@@ -358,8 +358,9 @@ export function App() {
     document.getElementById("main")?.focus({ preventScroll: true });
   }, [ready]);
   // 학생 정보가 없으면 주소를 첫 화면으로 맞춘다 (내 정보에서 모두 지운 뒤 다시 시작하면 학업 현황으로 들어온다). 뒤로 가기에 남지 않게 바꿔 끼운다.
+  // 공유 주소인지는 주소에서 바로 읽는다. 주소가 바뀐 순간에는 route가 먼저 바뀌고 shared는 아직 옛 값이라, 시작 화면을 띄워 둔 탭에서 공유 주소를 열면 되돌아가 버린다.
   useEffect(() => {
-    if (!ready && !shared && route !== "home" && route !== "basis") window.location.replace("#/home");
+    if (!ready && hashParts()[0] !== "r" && route !== "home" && route !== "basis") window.location.replace("#/home");
   }, [ready, route, shared]);
   if (app) return <Shell />;
   // 계산 근거는 학생 정보를 넣기 전에도 볼 수 있다.
