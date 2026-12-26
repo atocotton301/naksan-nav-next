@@ -214,8 +214,7 @@ export function Meters({ items }: { items: RequirementItem[] }) {
         return (
           <div key={it.key} className={`meter ${it.sub ? "meter--sub" : ""}`} role="listitem">
             <span className="meter__name">
-              {name}
-              {!it.sub && isTrack && it.groupNote && <small>{it.groupNote}</small>}
+              {name} {!it.sub && isTrack && it.groupNote && <small>{it.groupNote}</small>}
             </span>
             <SplitBar split={it} label={text} />
             <span className="meter__num">

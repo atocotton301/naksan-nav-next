@@ -1,7 +1,6 @@
 // 트랙 비교의 표와 그래프가 같이 쓰는 값. lib/trackSwitch가 계산한 TrackCase에서 꺼내기만 한다.
 // 여기서 새로 세는 것은 없다. 더하기와 빼기뿐이다. 표와 그래프가 이 파일의 같은 함수에서 값을 받아야 숫자가 어긋나지 않는다.
 import { useEffect, useState } from "react";
-import { flushSync } from "react-dom";
 import type { Shortfall } from "../lib/autoPlan";
 import type { TakenMove, TrackCase } from "../lib/trackSwitch";
 import { REGULAR, type App } from "../state/store";
@@ -26,22 +25,6 @@ export function useMedia(query: string): boolean {
     media.addEventListener("change", change);
     return () => media.removeEventListener("change", change);
   }, [query]);
-  return on;
-}
-
-/** 인쇄하는 중인지. 탭으로 나눠 보던 계획을 종이에는 모두 싣는다. 쪽을 세기 전에 그려야 해서 바로 반영한다 */
-export function usePrinting(): boolean {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    const before = () => flushSync(() => setOn(true));
-    const after = () => setOn(false);
-    window.addEventListener("beforeprint", before);
-    window.addEventListener("afterprint", after);
-    return () => {
-      window.removeEventListener("beforeprint", before);
-      window.removeEventListener("afterprint", after);
-    };
-  }, []);
   return on;
 }
 

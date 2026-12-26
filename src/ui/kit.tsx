@@ -1,6 +1,7 @@
 // 화면들이 같이 쓰는 부품. 모양은 styles/app.css에 있다. 그래프는 ui/charts.tsx, 아이콘은 ui/icons.tsx.
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
+import { ACADEMIC_OFFICE } from "../data/hansung";
 import { catOf, type RequirementItem } from "../lib/chartData";
 import type { Progress, RequirementStatus, TrackProgress } from "../lib/requirements";
 import type { Category, Course, Student } from "../types";
@@ -127,6 +128,22 @@ export function useNarrow(): boolean {
     return () => media.removeEventListener("change", on);
   }, []);
   return narrow;
+}
+
+/** 인쇄하는 중인지. 종이에만 다르게 그리는 그림과 탭이 쓴다. 쪽을 세기 전에 그려야 해서 바로 반영한다 */
+export function usePrinting(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const before = () => flushSync(() => setOn(true));
+    const after = () => setOn(false);
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+    };
+  }, []);
+  return on;
 }
 
 /* ───────── 버튼 ───────── */
@@ -422,6 +439,15 @@ export function Notes({ items }: { items: ReactNode[] }) {
   );
 }
 
+/** 학업 현황과 자동 설계의 마지막 안내. 전화번호가 줄 끝에서 나뉘지 않게 한다 */
+export function OfficeNote() {
+  return (
+    <>
+      본 결과는 참고용이며 확정은 {ACADEMIC_OFFICE.name}(<span className="tel">{ACADEMIC_OFFICE.phone}</span>)에서 확인하시기 바랍니다.
+    </>
+  );
+}
+
 /** 옛 알림 줄. 같은 「※」 문법으로 그린다. warn이면 ※가 빨갛다. 새 화면에서는 Note를 쓴다 */
 export function Notice({ warn, children }: { warn?: boolean; children: ReactNode }) {
   return <p className={`notice ${warn ? "notice--warn" : ""}`}>{children}</p>;
@@ -521,12 +547,11 @@ export function YearCol({ title, credits, cap, bar, children }: { title: string;
 
 /**
  * 학기 칸. 혼자 놓이면 테두리 상자이고 YearCol 안에서는 윗줄만 있는 칸이다.
- * name은 「3-1」, badge는 이름 옆의 상태 (「수강 중」 칩이나 「이수」 글), credit은 오른쪽의 「16 / 18」, when은 달력 학기, agg는 이수구분별 과목 수 한 줄이다.
+ * name은 「3-1」, badge는 이름 옆의 상태 (「수강 중」 칩이나 「이수」 글), credit은 오른쪽의 「16 / 18」, agg는 이수구분별 과목 수 한 줄이다.
  * tone이 now면 머리가 옅은 파랑이다. foldable이면 머리에 접는 버튼이 생긴다 (핸드폰에서 지난 학기를 접어 둘 때 defaultOpen={false}).
  */
 export function SemBox({
   name,
-  when,
   credit,
   badge,
   agg,
@@ -539,7 +564,6 @@ export function SemBox({
   children,
 }: {
   name: ReactNode;
-  when?: ReactNode;
   credit?: ReactNode;
   badge?: ReactNode;
   agg?: ReactNode;
@@ -572,7 +596,6 @@ export function SemBox({
         ) : (
           credit && <span className="sem__credit">{credit}</span>
         )}
-        {when && <span className="sem__when">{when}</span>}
         {agg && <span className="sem__agg">{agg}</span>}
       </header>
       {foldable ? (

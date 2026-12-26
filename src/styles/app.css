@@ -1,5 +1,5 @@
 /* 낙산 네비. 밝은 회색 바탕에 흰 카드를 놓고 글자 크기로 차례를 세운다.
-   색: 파랑이 주인공이고 보라(제2트랙, 전공기초)와 민트(교양), 회색(일반선택)이 거든다. 큰 면을 짙은 색으로 칠하지 않는다.
+   색: 파랑이 주인공이고 보라(제2트랙)와 민트(교양), 회색(일반선택)이 거든다. 큰 면을 짙은 색으로 칠하지 않는다.
    글자: 나눔스퀘어라운드. 크기는 13 / 15 / 17 / 21 / 30 / 44px 여섯 단계, 굵기는 400(본문) / 700(강조) / 800(제목과 큰 숫자).
    모양: 카드 모서리 24px, 상자 18px, 고르기 12px. 단추는 알약. 테두리 대신 아주 옅은 그림자를 쓴다. 움직이는 장식은 쓰지 않는다. */
 /* 글꼴은 저장소 안에서 내려 준다. 가운데 맞춤이 맞게 위아래 여백을 고쳐 적는다 (한글이 조금 위에 앉는다) */
@@ -1355,11 +1355,12 @@ svg {
   color: var(--ink);
   cursor: pointer;
 }
-.check input {
+.check input[type="checkbox"] {
   position: relative;
   flex: none;
   width: 50px;
   height: 30px;
+  min-height: 0;
   margin: 0;
   padding: 0;
   border: 0;
@@ -1618,11 +1619,6 @@ svg {
   font-size: var(--fs-1);
   color: var(--ink-3);
 }
-.sem__when {
-  grid-column: 1 / -1;
-  font-size: var(--fs-1);
-  color: var(--ink-3);
-}
 /* 이수구분별 과목 수 한 줄 */
 .sem__agg {
   grid-column: 1 / -1;
@@ -1661,10 +1657,16 @@ svg {
 .sem .field select {
   background-color: var(--white);
 }
-/* 초과학기는 점선 칸 (학생 띠의 학기 칸과 같은 약속) */
+/* 초과학기는 점선 칸 (학생 띠의 학기 칸과 같은 약속). 흰 카드가 비치므로 이름표는 제 색을 낸다 */
 .sem--extra {
   border: 1.5px dashed #c9c9d0;
   background: none;
+}
+.sem--extra .tag--is {
+  background: var(--l-is);
+}
+.sem--extra .tag--js {
+  background: var(--l-js);
 }
 .sem__list {
   display: grid;
@@ -2048,6 +2050,9 @@ svg {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
+.tel {
+  white-space: nowrap;
+}
 /* 표로 보기 */
 .tv__btn {
   display: inline-flex;
@@ -2076,6 +2081,9 @@ svg {
 .tv .tbl th:first-child {
   text-align: left;
   white-space: nowrap;
+}
+.tv .tbl .sub th {
+  padding-left: 20px;
 }
 .tv .tbl thead th .dot {
   margin-right: 4px;
@@ -2162,6 +2170,14 @@ svg {
   }
 }
 
+/* 제목과 인쇄 단추가 한 줄, 숫자와 나머지 단추는 다음 줄. 「졸업 예정 2029년 2월」까지 적는 로드맵이 한 줄에 들어가는 폭부터 한 줄이다 */
+@media (max-width: 959px) {
+  .pg__slot {
+    order: 3;
+    width: 100%;
+  }
+}
+
 @media (max-width: 899px) {
   /* 메뉴는 화면 아래의 탭 막대가 된다. 고른 칸은 채운 아이콘과 파란 글이다 */
   :root {
@@ -2224,10 +2240,6 @@ svg {
   }
   .site--bare {
     padding-bottom: 0;
-  }
-  .pg__slot {
-    order: 3;
-    width: 100%;
   }
   .cols--7-5 {
     grid-template-columns: minmax(0, 1fr);
@@ -2400,6 +2412,9 @@ svg {
   .tv .tbl th,
   .tv .tbl td {
     padding: 8px 2px;
+  }
+  .tv .tbl .sub th {
+    padding-left: 12px;
   }
   .tv .tbl tbody th small {
     display: block;

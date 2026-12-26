@@ -10,9 +10,9 @@ import { anchorOf, type TrackCase } from "../lib/trackSwitch";
 import { REGULAR, useApp } from "../state/store";
 import type { Course } from "../types";
 import { YearBar } from "../ui/charts";
-import { Board, CourseRow, Empty, Panel, SemBox, Tabs, useNarrow, YearCol } from "../ui/kit";
+import { Board, CourseRow, Empty, Panel, SemBox, Tabs, useNarrow, usePrinting, YearCol } from "../ui/kit";
 import { Role, TrackName } from "./compare-charts";
-import { broken, fullTitle, pickShown, useMedia, usePrinting, viewOf, type Series } from "./compare-data";
+import { broken, fullTitle, pickShown, useMedia, viewOf, type Series } from "./compare-data";
 
 const zeroCats = (): Record<CatKey, number> => Object.fromEntries(CATS.map((c) => [c.key, 0])) as Record<CatKey, number>;
 
@@ -142,8 +142,8 @@ export function PlanBoards({
 
   const sem = (c: TrackCase, cell: Cell) => {
     const { semester, s, items, dropped, theirs } = cell;
-    // 학년 칸 안의 줄 번호. 1은 학년 머리, 2부터 학기다 (정규 학년은 1학기와 2학기, 초과학기는 차례대로).
-    const row = `cp-r${2 + (semester >= REGULAR ? semester - REGULAR : semester % 2)}`;
+    // 학년 칸 안의 줄 번호. 1은 학년 머리, 2부터 학기다. 시작 학기가 2학기면 그 학년은 2학기가 첫 줄이다 (빈 1학기 자리를 남기지 않는다).
+    const row = `cp-r${2 + semester - (semester >= REGULAR ? REGULAR : Math.max(start, semester - (semester % 2)))}`;
     const compared = theirs !== undefined;
     // 같은 학기 이름이 트랙마다 되풀이되어서 제목에 트랙 이름을 읽어 주는 글을 붙인다.
     const name = (
@@ -274,7 +274,7 @@ export function PlanBoards({
         )
       }
     >
-      <dl className="cp-marks cp-s1" aria-label="표시 설명">
+      <dl className="cp-marks" aria-label="표시 설명">
         {basis && (
           <>
             <div>

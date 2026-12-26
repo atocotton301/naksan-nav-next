@@ -131,8 +131,17 @@
     color: #000;
   }
 
+  /* 제목과 숫자를 한 줄에 */
   .pg {
+    flex-wrap: nowrap;
     margin: 12pt 0 8pt;
+  }
+  .pg__slot,
+  .pg__fact {
+    width: auto;
+  }
+  .tbl .grp {
+    break-after: avoid;
   }
   .page {
     padding-bottom: 0;

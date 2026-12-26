@@ -66,8 +66,16 @@ export function useRoute(): Route {
   return route;
 }
 
-export const go = (route: Route) => {
+let notice = "";
+/** 다른 화면으로 옮긴다. said는 옮겨 간 화면이 한 번 보일 알림이다 (계획을 담은 뒤 학업계획에 적는다) */
+export const go = (route: Route, said = "") => {
+  notice = said;
   window.location.hash = `/${route}`;
+};
+export const takeNotice = () => {
+  const said = notice;
+  notice = "";
+  return said;
 };
 
 /** 머리(심벌과 메뉴), 학생 카드, 쪽 제목 줄, 본문, 바닥 순서로 놓는다. 899px 아래에서는 메뉴가 화면 아래의 탭 막대로 내려간다 (app.css) */

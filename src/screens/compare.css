@@ -280,6 +280,7 @@
 .cp-key .sw {
   width: 20px;
   height: 8px;
+  border: 0;
   border-radius: 4px;
 }
 
@@ -294,6 +295,8 @@
 }
 .cp-acts .btn {
   max-width: 100%;
+  padding-top: 8px;
+  padding-bottom: 8px;
   white-space: normal;
   text-wrap: balance;
 }
@@ -430,19 +433,22 @@
   font-weight: 700;
   color: var(--ink-2);
 }
-/* 지금 계획에 없는 과목. 줄 전체를 칠하지 않고 작은 이름표로 말한다 */
+/* 지금 계획에 없는 과목. 줄 전체를 칠하지 않고 작은 이름표로 말한다. 보라는 후보 트랙의 이름에만 쓰고 표시는 파랑이다 */
 .cp-marks dt.cp-mark,
 .cp-plan .crs__name .cp-mark {
   padding: 2px 6px;
   border-radius: 6px;
-  background: var(--cp-soft);
+  background: var(--soft);
   font-weight: 700;
   line-height: 1.3;
-  color: var(--cp-ink);
+  color: var(--blue);
 }
 .cp-plan .crs__name .cp-mark {
   display: inline-block;
-  margin-left: 0;
+}
+/* 회색과 옅은 파랑 칸 위에서는 묻히므로 옅은 이수구분 이름표처럼 흰 바탕에 놓는다 */
+.cp-plan .sem:not(.sem--extra) .cp-mark {
+  background: var(--white);
 }
 .cp-boards {
   display: grid;
@@ -529,7 +535,7 @@
 }
 .cp-plan .sem__agg .cp-n--new {
   font-weight: 700;
-  color: var(--cp-ink);
+  color: var(--blue);
 }
 /* 지금 계획에만 있는 과목 */
 .cp-drop {
@@ -588,11 +594,15 @@
   font-weight: 700;
   color: var(--ink);
 }
+.cp-find__tbl .cp-find__name {
+  width: 23%;
+}
 .cp-find__tbl tbody .cp-find__name {
   font-weight: 700;
 }
 .cp-find__name small {
   margin-left: 6px;
+  white-space: nowrap;
 }
 .cp-find__tbl td.cp-find__unit {
   font-size: var(--fs-1);
@@ -602,6 +612,10 @@
   width: 1%;
   text-align: right;
   white-space: nowrap;
+}
+/* 이름표만 있는 줄도 단추가 있는 줄과 높이가 같다 */
+.cp-find__act .badge {
+  margin: 8px 0;
 }
 .cp-find__verdict {
   white-space: nowrap;
@@ -627,11 +641,18 @@
   vertical-align: top;
   color: var(--ink-2);
 }
-.cp-info--where td {
-  white-space: nowrap;
+/* 위치는 이름 아래에 적고 전화 칸은 번호만큼만 쓴다. 남는 폭은 모두 이름이 쓴다 */
+.tbl.cp-info--where th {
+  padding-right: 20px;
 }
-.cp-info .cp-tel {
+.cp-info--where small {
+  display: block;
+}
+.tbl.cp-info--where .cp-tel {
+  width: 1%;
+  padding-right: 0;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 @media (max-width: 1199px) {
@@ -682,6 +703,79 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
+  }
+}
+
+/* 다른 트랙 찾기: 표의 칸이 좁아 이름이 끊기는 폭에서는 줄마다 이름, 소속, 인정 학점, 판정을 쌓고 오른쪽에 버튼을 둔다 */
+@media screen and (max-width: 899px) {
+  .cp-find__tbl thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .cp-find__tbl,
+  .cp-find__tbl tbody {
+    display: block;
+  }
+  .cp-find__tbl tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name name act"
+      "unit unit act"
+      "rec gen act"
+      "verdict verdict act";
+    align-items: center;
+    gap: 2px 10px;
+    padding: 14px 0;
+    border-top: 1px solid var(--line);
+  }
+  .tbl.cp-find__tbl tbody th,
+  .tbl.cp-find__tbl tbody td {
+    width: auto;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .cp-find__tbl .cp-find__name {
+    grid-area: name;
+  }
+  .cp-find__tbl td.cp-find__unit {
+    grid-area: unit;
+  }
+  .cp-find__tbl td.cp-find__act {
+    grid-area: act;
+  }
+  .cp-find__tbl td.cp-find__rec {
+    grid-area: rec;
+  }
+  .cp-find__tbl td.cp-find__gen {
+    grid-area: gen;
+  }
+  .cp-find__tbl td.cp-find__verdict {
+    grid-area: verdict;
+  }
+  .cp-find__tbl td.cp-find__rec,
+  .cp-find__tbl td.cp-find__gen,
+  .cp-find__tbl td.cp-find__verdict {
+    font-size: var(--fs-1);
+  }
+  .cp-lab {
+    display: inline;
+    color: var(--ink-3);
+  }
+}
+/* 목록이지만 폭이 남는 동안은 판정을 숫자 옆에 둔다 */
+@media screen and (min-width: 720px) and (max-width: 899px) {
+  .cp-find__tbl tr {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name name name act"
+      "unit unit unit act"
+      "rec gen verdict act";
+    column-gap: 20px;
   }
 }
 
@@ -868,7 +962,7 @@
     justify-self: start;
   }
 
-  /* 다른 트랙 찾기: 줄마다 이름, 소속, 인정 학점, 판정을 쌓고 오른쪽에 버튼을 둔다 */
+  /* 다른 트랙 찾기의 머리 */
   .cp-find .panel__aside {
     width: 100%;
   }
@@ -885,64 +979,6 @@
   .cp-find__count {
     margin-left: 0;
   }
-  .cp-find__tbl thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .cp-find__tbl,
-  .cp-find__tbl tbody {
-    display: block;
-  }
-  .cp-find__tbl tr {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      "name name act"
-      "unit unit act"
-      "rec gen act"
-      "verdict verdict act";
-    align-items: center;
-    gap: 2px 10px;
-    padding: 14px 0;
-    border-top: 1px solid var(--line);
-  }
-  .tbl.cp-find__tbl tbody th,
-  .tbl.cp-find__tbl tbody td {
-    width: auto;
-    padding: 0;
-    border: 0;
-    text-align: left;
-  }
-  .cp-find__tbl .cp-find__name {
-    grid-area: name;
-  }
-  .cp-find__tbl td.cp-find__unit {
-    grid-area: unit;
-  }
-  .cp-find__tbl td.cp-find__act {
-    grid-area: act;
-  }
-  .cp-find__tbl td.cp-find__rec {
-    grid-area: rec;
-  }
-  .cp-find__tbl td.cp-find__gen {
-    grid-area: gen;
-  }
-  .cp-find__tbl td.cp-find__verdict {
-    grid-area: verdict;
-  }
-  .cp-find__tbl td.cp-find__rec,
-  .cp-find__tbl td.cp-find__gen,
-  .cp-find__tbl td.cp-find__verdict {
-    font-size: var(--fs-1);
-  }
-  .cp-lab {
-    display: inline;
-    color: var(--ink-3);
-  }
 
   .cp-info--pre tbody th {
     width: 8.4em;
@@ -955,11 +991,6 @@
   }
   .tv .tbl.cp-info--pre tbody th {
     white-space: normal;
-  }
-  .tbl.cp-info--where .cp-tel,
-  .tbl.cp-info--where thead th:last-child {
-    padding-right: 0;
-    text-align: right;
   }
 }
 
@@ -980,6 +1011,10 @@
       "gen gen act"
       "verdict verdict act";
   }
+  /* 확인처: 여덟 자 이름이 한 줄에 들어갈 만큼만 띄운다 */
+  .tbl.cp-info--where th {
+    padding-right: 12px;
+  }
 }
 
 /* 인쇄: 비교표와 인정 변화 표는 넓은 화면의 꼴로 찍는다 */
@@ -989,6 +1024,24 @@
   .cp-s2 {
     --cp-soft: #fff;
     --cp-ink: #000;
+  }
+  /* 조건 세 칸을 같은 폭으로 놓고 위를 맞춘다. 고르기 칸은 글자만 남아 손가락 자리를 뺀다 */
+  .cp-cond .query {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+  }
+  .cp-cond .field select {
+    min-height: 0;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .cp-cond .panel__body {
+    gap: 8px;
+  }
+  .cp-facts {
+    margin-top: 0;
+    padding-top: 8px;
   }
   .cp-s2 {
     --cp: #a0a0a0;
@@ -1006,13 +1059,27 @@
     --cp-lab: 100px;
     --cp-gap: 14px;
   }
-  .cp-vs tbody tr,
+  /* 비교 결과가 첫 쪽에 다 들어가게 줄 사이를 줄인다. 뒤로 밀리면 인정 변화 표의 끝 몇 줄만 다음 쪽에 남는다 */
+  .cp-vs--main thead tr,
   .cp-vs tr.cp-vs__judge {
-    padding: 8px 0;
+    padding: 0 0 6px;
+  }
+  .cp-vs--main thead b {
+    margin-top: 4px;
+    font-size: 20px;
+  }
+  .cp-vs tbody tr {
+    padding: 5px 0;
   }
   .cp-vs tr.cp-vs__grp {
-    padding: 12px 0 4px;
+    padding: 6px 0 2px;
     break-after: avoid;
+  }
+  .cp-bar {
+    margin: 2px 0;
+  }
+  .cp-anchor .panel__body {
+    gap: 8px;
   }
   /* 핸드폰 폭으로 그린 그래프는 종이에서 글자까지 두 배로 커진다. 높이를 묶어 화면 크기로 찍는다 */
   .cp-time .chart svg {
@@ -1078,5 +1145,9 @@
   }
   .cp-plans .check:not(:has(:checked)) {
     display: none;
+  }
+  /* 표의 제목과 머리 줄만 앞 쪽에 남지 않게 한다 */
+  .cp-info tr:first-child {
+    break-before: avoid;
   }
 }

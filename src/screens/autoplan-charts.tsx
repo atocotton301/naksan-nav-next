@@ -2,7 +2,8 @@
 // 막대는 위의 굵은 것이 설계 뒤, 아래의 가는 것이 지금 계획이다. 둘이 같으면 가는 막대를 그리지 않는다 (숫자도 한 번만 적는다).
 // 숫자는 lib/chartData의 CreditSplit과 RequirementItem 그대로다. 색은 공용 그래프의 약속을 따른다 (이수 진한 파랑, 수강 중 하늘, 계획 빗금, 빈 자리 옅은 회색).
 import type { CreditSplit, RequirementItem } from "../lib/chartData";
-import { r1 } from "../ui/draw";
+import { Swatch } from "../ui/charts";
+import { Hatch, r1, useUid } from "../ui/draw";
 import { Icon } from "../ui/icons";
 import type { ReqPair } from "./autoplan-data";
 
@@ -18,6 +19,7 @@ const sameSplit = (a: CreditSplit, b: CreditSplit) => a.done === b.done && a.now
  * max는 막대의 오른쪽 끝이다. 기준을 넘는 학점까지 그리려면 기준보다 큰 값을 준다.
  */
 function SegBar({ split, max, label, thin }: { split: CreditSplit; max: number; label: string; thin?: boolean }) {
+  const hatch = useUid();
   // 앞 조각부터 채우고 max를 넘는 만큼은 자른다 (숫자 칸에 다 적혀 있다)
   const ends: [Part, number][] = [
     ["done", split.done],
@@ -36,7 +38,16 @@ function SegBar({ split, max, label, thin }: { split: CreditSplit; max: number; 
   return (
     <span className={thin ? "au-bar au-bar--thin" : "au-bar"} role="img" aria-label={label}>
       {parts.map((p, i) => (
-        <i key={p.key} className={`is-${p.key}`} style={{ left: `${pct(p.from)}%`, width: i < parts.length - 1 ? `calc(${r1(pct(p.to) - pct(p.from))}% - 2px)` : `${r1(100 - pct(p.from))}%` }} />
+        <i key={p.key} className={`is-${p.key}`} style={{ left: `${pct(p.from)}%`, width: i < parts.length - 1 ? `calc(${r1(pct(p.to) - pct(p.from))}% - 2px)` : `${r1(100 - pct(p.from))}%` }}>
+          {p.key === "plan" && (
+            <svg width="100%" height="100%" aria-hidden="true" focusable="false">
+              <defs>
+                <Hatch id={hatch} cls="st-plan" />
+              </defs>
+              <rect width="100%" height="100%" fill={`url(#${hatch})`} />
+            </svg>
+          )}
+        </i>
       ))}
     </span>
   );
@@ -111,7 +122,7 @@ export function LeadFigure({ pairs }: { pairs: ReqPair[] }) {
           .filter((m) => m.grow > 0)
           .map((m) => (
             <li key={m.key} className={`is-${m.key}`} style={{ flexGrow: m.grow }}>
-              <i className={`is-${m.key}`} />
+              <Swatch kind={m.key} />
               {m.name} <b>{m.value}</b>
             </li>
           ))}

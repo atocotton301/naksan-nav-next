@@ -122,14 +122,14 @@ export function Compare() {
   const addPick = (id: string) => {
     setPicks((prev) => [prev[0], id]);
     setTab(id);
-    // 누른 버튼은 「비교 중」으로 잠기므로 초점도 결과로 옮긴다.
+    // 누른 버튼은 「비교 중」 이름표로 바뀌므로 초점도 결과로 옮긴다.
     resultRef.current?.focus({ preventScroll: true });
     resultRef.current?.scrollIntoView({ block: "start" });
   };
 
   const apply = (c: TrackCase) => {
     app.applySwitch(c);
-    go("plan");
+    go("plan", `제2트랙을 ${withRo(c.ref.track.name)} ${hasTrack2 ? "변경" : "선택"}했습니다.`);
   };
 
   /** 확인할 곳: 제1트랙과 비교한 트랙의 사무실 (같은 트랙은 한 번만) */
@@ -279,28 +279,21 @@ export function Compare() {
               <thead>
                 <tr>
                   <th scope="col">구분</th>
-                  <th scope="col" className="only-w">
-                    위치
-                  </th>
                   <th scope="col">전화</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <th scope="row">학사운영팀</th>
-                  <td className="only-w">{dash}</td>
                   <td className="cp-tel">{ACADEMIC_OFFICE.phone}</td>
                 </tr>
                 {offices.map((r) => (
                   <tr key={r.track.id}>
                     <th scope="row">
                       <TrackName name={r.track.name} /> 사무실
+                      <small>{r.track.room}</small>
                     </th>
-                    <td className="only-w">{r.track.room}</td>
-                    <td className="cp-tel">
-                      {r.track.phone}
-                      <small className="only-n">{r.track.room}</small>
-                    </td>
+                    <td className="cp-tel">{r.track.phone}</td>
                   </tr>
                 ))}
               </tbody>

@@ -202,9 +202,13 @@ export function Finder({
                           <span className={shown.cls}>{shown.text}</span>
                         </td>
                         <td role="cell" className="cp-find__act">
-                          <Button size="sm" disabled={using} label={`${r.ref.track.name} ${using ? "비교 중" : "비교에 추가"}`} onClick={() => onPick(id)}>
-                            {using ? "비교 중" : "비교에 추가"}
-                          </Button>
+                          {using ? (
+                            <span className="badge">비교 중</span>
+                          ) : (
+                            <Button size="sm" label={`${r.ref.track.name} 비교에 추가`} onClick={() => onPick(id)}>
+                              비교에 추가
+                            </Button>
+                          )}
                         </td>
                       </tr>
                     );

@@ -9,7 +9,7 @@ import { REGULAR, useApp } from "../state/store";
 import type { Category, Course, Student, TrackRef } from "../types";
 import { CatLegend, CumulativeLine, Gauge, LoadBar, Meters, SemesterBars, SemesterTable, TableView } from "../ui/charts";
 import { Icon } from "../ui/icons";
-import { Button, CatTag, countsAs, Empty, Judge, Note, Notes, Panel, reqRows, ReqTable } from "../ui/kit";
+import { Button, CatTag, countsAs, Empty, Judge, Note, Notes, OfficeNote, Panel, reqRows, ReqTable, useNarrow } from "../ui/kit";
 
 /** 채울 과목은 이만큼까지만 보인다 */
 const MAX_FILL = 6;
@@ -74,6 +74,7 @@ export function Home() {
   const app = useApp();
   const { saved, student, courses, byId, labelOf, gradOf, capOf, coursesOf, creditsOf, statusPlan: plan, lastPlanned } = app;
   const [open, setOpen] = useState<string | null>(null);
+  const narrow = useNarrow();
 
   // 표와 그래프가 같이 쓰는 값
   const terms = useMemo(() => termData(app), [app]);
@@ -140,6 +141,8 @@ export function Home() {
     return ref ? `${ref.track.name} · ${ref.college} ${ref.unit}` : it.groupNote;
   };
 
+  const reqTable = <ReqTable caption="졸업요건별 기준, 취득, 계획 포함, 판정" rows={reqRows(items, groupNote)} />;
+
   return (
     <>
       <Panel title="졸업 이수 현황" meta={`${version} 기준`} className="hm-sum">
@@ -169,7 +172,8 @@ export function Home() {
 
       <div className="hm-cols">
         <Panel title="졸업요건 충족 현황" className="hm-req">
-          <ReqTable caption="졸업요건별 기준, 취득, 계획 포함, 판정" rows={reqRows(items, groupNote)} />
+          {/* 핸드폰에서는 위의 요건 막대와 같은 숫자가 되풀이되어 쪽이 길어진다. 접어 두고 인쇄에서는 펼쳐 찍는다 */}
+          {narrow ? <TableView>{reqTable}</TableView> : reqTable}
         </Panel>
 
         <div className="stack hm-side">
@@ -378,7 +382,7 @@ export function Home() {
             items={[
               ...(saved.demo ? ["예시 학생 자료이며 지난 학기 과목은 자동 설계로 채웠습니다."] : []),
               "비교과 포인트와 트랙별 졸업요건(졸업작품 등)은 계산에 포함하지 않습니다.",
-              `본 결과는 참고용이며 확정은 ${ACADEMIC_OFFICE.name}(${ACADEMIC_OFFICE.phone})에서 확인하시기 바랍니다.`,
+              <OfficeNote key="office" />,
               ...(REQ.note ? [REQ.note] : []),
             ]}
           />

@@ -1,5 +1,6 @@
 // 학업계획의 학기 칸, 요건 막대 줄, 인쇄용 표.
 // 학기 칸과 과목 줄의 모양은 공용 부품(SemBox, CourseRow)이다. 여기서는 그 안에 무엇을 넣을지만 정한다.
+import { useEffect, useRef } from "react";
 import { catOf, CATS, stateTotals, TERM_STATE_LABEL, type CreditSplit, type RequirementItem, type TermDatum, type YearDatum } from "../lib/chartData";
 import type { App } from "../state/store";
 import { SplitBar } from "../ui/charts";
@@ -15,7 +16,7 @@ const emptyText = (state: TermDatum["state"]) => (state === "done" ? "이수 과
 /**
  * 학기 칸 하나. 머리에 학기 이름, 달력 학기(지금 학기부터), 상태, 「17 / 18」, 이수구분별 과목 수를 둔다.
  * 경고(한도 초과, 그 학기에 열리지 않는 과목)는 머리와 과목 줄 안의 작은 기호와 글자로 적는다.
- * editing이면 과목 줄에 옮길 학기와 빼기가, 자유 선택 줄에 학점을 늘리고 줄이는 버튼이 나온다.
+ * editing이면 과목 줄의 학점 옆에 옮길 학기가, 줄 끝에 둥근 빼기 버튼이 나온다. 자유 선택 줄에는 학점을 줄이고 늘리는 버튼이 나온다.
  */
 export function Term({
   app,
@@ -24,6 +25,7 @@ export function Term({
   narrow,
   alert,
   onAlert,
+  onMoved,
   onPick,
 }: {
   app: App;
@@ -34,8 +36,21 @@ export function Term({
   /** 옮기지 못한 과목과 그 까닭 */
   alert: { courseId: string; text: string } | null;
   onAlert: (alert: { courseId: string; text: string } | null) => void;
+  /** 과목을 빼거나 옮긴 뒤 읽어 줄 글 */
+  onMoved: (text: string) => void;
   onPick: (opener: HTMLElement) => void;
 }) {
+  const rows = useRef<HTMLUListElement>(null);
+  const addBtn = useRef<HTMLButtonElement>(null);
+  // 과목을 빼거나 옮기면 누른 단추가 사라진다. 같은 자리의 다음 과목, 없으면 「과목 담기」로 초점을 옮긴다
+  const refocus = useRef<{ at: number; to: string } | null>(null);
+  useEffect(() => {
+    if (!refocus.current) return;
+    const { at, to } = refocus.current;
+    refocus.current = null;
+    const left = rows.current?.querySelectorAll<HTMLElement>(to) ?? [];
+    (left[Math.min(at, left.length - 1)] ?? addBtn.current)?.focus({ preventScroll: true });
+  });
   const { saved, labelOf } = app;
   const list = app.coursesOf(t.index);
   const targets = saved.plans.map((_, i) => i).filter((i) => i !== t.index);
@@ -99,7 +114,7 @@ export function Term({
       foot={
         // 한도까지 찬 학기에는 더 담을 수 없다. 빈 학기는 본문에 버튼이 있다.
         (!empty || editing) && t.total < t.cap ? (
-          <button type="button" className="rm-add" aria-label={`${t.label}에 과목 담기`} onClick={(e) => onPick(e.currentTarget)}>
+          <button ref={addBtn} type="button" className="rm-add" aria-label={`${t.label}에 과목 담기`} onClick={(e) => onPick(e.currentTarget)}>
             {add}
           </button>
         ) : undefined
@@ -121,8 +136,8 @@ export function Term({
           </div>
         </div>
       ) : (
-        <ul className="sem__list">
-          {list.map((c) => {
+        <ul className="sem__list" ref={rows}>
+          {list.map((c, at) => {
             const off = offTerm(app, t.index, c);
             const failed = alert?.courseId === c.id ? alert.text : null;
             return (
@@ -132,7 +147,7 @@ export function Term({
                 name={c.name}
                 credits={c.credits}
                 badges={
-                  // 이름과 작은 글 사이에 빈칸을 둔다. 없으면 화면 낭독기가 「자료구조제2트랙」으로 붙여 읽는다 (간격은 roadmap.css가 맞춘다).
+                  // 이름과 작은 글 사이에 빈칸을 둔다. 없으면 화면 낭독기가 「자료구조제2트랙」으로 붙여 읽는다.
                   <>
                     {c.trackSlot === 2 && <> <small>제2트랙</small></>}
                     {c.source === "sample" && <> <span className="badge">예시</span></>}
@@ -157,14 +172,21 @@ export function Term({
                 actions={
                   editing && (
                     <>
-                      <span className="field rm-move">
+                      {/* 고르기는 작은 글 위에 투명하게 겹친다. 고르기의 글자가 16px보다 작으면 아이폰이 화면을 확대한다 */}
+                      <span className="rm-move">
+                        <span aria-hidden="true">옮길 학기</span>
+                        <Icon name="down" />
                         <select
                           aria-label={`${c.name} 옮길 학기`}
                           value=""
                           onChange={(e) => {
                             if (e.target.value === "") return;
-                            const why = app.moveCourse(c.id, t.index, Number(e.target.value));
+                            const to = Number(e.target.value);
+                            const why = app.moveCourse(c.id, t.index, to);
                             onAlert(why ? { courseId: c.id, text: why } : null);
+                            if (why) return;
+                            refocus.current = { at, to: ".rm-move select" };
+                            onMoved(`${c.name} 과목을 ${labelOf(to)}로 옮겼습니다.`);
                           }}
                         >
                           <option value="">옮길 학기</option>
@@ -181,14 +203,16 @@ export function Term({
                       </span>
                       <button
                         type="button"
-                        className="btn btn--sm"
+                        className="rm-round rm-del"
                         aria-label={`${c.name} 빼기`}
                         onClick={() => {
                           app.removeCourse(t.index, c.id);
                           onAlert(null);
+                          refocus.current = { at, to: ".rm-del" };
+                          onMoved(`${c.name} 과목을 뺐습니다.`);
                         }}
                       >
-                        빼기
+                        <Glyph name="minus" />
                       </button>
                     </>
                   )
@@ -207,7 +231,7 @@ export function Term({
                   <span className="rm-step">
                     <button
                       type="button"
-                      className="btn btn--sm btn--icon"
+                      className="rm-round"
                       aria-label={`${t.label} 자유 선택 1학점 줄이기`}
                       disabled={t.free <= 0}
                       onClick={() => {
@@ -219,7 +243,7 @@ export function Term({
                     </button>
                     <button
                       type="button"
-                      className="btn btn--sm btn--icon"
+                      className="rm-round"
                       aria-label={`${t.label} 자유 선택 1학점 늘리기`}
                       disabled={t.total >= t.cap}
                       onClick={() => {

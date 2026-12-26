@@ -2,7 +2,8 @@
 // 과목을 담거나 빼면 그래프와 요약, 요건 막대가 같은 값에서 바로 다시 그려진다 (lib/chartData).
 // 미충족 요건은 요약 카드의 판정 줄을 누르면 그 자리에서 요건 막대로 펼쳐진다. 인쇄할 때는 보드 대신 학년 × 학기 표를 찍는다.
 import "./roadmap.css";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { takeNotice } from "../App";
 import { catTotals, creditSplit, requirementItems, termData, verdictCounts, yearData, type RequirementItem } from "../lib/chartData";
 import { requirementVersion } from "../lib/requirements";
 import { MAX_EXTRA, useApp } from "../state/store";
@@ -28,6 +29,10 @@ export function Roadmap() {
   const [reqOpen, setReqOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const [said, setSaid] = useState<"saved" | "cleared" | null>(null);
+  /** 트랙 비교나 자동 설계에서 계획을 담고 넘어왔을 때의 알림 */
+  const [came, setCame] = useState("");
+  /** 과목을 빼거나 옮긴 결과. 보드에서 바로 보이므로 읽어 주기만 한다 */
+  const [moved, setMoved] = useState("");
   const [alert, setAlert] = useState<{ courseId: string; text: string } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const editBtn = useRef<HTMLButtonElement>(null);
@@ -39,6 +44,12 @@ export function Roadmap() {
     const name = el?.getAttribute("aria-label");
     const back = el?.isConnected ? el : name ? document.querySelector<HTMLElement>(`.rm-plan button[aria-label="${name}"]`) : null;
     back?.focus();
+  }, []);
+
+  // 화면이 뜬 뒤에 글을 넣어야 화면 낭독기가 읽는다
+  useEffect(() => {
+    const text = takeNotice();
+    if (text) setCame(text);
   }, []);
 
   // 그래프, 보드, 요건 막대, 인쇄용 표가 같이 쓰는 값
@@ -162,6 +173,13 @@ export function Roadmap() {
       )}
 
       <p className="said rm-said" role="status">
+        {!said && came && (
+          <>
+            <b>{came}</b>
+            <span>이전 설계는 저장한 설계에 보관</span>
+            <a href="#/me">내 정보에서 복원</a>
+          </>
+        )}
         {said === "saved" && (
           <>
             <b>설계 저장 완료</b>
@@ -293,6 +311,7 @@ export function Roadmap() {
                   narrow={narrow}
                   alert={alert}
                   onAlert={setAlert}
+                  onMoved={setMoved}
                   onPick={(el) => {
                     opener.current = el;
                     setAlert(null);
@@ -303,6 +322,9 @@ export function Roadmap() {
             </YearCol>
           ))}
         </Board>
+        <p className="sr" role="status">
+          {moved}
+        </p>
         <Sheet app={app} years={years} terms={terms} split={split} />
         <div className="rm-board-ft">
           <Button size="sm" icon="add" disabled={extra >= MAX_EXTRA} onClick={app.addSemester}>

@@ -3,7 +3,6 @@
 // 그림과 표의 숫자는 풀이가 준 학기별 과목을 담았을 때의 값을 lib의 요건 계산으로 다시 센 것이다 (autoplan-data.tsx).
 // 놓는 순서: 설계 조건 → 설계 결과(판정을 가장 크게, 계획에 담기, 졸업학점 막대) → 못 채운 요건의 원인 → 졸업요건(요건마다 막대) → 학기별 학점 → 설계 과목(학년 열 보드, 계획에 담기) → 전제.
 import "./autoplan.css";
-import { ACADEMIC_OFFICE } from "../data/hansung";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { go } from "../App";
 import { planToGraduate, type GraduationPlan, type LpSolver, type Shortfall } from "../lib/autoPlan";
@@ -13,7 +12,7 @@ import { requirementVersion } from "../lib/requirements";
 import { calIndex, REGULAR, useApp, type App } from "../state/store";
 import { CatLegend, CumulativeLine, SemesterBars, SemesterTable, TableView, YearBar } from "../ui/charts";
 import { Icon } from "../ui/icons";
-import { Board, Button, CourseRow, Empty, Note, Notes, Panel, Seg, SemBox, useNarrow, YearCol } from "../ui/kit";
+import { Board, Button, CourseRow, Empty, Note, Notes, OfficeNote, Panel, Seg, SemBox, useNarrow, YearCol } from "../ui/kit";
 import { LeadFigure, ReqCompareTable, ReqFigure } from "./autoplan-charts";
 import { CAUSE, changeOf, designView, reasonText, type DesignView } from "./autoplan-data";
 
@@ -145,9 +144,10 @@ function Term({ app, view, t, narrow, showWhy, tagFresh }: { app: App; view: Des
     <SemBox
       as="h4"
       name={t.label}
-      when={t.state === "done" ? undefined : t.calText}
       badge={
         <>
+          {/* 지난 학기의 달력은 적지 않는다. 휴학이 끼면 알 수 없다 */}
+          {t.state !== "done" && <small>{t.calText} </small>}
           {t.state === "now" ? <span className="chip-now">수강 중</span> : <small>{TERM_STATE_LABEL[t.state]}</small>}
           {over && (
             <>
@@ -349,7 +349,7 @@ function Designer() {
     if (!view || busy || leaving.current) return;
     leaving.current = true;
     app.applyPlan(view.final);
-    go("plan");
+    go("plan", "자동 설계한 과목을 담았습니다.");
   };
 
   const usedCap = used.light ? app.planInput(used.start, { light: true, keepStart: false }).capOf(used.start) : app.capOf(used.start);
@@ -574,7 +574,7 @@ function Designer() {
                 need={split.need}
                 caption={
                   <>
-                    누적 학점
+                    누적 학점{" "}
                     {view.reach && (
                       <small>
                         {view.reach.label}에 {split.need}학점 도달
@@ -637,7 +637,7 @@ function Designer() {
                   "일반선택은 과목을 정하지 않고 자유 선택 학점으로 둡니다.",
                   "비교과 포인트와 트랙별 졸업요건(졸업작품 등)은 계산에 포함하지 않습니다.",
                   ...(view.sampleCount > 0 ? [`개설 자료가 없는 트랙이라 예시 과목 ${view.sampleCount}개가 들어 있습니다.`] : []),
-                  `본 결과는 참고용이며 확정은 ${ACADEMIC_OFFICE.name}(${ACADEMIC_OFFICE.phone})에서 확인하시기 바랍니다.`,
+                  <OfficeNote key="office" />,
                 ]}
               />
             </TableView>

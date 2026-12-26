@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { AREA_LABEL, type AreaKey, type Road, type RoadBar, type RoadStop } from "../lib/roadmapData";
 import { TERM_STATE_LABEL } from "../lib/chartData";
 import { Icon } from "../ui/icons";
+import { usePrinting } from "../ui/kit";
 import { CourseName } from "../ui/words";
 
 /** 가로 그림에서 입학 칸과 졸업 칸의 폭 */
@@ -16,6 +17,22 @@ const MIN_COL = 84;
 function fit(w: number, n: number): { across: boolean; gap: number } {
   const col = (gap: number) => (w - ENDS[0] - ENDS[1] - gap * (n + 1)) / n;
   return { across: col(14) >= MIN_COL, gap: col(20) >= 100 ? 20 : 14 };
+}
+
+/** 가로 종이의 첫 쪽에서 그림이 들어가는 자리 (road.css의 zoom과 같은 값) */
+const PAPER = { w: 1000, h: 560 };
+/** 종이에 찍을 폭. 넓으면 낮아지고 좁으면 높아지므로 가장 크게 찍히는 폭을 재어 고른다 */
+function paperWidth(el: HTMLElement, n: number): number {
+  const min = ENDS[0] + ENDS[1] + 14 * (n + 1) + MIN_COL * n;
+  const size = (w: number) => {
+    el.style.setProperty("--rf-w", `${w}`);
+    return Math.min(PAPER.w / w, PAPER.h / el.offsetHeight);
+  };
+  const best = Array.from({ length: 10 }, (_, i) => min + i * 50)
+    .map((w) => ({ w, size: size(w) }))
+    .reduce((a, b) => (b.size > a.size ? b : a)).w;
+  el.style.setProperty("--rf-w", `${best}`);
+  return best;
 }
 
 type LaneKey = "t1" | "trunk" | "t2";
@@ -138,6 +155,8 @@ interface Places {
   lanes: number[];
   start: number;
   end: number;
+  /** 가로 그림의 줄 높이. 종이에서도 줄이 이 높이를 지켜야 선이 상자 가운데로 지난다 */
+  rows: string;
 }
 
 /** over: 모든 학기를 마쳤다. 졸업까지 지나온 선으로 긋는다. turn: 갈라지고 만나는 모서리의 둥글기 */
@@ -229,16 +248,18 @@ export function RoadFlow({ road }: { road: Road }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [places, setPlaces] = useState<Places | null>(null);
-  const { across, gap } = fit(width, n);
+  // 종이에는 화면 폭과 상관없이 가로 그림을 찍고 줄 사이를 줄인다. 쪽을 나누기 전에 다시 재야 해서 화면에 잠깐 놓는다
+  const paper = usePrinting();
+  const { across, gap } = paper ? { across: true, gap: 14 } : fit(width, n);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     const measure = () => {
       // 인쇄는 화면에서 잰 그림을 그대로 줄여 찍는다 (road.css)
       if (window.matchMedia("print").matches) return;
-      const w = Math.floor(el.getBoundingClientRect().width);
+      const w = paper ? paperWidth(el, n) : Math.floor(el.getBoundingClientRect().width);
       setWidth(w);
-      const { across: wide, gap: between } = fit(w, n);
+      const { across: wide, gap: between } = paper ? { across, gap } : fit(w, n);
       const of = (sel: string) => [...el.querySelectorAll<HTMLElement>(sel)];
       const o = el.getBoundingClientRect();
       /** 그림 왼쪽 위에서 잰 처음과 끝. along이면 가로로 잰다 */
@@ -262,6 +283,7 @@ export function RoadFlow({ road }: { road: Road }) {
         lanes: laneEls.map((e) => snap(center(e, !wide))),
         start: snap(start),
         end: snap(end),
+        rows: getComputedStyle(el).gridTemplateRows,
       };
       setPlaces((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     };
@@ -271,7 +293,7 @@ export function RoadFlow({ road }: { road: Road }) {
     // 글꼴이 늦게 뜨면 그림 크기는 그대로여도 상자의 자리가 달라질 수 있다
     void document.fonts?.ready.then(measure);
     return () => observer.disconnect();
-  }, [road, n, across, gap]);
+  }, [road, n, across, gap, paper]);
 
   // 지나온 곳의 끝. 졸업한 로드맵은 「지금」이 없어서 마지막 학기까지 지나온 것이다
   const now = stops.reduce((acc, s) => (s.state === "plan" ? acc : s.index), 0);
@@ -279,8 +301,8 @@ export function RoadFlow({ road }: { road: Road }) {
   const none = (l: Lane, s: RoadStop) => l.key === "trunk" && s.total === 0;
   /** 이름이 놓이는 칸. 위로 가는 가지는 줄기의 이름 자리를, 아래로 가는 가지는 제 이름 자리를 지난다. 이름은 가지의 왼쪽까지만 쓰고, 첫 학기부터 갈라지면 가지의 오른쪽에 둔다 */
   const nameSpan = (key: LaneKey): string => {
-    const cut = lanes.find((l) => l.key === (key === "trunk" ? "t1" : "t2"));
-    if (key === "t1" || !cut) return "1 / -1";
+    const cut = lanes.find((l) => l.key === (key === "t2" ? "t2" : "t1"));
+    if (!cut || (key === "t1" && !paper)) return "1 / -1";
     const from = forkOf(cut, now);
     return from === 0 ? "2 / -1" : `1 / ${from + 2}`;
   };
@@ -302,7 +324,7 @@ export function RoadFlow({ road }: { road: Road }) {
   if (across) {
     const years = Array.from({ length: Math.ceil(n / 2) }, (_, c) => stops.slice(c * 2, c * 2 + 2));
     return (
-      <div ref={box} className={`rf rf--wide ${gap < 20 ? "rf--tight" : ""}`} style={{ gridTemplateColumns: `${ENDS[0]}px repeat(${n}, minmax(0, 1fr)) ${ENDS[1]}px`, columnGap: gap, "--rf-gap": `${gap}px`, "--rf-w": width, "--rf-h": places?.h } as CSSProperties}>
+      <div ref={box} className={`rf rf--wide ${gap < 20 ? "rf--tight" : ""} ${paper ? "rf--paper" : ""}`} style={{ gridTemplateColumns: `${ENDS[0]}px repeat(${n}, minmax(0, 1fr)) ${ENDS[1]}px`, columnGap: gap, "--rf-gap": `${gap}px`, "--rf-w": width, "--rf-h": places?.h, "--rf-rows": places?.rows } as CSSProperties}>
         {!over && <i className="rf-now" style={{ gridColumn: now + 2, gridRow: `2 / ${lanes.length * 2 + 4}` }} aria-hidden="true" />}
         {lines}
         {years.map((two, c) => (
@@ -318,7 +340,7 @@ export function RoadFlow({ road }: { road: Road }) {
         {lanes.map((l, i) => (
           <section key={l.key} className="rf-lane" aria-label={l.name}>
             <i className="rf-rule" style={{ gridRow: i * 2 + 3 }} aria-hidden="true" />
-            <p className={`rf-name ${l.key === "t2" ? "is-low" : ""}`} style={{ gridColumn: nameSpan(l.key), gridRow: i * 2 + 3 }}>
+            <p className="rf-name" style={{ gridColumn: nameSpan(l.key), gridRow: i * 2 + (paper && l.key !== "trunk" && forkOf(l, now) > 0 ? 4 : 3) }}>
               <LaneName lane={l} />
             </p>
             {l.key === "trunk" && (

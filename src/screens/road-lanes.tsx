@@ -1,7 +1,7 @@
 // 로드맵 화면의 영역별 표. 가로가 학기, 세로가 영역(교양, 제1트랙, 제2트랙, 일반선택)이고 과목 하나가 막대 하나다.
 // 이수는 옅은 막대, 수강 중은 진한 막대, 계획은 흰 바탕에 점선 막대다.
-// 폭이 모자라면 영역 이름을 왼쪽에 붙여 두고 학기를 옆으로 넘기고, 핸드폰에서는 같은 내용을 영역마다 묶은 목록으로 보여 준다. 인쇄는 늘 표다 (road.css).
-import { useEffect, useRef } from "react";
+// 여덟 학기가 들어가지 않는 폭에서는 같은 내용을 영역마다 묶은 목록으로 보여 준다. 초과학기 때문에 표가 넘치면 영역 이름을 왼쪽에 붙여 두고 학기를 옆으로 넘긴다. 인쇄는 늘 표다 (road.css).
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Road, RoadBar, RoadStop } from "../lib/roadmapData";
 import { TERM_STATE_LABEL } from "../lib/chartData";
 import { Icon } from "../ui/icons";
@@ -33,6 +33,19 @@ function LaneTable({ road }: { road: Road }) {
   const { stops, areas, marks } = road;
   const box = useRef<HTMLDivElement>(null);
   const now = stops.findIndex((s) => s.state === "now");
+  /** 옆으로 넘기는 폭인지, 오른쪽에 더 있는지 */
+  const [slide, setSlide] = useState("");
+  const look = () => {
+    const el = box.current;
+    if (!el) return;
+    const left = el.scrollWidth - el.clientWidth;
+    setSlide(left <= 0 ? "" : el.scrollLeft < left - 1 ? "is-slide is-more" : "is-slide");
+  };
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(look);
+    observer.observe(box.current!);
+    return () => observer.disconnect();
+  }, []);
 
   // 옆으로 넘기는 폭이면 지금 학기의 앞 학기부터 보이게 맞춘다.
   useEffect(() => {
@@ -47,7 +60,7 @@ function LaneTable({ road }: { road: Road }) {
   const years = Array.from({ length: Math.ceil(stops.length / 2) }, (_, c) => stops.slice(c * 2, c * 2 + 2));
 
   return (
-    <div ref={box} className="rl-box" tabIndex={0} role="region" aria-label="영역별 로드맵 표">
+    <div ref={box} className={`rl-box ${slide}`} onScroll={look} tabIndex={0} role="region" aria-label="영역별 로드맵 표">
       <table className={`rl ${stops.length > 8 ? "rl--long" : ""}`} style={{ "--rl-n": stops.length } as React.CSSProperties}>
         <caption className="sr">학기별로 영역마다 놓인 과목</caption>
         <colgroup>
@@ -154,7 +167,7 @@ function LaneTable({ road }: { road: Road }) {
   );
 }
 
-/** 핸드폰의 영역별 목록. 옆으로 넘기지 않고 읽게 표의 줄을 위에서 아래로 쌓고, 표의 열(학기)은 과목 옆에 적는다 */
+/** 좁은 화면의 영역별 목록. 옆으로 넘기지 않고 읽게 표의 줄을 위에서 아래로 쌓고, 표의 열(학기)은 과목 옆에 적는다 */
 function LaneList({ road }: { road: Road }) {
   const { stops, areas, marks } = road;
   /** 요건이 채워지는 학기 */

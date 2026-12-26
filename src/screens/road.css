@@ -1,4 +1,4 @@
-/* 로드맵 화면. 이수체계도(.rf)와 영역별 표(.rl), 핸드폰의 영역별 목록(.rl-list).
+/* 로드맵 화면. 이수체계도(.rf)와 영역별 표(.rl), 좁은 화면의 영역별 목록(.rl-list).
    영역 색은 파랑(제1트랙), 보라(제2트랙), 민트(교양), 회색(일반선택)이고 영역마다 진한 글 / 채움 / 옅음 셋을 쓴다.
    상태는 같은 색의 진하기로 말한다. 이수는 옅은 카드, 수강 중은 채운 카드에 흰 글자, 계획은 흰 바탕에 점선이다. */
 .rd-panel,
@@ -298,18 +298,18 @@
   align-content: start;
   padding: 14px 0 10px;
 }
-/* 제2트랙의 트랙 이름은 아래 줄로 내린다. 이름과 학점을 한 줄에 붙여 두 트랙의 숫자를 견주기 쉽게 한다 */
-.rf--wide .is-low .rf-track {
+/* 트랙 이름은 아래 줄로 내린다. 이름과 학점을 한 줄에 붙여 두 트랙의 숫자를 견주기 쉽게 한다 */
+.rf--wide .rf-track {
   order: 1;
   width: 100%;
 }
 .rf--wide .rf-cell {
   min-height: 84px;
-  padding-bottom: 30px;
+  padding-bottom: var(--rf-low, 30px);
 }
 .rf--wide [data-lane],
 .rf--wide .rf-at {
-  margin-bottom: 30px;
+  margin-bottom: var(--rf-low, 30px);
 }
 .rf--wide .rf-met {
   position: absolute;
@@ -321,6 +321,32 @@
 .rf--tight .rf-box {
   padding: 8px 5px 9px;
   letter-spacing: -0.04em;
+}
+/* 종이에 찍을 그림. 줄 사이를 줄인다. 충족 표시가 있는 줄만 그 자리를 남긴다 */
+.rf--paper {
+  width: calc(var(--rf-w) * 1px);
+}
+.rf--paper .rf-lane {
+  --rf-low: 12px;
+}
+.rf--paper .rf-lane:has(.rf-met) {
+  --rf-low: 30px;
+}
+.rf--paper .rf-cell {
+  min-height: 0;
+  padding-top: 12px;
+}
+/* 과목이 없어도 졸업 동그라미와 그 아래 글이 들어갈 높이는 남긴다 */
+.rf--paper .rf-lane:has(.rf-at) .rf-cell {
+  min-height: 104px;
+}
+.rf--paper [data-lane],
+.rf--paper .rf-at {
+  margin-top: 12px;
+}
+.rf--paper .rf-name {
+  align-self: start;
+  padding: 10px 0 0;
 }
 .rf-sum {
   position: relative;
@@ -677,8 +703,17 @@
 .rl .rl-s {
   left: 92px;
 }
+/* 붙여 둔 이름 칸과 지나가는 과목 사이에 줄 하나, 더 있는 오른쪽 끝에는 옅은 그늘 */
+.is-slide .rl-corner,
+.is-slide .rl-s,
+.is-slide .rl-g[colspan] {
+  border-right: 1px solid var(--line);
+}
+.rl-box.is-more {
+  box-shadow: inset -16px 0 16px -16px rgba(0, 0, 0, 0.28);
+}
 
-/* ───────── 핸드폰의 영역별 목록 ───────── */
+/* ───────── 좁은 화면의 영역별 목록 ───────── */
 .rl-list {
   display: none;
 }
@@ -775,7 +810,7 @@
 }
 .rl-terms {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 6px;
   padding: 8px;
   border-radius: var(--r-box);
@@ -822,22 +857,16 @@
     gap: 4px;
     letter-spacing: -0.04em;
   }
-  /* 옆으로 넘기는 폭: 붙여 둔 이름 칸과 지나가는 과목 사이에 줄 하나 */
-  .rl--long .rl-corner,
-  .rl--long .rl-s,
-  .rl--long .rl-g[colspan] {
-    border-right: 1px solid var(--line);
-  }
 }
+/* 표 대신 영역마다 묶은 목록. 이수체계도도 이 폭부터 세로로 선다. 충족은 마름모가 아니라 글로 적으므로 설명에서도 뺀다 */
 @media (max-width: 1015px) {
-  /* 어차피 옆으로 넘기므로 칸을 넓혀 과목 이름이 덜 접히게 한다 */
-  .rl {
-    min-width: calc(176px + var(--rl-n) * 110px);
+  .rd-key .only-w,
+  .rl-box {
+    display: none;
   }
-  .rl .rl-corner,
-  .rl .rl-s,
-  .rl .rl-g[colspan] {
-    border-right: 1px solid var(--line);
+  .rl-list {
+    display: grid;
+    gap: 30px;
   }
 }
 @media (max-width: 899px) {
@@ -855,14 +884,8 @@
   .rf-none {
     padding: 7px 4px;
   }
-  /* 표 대신 영역마다 묶은 목록. 충족은 마름모가 아니라 글로 적으므로 설명에서도 뺀다 */
-  .rd-key .only-w,
-  .rl-box {
-    display: none;
-  }
-  .rl-list {
-    display: grid;
-    gap: 30px;
+  .rl-terms {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 /* 320px: 여섯 글자 낱말(커뮤니케이션)이 한 줄에 들어가게 틈과 여백을 줄인다 */
@@ -917,6 +940,7 @@
   .rd-panel .rf--wide {
     width: calc(var(--rf-w) * 1px);
     margin: 0 auto;
+    grid-template-rows: var(--rf-rows);
     zoom: min(1000 / var(--rf-w), 560 / var(--rf-h, 560));
     /* 줄이면 글자 폭이 반올림되어 줄이 하나 더 생기고 선이 상자 가운데를 벗어난다. 글자 사이를 조금 좁혀 화면과 같은 줄로 둔다 */
     letter-spacing: -0.03em;
@@ -938,8 +962,9 @@
   .rd-key {
     display: none !important;
   }
+  /* 제목 위의 빈 자리를 줄여 그림의 자리를 넓힌다 */
   .site:has(.rd-panel) .pg {
-    margin: 4pt 0 6pt;
+    margin: 0 0 6pt;
   }
   .rl-box {
     display: block;
@@ -950,9 +975,12 @@
     min-width: 0;
     zoom: 0.82;
   }
-  .rl .rl-corner,
-  .rl .rl-s,
-  .rl .rl-g[colspan] {
+  .rl-box.is-more {
+    box-shadow: none;
+  }
+  .is-slide .rl-corner,
+  .is-slide .rl-s,
+  .is-slide .rl-g[colspan] {
     border-right: 0;
   }
 }

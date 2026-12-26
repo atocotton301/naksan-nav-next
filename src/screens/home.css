@@ -86,8 +86,12 @@
 .hm-meters .meter:not(.meter--sub) .meter__num b {
   font-size: var(--fs-3);
 }
-.hm-meters .meter__name small {
-  display: inline-block;
+/* 트랙 이름이 길어 다음 줄로 내려가도 앞에 빈 자리가 남지 않는다 */
+.hm-meters .meter__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
 }
 .hm-meters .bar {
   height: 10px;
@@ -139,6 +143,11 @@
 .hm-req .tbl tr > :last-child,
 .hm-ctable tr > :last-child {
   padding-right: 0;
+}
+
+/* 핸드폰에서 접어 둔 표. 학부 이름까지 적은 묶음 머리와 긴 요건 이름은 줄을 바꾼다 */
+.hm-req .tv .tbl tbody th {
+  white-space: normal;
 }
 
 /* ───────── 미충족 요건: 줄을 누르면 채울 과목이 펼쳐진다 ───────── */
@@ -436,21 +445,27 @@
   .hm-fill__ft .btn {
     flex: 1 1 auto;
   }
-  /* 이수구분 범례는 두 칸씩 줄을 맞춘다 */
-  .hm-chart .legend {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(146px, 1fr));
-  }
-  .hm-chart .legend .legend__sum {
-    grid-column: 1 / -1;
+  /* 접어 둔 표의 버튼은 위아래로 빈 자리가 있어 제목에 붙인다 */
+  .hm-req .panel__hd {
+    margin-bottom: 4px;
   }
 }
 
-/* 가장 좁은 휴대폰: 「선택필수교양」이 가운데서 끊기지 않게 요건 표의 글자를 한 단계 줄인다 */
+/* 가장 좁은 휴대폰: 요건 표의 「선택필수교양」과 학기 표의 「114」가 가운데서 끊기지 않게 글자를 한 단계 줄인다 */
 @media (max-width: 359px) {
   .hm-req .tbl tbody th,
-  .hm-req .tbl tbody td {
+  .hm-req .tbl tbody td,
+  .hm-chart .tv .tbl :is(th, td) {
     font-size: var(--fs-1);
+  }
+  .hm-chart .tv .tbl :is(th, td) {
+    padding-left: 1px;
+    padding-right: 1px;
+    white-space: nowrap;
+  }
+  /* 숫자와 판정 글이 이어진 숫자로 읽히지 않게 띄운다 */
+  .hm-req .tv .tbl tbody td:last-child {
+    padding-left: 10px;
   }
 }
 
@@ -496,9 +511,38 @@
   .hm-meters .meter--sub .meter__name {
     padding-left: 14px;
   }
-  button.hm-lack__row {
+  /* 이번 학기 과목과 학기별 이수 현황이 쪽 끝에서 나뉘지 않게 짧은 줄은 두 칸으로 놓고 표의 줄을 조인다 */
+  .hm-lack {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+    margin: 0;
+  }
+  .hm-lack li:has(.hm-fill) {
+    grid-column: 1 / -1;
+  }
+  .hm-lack li + li {
+    border-top: 0;
+  }
+  .hm-lack .hm-lack__row {
     display: flex !important;
     min-height: 0;
+    padding: 3px 0;
+  }
+  .hm-req .tbl :is(th, td),
+  .hm-ctable :is(th, td) {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  .hm-chart .tv .tbl :is(th, td) {
+    padding-top: 3px;
+    padding-bottom: 3px;
+  }
+  .hm-req .tbl .grp th {
+    padding-top: 10px;
+  }
+  .hm-notes {
+    break-inside: avoid;
   }
   .hm-lack__row > .i {
     display: none;

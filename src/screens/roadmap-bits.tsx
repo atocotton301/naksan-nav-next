@@ -9,7 +9,7 @@ import { Hatch, r1, useUid } from "../ui/draw";
 const RING = { size: 148, r: 65, sw: 16 };
 
 /**
- * 졸업학점 고리. 기준 가운데 이수 / 수강 중 / 계획을 얼마나 놓았는지 보인다. 색과 빗금은 게이지(charts의 Gauge)와 같다.
+ * 졸업학점 고리. 기준 가운데 이수 / 수강 중 / 계획을 얼마나 놓았는지 보인다. 색과 빗금, 각진 끝과 조각 사이의 틈은 게이지(charts의 Gauge)와 같다.
  * 가운데는 배정한 비율이다. 내려서 적는다 (한 학점이라도 모자라면 100%가 되지 않게). 학점은 곁의 큰 숫자와 요약 칸이 말한다.
  */
 export function Ring({ split }: { split: CreditSplit }) {
@@ -17,13 +17,15 @@ export function Ring({ split }: { split: CreditSplit }) {
   const need = Math.max(1, split.need);
   const p = barParts(split);
   const len = 2 * Math.PI * RING.r;
-  // 긴 조각부터 겹쳐 그린다. 조각의 둥근 끝이 값보다 길어지지 않게 끝의 반지름만큼 안쪽에서 시작하고 끝낸다.
-  const cap = RING.sw / 2;
-  const layers = [
-    { kind: "plan" as const, value: p.plan, end: p.done + p.now + p.plan },
-    { kind: "now" as const, value: p.now, end: p.done + p.now },
-    { kind: "done" as const, value: p.done, end: p.done },
-  ].filter((it) => it.value > 0);
+  const parts = (["done", "now", "plan", "rest"] as const).filter((kind) => p[kind] > 0);
+  // 조각 사이의 틈. 조각이 하나면 고리를 끊지 않는다
+  const gap = parts.length > 1 ? 3 : 0;
+  let at = 0;
+  const arcs = parts.map((kind) => {
+    const from = at;
+    at += (p[kind] / need) * len;
+    return { kind, from: r1(from + gap / 2), size: r1(Math.max(1, at - from - gap)) };
+  });
   const text = `졸업학점 ${split.need}학점 가운데 배정 ${split.total}학점. 이수 ${split.done}학점, 수강 중 ${split.now}학점, 계획 ${split.plan}학점, 미배정 ${split.lack}학점.`;
   const base = { cx: RING.size / 2, cy: RING.size / 2, r: RING.r, fill: "none" } as const;
   return (
@@ -32,19 +34,18 @@ export function Ring({ split }: { split: CreditSplit }) {
         <defs>
           <Hatch id={hatch} cls="st-plan" />
         </defs>
-        <circle {...base} strokeWidth={RING.sw} className="sk-rest" />
         <g transform={`rotate(-90 ${RING.size / 2} ${RING.size / 2})`}>
-          {layers.map((it) => {
-            const dash =
-              it.end >= need ? {} : { strokeLinecap: "round" as const, strokeDasharray: `${r1(Math.max(0.1, (it.end / need) * len - cap * 2))} ${r1(len * 2)}`, strokeDashoffset: -cap };
-            return (
-              <g key={it.kind}>
-                {/* 조각 사이의 흰 틈 */}
-                <circle {...base} {...dash} strokeWidth={RING.sw + 4} className="rm-ring__gap" />
-                <circle {...base} {...dash} strokeWidth={RING.sw} className={it.kind === "plan" ? undefined : `sk-${it.kind}`} stroke={it.kind === "plan" ? `url(#${hatch})` : undefined} />
-              </g>
-            );
-          })}
+          {arcs.map((it) => (
+            <circle
+              key={it.kind}
+              {...base}
+              strokeWidth={RING.sw}
+              strokeDasharray={`${it.size} ${r1(len * 2)}`}
+              strokeDashoffset={-it.from}
+              className={it.kind === "plan" ? undefined : `sk-${it.kind}`}
+              stroke={it.kind === "plan" ? `url(#${hatch})` : undefined}
+            />
+          ))}
         </g>
       </svg>
       <p className="rm-ring__mid" aria-hidden="true">

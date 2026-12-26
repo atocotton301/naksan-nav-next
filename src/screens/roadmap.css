@@ -21,9 +21,6 @@
   width: 100%;
   height: auto;
 }
-.rm-ring__gap {
-  stroke: var(--white);
-}
 .rm-ring__mid {
   position: absolute;
   inset: 0;
@@ -73,8 +70,7 @@
 }
 .rm-sum__left {
   font-size: var(--fs-2);
-  font-weight: 700;
-  color: var(--blue);
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 .rm-sum .rm-sum__stats {
@@ -90,11 +86,6 @@
   align-items: center;
   gap: 6px;
   white-space: nowrap;
-}
-
-/* 계획의 점은 빗금 조각만으로는 모양이 흐려서 둘레를 긋는다 */
-.rm-sum .sw:has(pattern) {
-  border: 1.5px solid var(--blue);
 }
 
 /* 요건 판정 줄. 카드 바닥의 한 줄이 통째로 버튼이고 누르면 그 아래로 요건 막대가 펼쳐진다 */
@@ -122,7 +113,6 @@
   min-width: 0;
 }
 .rm-gap__name small {
-  margin-left: 4px;
   font-size: var(--fs-1);
   font-weight: 400;
   color: var(--ink-3);
@@ -311,24 +301,19 @@
 }
 .rm-plan .sem__head {
   position: relative;
-  padding: 12px 14px;
 }
-.rm-plan .crs {
-  padding-left: 14px;
-  padding-right: 14px;
-}
-.rm-plan .sem__empty {
-  padding: 2px 14px 14px;
-}
+/* 앞으로의 학기는 흰 바탕이라 이름표와 버튼이 제 색을 낸다 */
 .rm-plan .rm-todo .tag--is {
   background: var(--l-is);
 }
-.rm-plan .sem:not(.rm-todo) .btn,
-.rm-plan .sem:not(.rm-todo) .field select {
-  background-color: var(--white);
+.rm-plan .rm-todo .tag--js {
+  background: var(--l-js);
 }
-.rm-plan .sem:not(.rm-todo) .btn:hover:not(:disabled) {
-  background-color: #fafafc;
+.rm-plan .sem.rm-todo .btn {
+  background: var(--fill);
+}
+.rm-plan .sem.rm-todo .btn--soft {
+  background: var(--soft);
 }
 /* 접어 둔 학기는 한 줄이다: 「1-1 이수 6과목 … 17 / 18」. 이수구분별 과목 수는 펼쳤을 때만 보인다 */
 .rm-n {
@@ -398,7 +383,7 @@
   gap: 10px;
   width: 100%;
   min-height: 46px;
-  padding: 0 14px;
+  padding: 0 16px;
   border: 0;
   border-top: 1px solid rgba(0, 0, 0, 0.055);
   background: none;
@@ -418,53 +403,97 @@
   border-radius: 0 0 var(--r-box) var(--r-box);
   outline-offset: -2px;
 }
-/* 과목 이름과 작은 글 사이는 빈칸 한 글자가 띄운다 (화면 낭독기가 붙여 읽지 않게 넣은 빈칸) */
-.rm-plan .crs__name small,
-.rm-req .meter__name small {
-  margin-left: 0;
+/* 「수정」을 켰을 때의 과목 줄. 이름이 먼저 보이게 윗줄에는 이름만 두고 아랫줄에 학점과 옮길 학기, 줄 끝에 둥근 빼기 버튼을 둔다 */
+.rm-plan .crs:has(.crs__actions) {
+  grid-template-columns: 40px auto minmax(0, 1fr) auto;
 }
-.rm-plan .crs__name .badge {
-  margin-left: 2px;
+.rm-plan .crs:has(.crs__actions) .crs__name {
+  grid-column: 2 / 4;
 }
-/* 「수정」을 켰을 때 과목 줄 아래에 나오는 옮길 학기와 빼기, 자유 선택 학점 버튼 */
+.rm-plan .crs:has(.crs__actions) .crs__credit {
+  grid-column: 2;
+  grid-row: 2;
+}
 .rm-plan .crs__actions {
-  grid-column: 2 / -1;
-  flex-wrap: nowrap;
-  gap: 8px;
-  padding: 4px 0 6px;
+  display: contents;
 }
+/* 옮길 학기: 작은 글과 화살표만 보이고 그 위에 투명한 고르기가 덮여 있다. 누르는 높이는 40px이다 */
 .rm-move {
-  flex: 1 1 0;
-}
-.rm-plan .rm-move select {
-  min-height: 40px;
-  padding: 0 32px 0 14px;
-  border-radius: 20px;
-}
-/* 학점 늘리고 줄이기: 알약 하나를 둘로 나눈다 */
-.rm-step {
+  position: relative;
+  grid-column: 3;
+  grid-row: 2;
+  justify-self: start;
   display: inline-flex;
-  border-radius: 20px;
-  background: var(--fill);
+  align-items: center;
+  height: 26px;
+  font-size: var(--fs-1);
+  color: var(--ink-3);
 }
-.rm-plan .sem:not(.rm-todo) .rm-step {
+.rm-move:hover {
+  color: var(--ink);
+}
+.rm-move .i {
+  width: 16px;
+  height: 16px;
+}
+.rm-move select {
+  position: absolute;
+  inset: -7px -8px;
+  width: calc(100% + 16px);
+  height: 40px;
+  border: 0;
+  font-size: var(--fs-3);
+  opacity: 0;
+  cursor: pointer;
+}
+.rm-move:has(select:focus-visible) {
+  border-radius: var(--r-tag);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* 둥근 버튼: 빼기, 자유 선택 학점 줄이기와 늘리기. 보이는 동그라미는 26px이고 누르는 자리는 40px이다 */
+.rm-round {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: 0 -7px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-2);
+}
+.rm-round .i {
+  width: 26px;
+  height: 26px;
+  padding: 5px;
+  border-radius: 50%;
   background: var(--white);
 }
-.rm-plan .sem .rm-step .btn {
-  width: 52px;
+.rm-todo .rm-round .i {
+  background: var(--fill);
+}
+.rm-round:hover .i {
+  background: var(--track);
+}
+.rm-round:disabled {
+  color: var(--ink-3);
+}
+.rm-round:disabled .i {
   background: none;
 }
-.rm-plan .sem .rm-step .btn + .btn {
-  position: relative;
+.rm-del {
+  grid-column: 4;
+  grid-row: 1 / span 2;
 }
-.rm-step .btn + .btn::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 11px;
-  bottom: 11px;
-  width: 1px;
-  background: var(--track);
+.rm-step {
+  grid-column: 3 / -1;
+  grid-row: 2;
+  justify-self: end;
+  display: flex;
+  gap: 14px;
+  margin: -7px 0;
 }
 /* 보드 아래: 초과학기 */
 .rm-board-ft {
@@ -526,22 +555,6 @@
   .rm-plan--4 .yr:has(.rm-x) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  /* 열이 둘 이하면 과목 줄이 길다. 옮길 학기와 빼기를 이름과 같은 줄의 오른쪽에 둔다 */
-  .rm-plan--0 .crs:has(.crs__actions),
-  .rm-plan--1 .crs:has(.crs__actions),
-  .rm-plan--2 .crs:has(.crs__actions) {
-    grid-template-columns: 40px minmax(0, 1fr) auto auto;
-    column-gap: 12px;
-  }
-  .rm-plan--0 .crs .crs__actions,
-  .rm-plan--1 .crs .crs__actions,
-  .rm-plan--2 .crs .crs__actions {
-    grid-column: 4;
-    grid-row: 1;
-    justify-content: flex-end;
-    width: 200px;
-    padding: 0;
-  }
 }
 
 /* ───────── 과목 담기 창 ───────── */
@@ -579,7 +592,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 20px 20px 0 24px;
+  padding: 20px var(--pad) 0;
 }
 .rm-pick__head div {
   flex: 1;
@@ -597,7 +610,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  padding: 16px 20px 14px;
+  padding: 16px var(--pad) 14px;
   border-bottom: 1px solid var(--line);
 }
 /* 찾기 칸: 돋보기, 입력, 지우기 */
@@ -662,7 +675,7 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 2px 12px;
-  padding: 14px 24px 8px;
+  padding: 14px var(--pad) 8px;
   font-size: var(--fs-1);
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
@@ -677,7 +690,7 @@
   color: var(--ink);
 }
 .rm-pick__msg > * {
-  margin: 0 20px 8px;
+  margin: 0 var(--pad) 8px;
 }
 .rm-pick__msg .said {
   display: flex;
@@ -703,7 +716,7 @@
   text-underline-offset: 3px;
 }
 .rm-pick__list .empty {
-  margin: 8px 20px 20px;
+  margin: 8px var(--pad) 20px;
 }
 /* 과목 줄은 학기 칸과 같은 CourseRow다. 담기 버튼만 줄 오른쪽에 세운다. 가름선은 이름표를 비켜 과목 이름부터 긋는다 */
 .rm-pick__list .crs {
@@ -711,13 +724,13 @@
   grid-template-columns: 40px minmax(0, 1fr) auto auto;
   column-gap: 12px;
   min-height: 64px;
-  padding: 10px 20px 10px 24px;
+  padding: 10px var(--pad);
   border-top: 0;
 }
 .rm-pick__list .crs + .crs::before {
   content: "";
   position: absolute;
-  left: 76px;
+  left: calc(var(--pad) + 52px);
   right: 0;
   top: 0;
   height: 1px;
@@ -737,7 +750,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 24px;
+  margin: 0 var(--pad);
   padding: 14px 0 20px;
   border-top: 1px solid var(--line);
   font-size: var(--fs-1);
@@ -749,7 +762,7 @@
   display: flex;
   align-items: center;
   gap: 20px;
-  padding: 14px 20px calc(14px + env(safe-area-inset-bottom)) 24px;
+  padding: 14px var(--pad) calc(14px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
 }
 .rm-pick__load {
@@ -766,7 +779,6 @@
   font-variant-numeric: tabular-nums;
 }
 .rm-pick__label small {
-  margin-left: 4px;
   font-size: var(--fs-1);
   color: var(--ink-2);
 }
@@ -819,8 +831,8 @@
 }
 
 @media (max-width: 719px) {
-  /* 버튼 셋이 한 줄에 들어가게 주 버튼만 아이콘을 남긴다 */
-  .rm-acts-hd .btn:not(.btn--pri) .i {
+  /* 버튼 셋이 한 줄에 들어가게 아이콘을 뺀다 */
+  .rm-acts-hd .btn .i {
     display: none;
   }
 
@@ -851,7 +863,6 @@
   }
   .rm-gap__name small {
     display: block;
-    margin-left: 0;
   }
   .rm-gap__verdict .i {
     display: none;
@@ -914,16 +925,6 @@
   .rm-plan .yr {
     gap: 8px;
   }
-  .rm-plan .sem__head,
-  .rm-plan .sem__empty,
-  .rm-plan .crs,
-  .rm-add {
-    padding-left: 16px;
-    padding-right: 16px;
-  }
-  .rm-plan .sem__empty {
-    padding-bottom: 16px;
-  }
   .rm-board-ft .btn {
     flex: 1 1 auto;
     min-height: 44px;
@@ -942,38 +943,24 @@
     border-radius: 24px 24px 0 0;
   }
   .rm-pick__head {
-    padding: 18px 16px 0 20px;
+    padding-top: 18px;
   }
   .rm-pick__tools {
-    padding: 14px 16px 12px;
+    padding-top: 14px;
+    padding-bottom: 12px;
   }
   .rm-pick__count {
-    padding: 12px 20px 6px;
-  }
-  .rm-pick__msg > * {
-    margin: 0 16px 8px;
-  }
-  .rm-pick__list .crs {
-    column-gap: 10px;
-    padding: 10px 16px 10px 20px;
-  }
-  .rm-pick__list .crs + .crs::before {
-    left: 70px;
-  }
-  .rm-pick__more {
-    margin: 0 20px;
+    padding-top: 12px;
+    padding-bottom: 6px;
   }
   .rm-pick__ft {
     gap: 16px;
-    padding: 12px 16px calc(12px + env(safe-area-inset-bottom)) 20px;
+    padding-top: 12px;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
   }
   /* 16px보다 작은 입력 글자는 아이폰에서 화면이 확대된다 */
-  .rm-find input,
-  .rm-plan .rm-move select {
+  .rm-find input {
     font-size: var(--fs-3);
-  }
-  .rm-plan .rm-move select {
-    color: var(--ink-2);
   }
 }
 
@@ -999,11 +986,6 @@
   }
   .rm-plan .panel__hd .btn {
     padding: 0 11px;
-  }
-  .rm-plan .rm-move select {
-    padding: 0 28px 0 12px;
-    background-position: right 7px center;
-    font-size: 16px;
   }
   /* 요건 표의 판정 칸이 표 상자 밖으로 밀리지 않게 한다 */
   .rm-req .tbl tr > * {
@@ -1064,7 +1046,7 @@
     padding: 0 0 6pt;
   }
   /* 요약과 요건 표가 첫 쪽에 다 들어가게 줄을 조금 좁힌다 */
-  .rm-req .tbl tr > * {
+  .rm-req .tv .tbl tr > * {
     padding-top: 2.5pt;
     padding-bottom: 2.5pt;
   }
@@ -1084,12 +1066,17 @@
   .rm-plan > .panel__body {
     display: block;
   }
+  .rm-plan + .note-list {
+    break-before: avoid;
+    break-inside: avoid;
+  }
   .rm-sheet {
     display: table;
     table-layout: fixed;
   }
+  /* 초과학기까지 담은 계획도 맨 아래 안내까지 한 쪽에 들어가게 줄을 좁힌다 */
   .tbl.rm-sheet tr > * {
-    padding: 5pt 6pt;
+    padding: 4pt 6pt;
     border: 1px solid var(--line);
     vertical-align: top;
   }
@@ -1128,7 +1115,7 @@
     grid-template-columns: 26pt minmax(0, 1fr) auto;
     column-gap: 4pt;
     font-size: var(--fs-1);
-    line-height: 1.6;
+    line-height: 1.5;
   }
   .rm-sheet li b {
     font-weight: 700;
