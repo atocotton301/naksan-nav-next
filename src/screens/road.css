@@ -253,14 +253,17 @@
 /* 아래 줄로 내려오는 가지가 이름을 가로지르지 않게 두 줄로 접는다 */
 .rf--wide .rf-name.is-low {
   display: grid;
-  grid-template-columns: auto auto 1fr;
+  grid-template-columns: auto 1fr;
   justify-items: start;
 }
-.rf--wide .rf-name.is-low b {
-  grid-column: 1 / -1;
+.rf--wide .is-low .rf-cr {
+  grid-area: 1 / 2;
+}
+.rf--wide .is-low .rf-track {
+  grid-area: 2 / 1 / 3 / -1;
 }
 /* 가지가 이름 옆을 지나도 글이 읽히게 바탕을 깐다 */
-.rf--wide .rf-name > * {
+.rf--wide .rf-lane:not(:first-of-type) .rf-name > * {
   background: var(--white);
 }
 .rf--wide .rf-cell {

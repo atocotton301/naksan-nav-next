@@ -122,7 +122,7 @@ function Lines({ lanes, places, now, across }: { lanes: Lane[]; places: Places; 
 }
 
 /** 붙여 쓴 긴 과목 이름이 말 중간에서 끊기지 않게 줄을 바꿔도 되는 자리를 넣는다. 「안드로이드/프로그래밍」 */
-const WORDS = /(?<=[가-힣A-Za-z]{2})(?=프로그래밍|소프트웨어|네트워크|시스템|디자인|커뮤니케이션|데이터|마케팅|매니지먼트|애니메이션|포트폴리오|스튜디오|워크숍|세미나|엔지니어링|기초|설계|실습|개론)/;
+const WORDS = /(?<=[가-힣A-Za-z]{2})(?=프로그래밍|소프트웨어|네트워크|시스템|디자인|커뮤니케이션|데이터|마케팅|매니지먼트|애니메이션|포트폴리오|스튜디오|워크숍|세미나|엔지니어링|기초|설계|실습|개론|공학|응용|기법|기반|콘셉트|트랙)/;
 export function CourseName({ name }: { name: string }) {
   return (
     <>
@@ -170,7 +170,11 @@ function LaneName({ lane }: { lane: Lane }) {
   return (
     <>
       <b className={`rd-g--${lane.key === "trunk" ? "trunk" : lane.key}`}>{lane.name}</b>
-      {lane.note && <span>{lane.note}</span>}
+      {lane.note && (
+        <span className="rf-track">
+          <CourseName name={lane.note} />
+        </span>
+      )}
       <span className={`rf-cr ${lane.need !== undefined && lane.have < lane.need ? "is-lack" : ""}`}>
         {lane.have}
         {lane.need !== undefined && ` / ${lane.need}`}학점
