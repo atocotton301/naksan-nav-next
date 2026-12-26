@@ -83,7 +83,9 @@ end $$;
 /** 10분 동안 쓴 횟수를 센다. 기기, 같은 접속 주소(교실 하나가 같은 주소일 수 있어 넉넉하다), 전체의 순서로 본다 */
 create or replace function talk.count_hit(p_owner text, p_kind text) returns void language plpgsql set search_path = '' as $$
 declare
-  v_ip text := trim(split_part(coalesce(nullif(current_setting('request.headers', true), '')::json ->> 'x-forwarded-for', ''), ',', 1));
+  v_head json := nullif(current_setting('request.headers', true), '')::json;
+  -- x-forwarded-for의 앞쪽은 보내는 사람이 지어낼 수 있다. 중간 서버가 적는 cf-connecting-ip를 쓰고 없으면 맨 뒤의 것을 쓴다
+  v_ip text := trim(coalesce(v_head ->> 'cf-connecting-ip', split_part(v_head ->> 'x-forwarded-for', ',', -1), ''));
   v_net text;
   v_from timestamptz := now() - interval '10 minutes';
   v_one int := case p_kind when 'post' then 5 when 'reply' then 15 else 60 end;
@@ -127,16 +129,16 @@ begin
   then raise exception 'TALK_BAD'; end if;
 end $$;
 
-/** 답글과 공감을 달 수 있는 글인지. 예시 글은 서버에 없어서 id의 모양만 본다 */
+/** 답글과 공감을 달 수 있는 글인지. 예시 글은 서버에 없어서 id의 모양만 본다 (src/data/talkSamples.ts가 붙이는 r0, q3, rx1 꼴) */
 create or replace function talk.check_target(p_post text) returns void language plpgsql set search_path = '' as $$
 begin
-  if p_post ~ '^ex:[^:<>"\s]{1,81}:[a-z0-9]{1,8}$' then return; end if;
+  if p_post ~ '^ex:[^:<>"\s]{1,81}:[rq]x?[0-9]$' then return; end if;
   if p_post is null or not exists (select 1 from talk.posts where id = p_post) then raise exception 'TALK_GONE'; end if;
 end $$;
 
 /* ───────── 브라우저가 부르는 함수 여섯 개 ───────── */
 
-/** 창구의 글. 창구마다 새것부터 100개, 글마다 답글은 200개까지 준다. 누가 썼는지는 내 것인지만 알려 준다 */
+/** 창구의 글. 창구마다 새것부터 100개, 답글은 글마다 200개이고 모두 2,000개까지 준다. 누가 썼는지는 내 것인지만 알려 준다 */
 create or replace function public.talk_list(p_rooms text[], p_me text default null) returns json language plpgsql stable security definer set search_path = '' as $$
 declare
   v_me text := case when p_me is null then '' else talk.owner_of(p_me) end;
@@ -150,7 +152,7 @@ begin
       select * from (
         select x.*, row_number() over (partition by x.post order by x.at) as nth from talk.replies x
         where x.post in (select id from shown) or (x.post like 'ex:%' and split_part(x.post, ':', 2) = any (p_rooms))
-      ) y where nth <= 200
+      ) y where nth <= 200 order by at desc limit 2000
     ), hearts as (
       select post, count(*) as n, bool_or(owner = v_me) as mine from talk.likes
       where post in (select id from shown) or (post like 'ex:%' and split_part(post, ':', 2) = any (p_rooms))
@@ -236,6 +238,7 @@ begin
   if p_on then
     perform talk.check_target(p_post);
     perform talk.count_hit(v_me, 'like');
+    if (select count(*) from talk.likes) >= 200000 then raise exception 'TALK_FULL'; end if;
     insert into talk.likes (post, owner) values (p_post, v_me) on conflict do nothing;
   else
     delete from talk.likes where post = p_post and owner = v_me;
@@ -248,9 +251,12 @@ create or replace function public.talk_remove(p_me text, p_id text) returns void
 declare
   v_me text := talk.owner_of(p_me);
 begin
-  if exists (select 1 from talk.posts where id = p_id and owner <> v_me) or exists (select 1 from talk.replies where id = p_id and owner <> v_me) then raise exception 'TALK_BAD'; end if;
+  -- 내 것부터 지운다. 남이 내 글의 id로 답글을 올려 두어도 내 글은 지울 수 있어야 한다
   delete from talk.posts where id = p_id and owner = v_me;
+  if found then return; end if;
   delete from talk.replies where id = p_id and owner = v_me;
+  if found then return; end if;
+  if exists (select 1 from talk.posts where id = p_id) or exists (select 1 from talk.replies where id = p_id) then raise exception 'TALK_BAD'; end if;
 end $$;
 
 /** 이 기기로 올린 글, 답글, 공감을 모두 지운다 (내 정보의 「자료 지우기」) */
