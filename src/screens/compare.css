@@ -66,6 +66,13 @@
 }
 
 /* ───────── 비교 조건: 조건 띠는 공용 .query. 아래는 계산 기준 (학생 띠와 같은 이름-값 꼴) ───────── */
+/* 고른 칸은 두 줄이고 안 고른 칸은 한 줄이다. 이름과 칸의 윗줄, 높이를 맞춘다 */
+.cp-cond .query {
+  align-items: flex-start;
+}
+.cp-cond .tp {
+  min-height: 60px;
+}
 .cp-facts {
   display: flex;
   flex-wrap: wrap;

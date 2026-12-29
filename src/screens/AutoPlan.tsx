@@ -9,6 +9,7 @@ import { planToGraduate, type GraduationPlan, type LpSolver, type Shortfall } fr
 import { catTotals, creditSplit, TERM_STATE_LABEL, type TermDatum } from "../lib/chartData";
 import { loadSolver, resetSolver } from "../lib/highsSolver";
 import { requirementVersion } from "../lib/requirements";
+import { AWAY_LABEL, isAbroad } from "../lib/termPlan";
 import { calIndex, REGULAR, useApp, type App } from "../state/store";
 import { CatLegend, CumulativeLine, SemesterBars, SemesterTable, TableView, YearBar } from "../ui/charts";
 import { Icon } from "../ui/icons";
@@ -132,7 +133,8 @@ const emptyText = (state: TermDatum["state"]) => (state === "done" ? "이수 과
  */
 function Term({ app, view, t, narrow, showWhy, tagFresh }: { app: App; view: DesignView; t: TermDatum; narrow: boolean; showWhy: boolean; tagFresh: boolean }) {
   const designed = view.designed.has(t.index);
-  const list = view.after.coursesOf(t.index);
+  const list = view.after.mainOf(t.index);
+  const abroad = t.away?.kind === "exchange";
   const reasons = view.final.reasons;
   const change = new Map(designed ? list.map((c) => [c.id, changeOf(app, t.index, c.id)] as const) : []);
   const count = (kind: "new" | "moved") => [...change.values()].filter((c) => c.kind === kind).length;
@@ -140,7 +142,7 @@ function Term({ app, view, t, narrow, showWhy, tagFresh }: { app: App; view: Des
   const shifted = count("moved");
   const mixed = fresh > 0 && fresh < list.length;
   // 담아 둔 과목을 그대로 두어 한도를 넘는 학기. 학업계획의 학기 칸과 같은 글로 알린다.
-  const over = t.total > t.cap;
+  const over = !abroad && t.load > t.cap;
   return (
     <SemBox
       as="h4"
@@ -163,8 +165,9 @@ function Term({ app, view, t, narrow, showWhy, tagFresh }: { app: App; view: Des
       }
       credit={
         <>
-          <b className={over ? "au-over" : undefined}>{t.total}</b> / {t.cap}
-          <span className="sr">학점</span>
+          <b className={over ? "au-over" : undefined}>{t.load}</b>
+          {abroad ? "학점" : ` / ${t.cap}`}
+          {!abroad && <span className="sr">학점</span>}
         </>
       }
       agg={
@@ -179,7 +182,7 @@ function Term({ app, view, t, narrow, showWhy, tagFresh }: { app: App; view: Des
       foldable={narrow}
       defaultOpen={designed}
     >
-      {list.length === 0 && t.free === 0 ? (
+      {list.length === 0 && t.total === 0 ? (
         <p className="sem__empty">{emptyText(t.state)}</p>
       ) : (
         <ul className="sem__list">
@@ -238,6 +241,47 @@ function Term({ app, view, t, narrow, showWhy, tagFresh }: { app: App; view: Des
               }
             />
           )}
+          {/* 설계가 건드리지 않는 일정. 학업계획에서 넣은 그대로다 */}
+          {t.away && (
+            <CourseRow
+              category="일반선택"
+              name={AWAY_LABEL[t.away.kind]}
+              credits={t.away.credits}
+              badges={
+                <>
+                  {" "}
+                  <small>{t.state === "done" ? "인정" : "인정 예정"}</small>
+                </>
+              }
+            />
+          )}
+          {view.after.seasonOf(t.index).map((c) => (
+            <CourseRow
+              key={c.id}
+              category={c.category}
+              name={c.name}
+              credits={c.credits}
+              badges={
+                <>
+                  {" "}
+                  <small>{t.season?.name}</small>
+                </>
+              }
+            />
+          ))}
+          {t.season && t.season.free > 0 && (
+            <CourseRow
+              category="일반선택"
+              name="자유 선택"
+              credits={t.season.free}
+              badges={
+                <>
+                  {" "}
+                  <small>{t.season.name}</small>
+                </>
+              }
+            />
+          )}
         </ul>
       )}
     </SemBox>
@@ -266,7 +310,7 @@ function Designer() {
   const [keep, setKeep] = useState(true);
   const starts = Array.from({ length: Math.max(0, REGULAR - saved.current) }, (_, k) => saved.current + k);
   const start = Math.min(Math.max(picked, saved.current), REGULAR - 1);
-  const startCount = app.coursesOf(start).length;
+  const startCount = isAbroad(plans[start]) ? 0 : app.mainOf(start).length;
   const draft: Cond = { start, light, keepStart: keep && startCount > 0 };
   const cap = app.capOf(start);
   // 줄인 학점은 스토어가 정한 값을 그대로 읽는다.
@@ -406,6 +450,7 @@ function Designer() {
               {starts.map((i) => (
                 <option key={i} value={i}>
                   {labelOf(i)} · {calOf(i).year}년 {calOf(i).term}학기{i === saved.current ? " (수강 중)" : ""}
+                  {isAbroad(plans[i]) ? " (교환학생)" : ""}
                 </option>
               ))}
             </select>

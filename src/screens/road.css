@@ -284,6 +284,12 @@
   font-weight: 700;
   color: var(--blue);
 }
+.rf--wide .rf-term small {
+  display: block;
+  font-size: var(--fs-1);
+  line-height: 1.35;
+  white-space: normal;
+}
 /* 줄 사이의 옅은 선. 이름은 가지 앞까지만 차지하므로 선을 따로 긋는다 */
 .rf-rule {
   grid-column: 1 / -1;
@@ -431,6 +437,30 @@
   background: var(--bg);
   font-size: var(--fs-1);
   color: var(--ink-3);
+}
+/* 학기 사이에 낀 휴학. 학기 이름 줄과 같은 폭이고 속이 비어 있다 */
+.rf-rest {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  grid-column: 1 / -1;
+  min-height: 36px;
+  margin-bottom: 28px;
+  padding: 0 13px;
+  border: 1px dashed var(--ink-3);
+  border-radius: var(--r-ctl);
+  background: var(--white);
+  font-size: var(--fs-1);
+  color: var(--ink-2);
+}
+.rf-rest b {
+  font-weight: 700;
+  color: var(--ink);
+}
+.rf-rest span {
+  margin-left: auto;
 }
 .rf--tall .rf-term > b {
   font-size: var(--fs-2);

@@ -4,6 +4,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { AREA_LABEL, type AreaKey, type Road, type RoadBar, type RoadStop } from "../lib/roadmapData";
 import { TERM_STATE_LABEL } from "../lib/chartData";
+import { AWAY_LABEL, REST_LABEL } from "../lib/termPlan";
 import { Icon } from "../ui/icons";
 import { usePrinting } from "../ui/kit";
 import { CourseName } from "../ui/words";
@@ -196,6 +197,13 @@ function Lines({ lanes, places, now, over, across, turn }: { lanes: Lane[]; plac
 
 const longName = (s: RoadStop) => (s.extra ? s.label : `${Math.floor(s.index / 2) + 1}학년 ${(s.index % 2) + 1}학기`);
 
+/** 쉬는 동안의 달력. 「2028-1 ~ 2028-2」 */
+function restSpan(s: RoadStop, n: number): string {
+  const back = s.year * 2 + s.term - 1;
+  const [from, to] = [back - n, back - 1].map((x) => `${Math.floor(x / 2)}-${(x % 2) + 1}`);
+  return n === 1 ? to! : `${from} ~ ${to}`;
+}
+
 /** 한 학기, 한 줄에 놓인 상자들과 충족 표시. 충족은 상자 바로 아래에 붙고 상자의 가운데(선의 자리)를 밀지 않는다 */
 function Cell({ lane, stop, showNone }: { lane: Lane; stop: RoadStop; showNone: boolean }) {
   const boxes = lane.cells[stop.index]!;
@@ -335,6 +343,8 @@ export function RoadFlow({ road }: { road: Road }) {
         {stops.map((s) => (
           <p key={s.index} data-term className={`rf-term ${s.state === "now" ? "is-now" : ""}`} style={{ gridColumn: s.index + 2, gridRow: 2 }}>
             <b>{s.short}</b> {TERM_STATE_LABEL[s.state]}
+            {s.rest && <small> {REST_LABEL[s.rest.kind]} {s.rest.n}학기 뒤</small>}
+            {s.away && <small> {AWAY_LABEL[s.away.kind]}</small>}
           </p>
         ))}
         {lanes.map((l, i) => (
@@ -399,8 +409,18 @@ export function RoadFlow({ road }: { road: Road }) {
       <ol className="rf-rows">
         {stops.map((s) => (
           <li key={s.index} className={`rf-row ${s.state === "now" ? "is-now" : ""}`}>
+            {s.rest && (
+              <p className="rf-rest">
+                <Icon name="pause" />
+                <b>
+                  {REST_LABEL[s.rest.kind]} {s.rest.n}학기
+                </b>
+                <span>{restSpan(s, s.rest.n)}</span>
+              </p>
+            )}
             <p className="rf-term" data-term>
               <b>{longName(s)}</b> {TERM_STATE_LABEL[s.state]}
+              {s.away && ` · ${AWAY_LABEL[s.away.kind]}`}
               <span>
                 <b>{s.total}</b>학점
               </span>

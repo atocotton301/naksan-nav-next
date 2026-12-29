@@ -6,6 +6,7 @@ import { useMemo } from "react";
 import { normName } from "../data/hansung";
 import type { PlannedSemester } from "../lib/autoPlan";
 import { CATS, catOf, type CatKey, type YearDatum } from "../lib/chartData";
+import { AWAY_LABEL, isAbroad } from "../lib/termPlan";
 import { anchorOf, type TrackCase } from "../lib/trackSwitch";
 import { REGULAR, useApp } from "../state/store";
 import type { Course } from "../types";
@@ -53,8 +54,12 @@ export function PlanBoards({
   onlyDiff: boolean;
   onOnlyDiff: (on: boolean) => void;
 }) {
-  const { saved, labelOf, calOf } = useApp();
+  const { saved, plans, labelOf, calOf, capOf } = useApp();
   const start = saved.current;
+  /** 앞으로 갈 교환학생 학기. 어느 트랙이든 같아서 과목 없이 한 줄로 둔다 */
+  const abroad = plans.flatMap((p, i) => (i >= start && isAbroad(p) ? [i] : []));
+  /** 교환학생이나 학점교류로 인정받을 학점. 설계가 쓰는 한도에서는 빠져 있다 */
+  const awayAt = (i: number) => plans[i]?.away?.credits ?? 0;
   const narrow = useNarrow();
   const wide = useMedia("(min-width: 1200px)");
   const printing = usePrinting();
@@ -102,10 +107,10 @@ export function PlanBoards({
   const cellsOf = (c: TrackCase): Cell[] => {
     const own = c.final.semesters.map((s) => s.semester);
     const extra = basis && !c.current ? basis.final.semesters.map((s) => s.semester).filter((i) => !own.includes(i)) : [];
-    return [...own, ...extra]
+    return [...own, ...extra, ...abroad]
       .sort((a, b) => a - b)
       .map((i) => cellOf(c, i))
-      .filter((cell) => cell.s || cell.dropped.length > 0);
+      .filter((cell) => cell.s || cell.dropped.length > 0 || abroad.includes(cell.semester));
   };
 
   /** 학년 묶음. 초과학기는 맨 뒤에 한 묶음이다 (공용 보드와 같은 약속) */
@@ -122,9 +127,11 @@ export function PlanBoards({
       const credits = zeroCats();
       const planned = zeroCats();
       for (const cell of g.cells) {
-        if (!cell.s) continue;
         // 지금 학기는 수강 중이라 채운 막대, 그 뒤 학기는 계획이라 옅은 막대다.
         const later = cell.semester > start;
+        credits.is += awayAt(cell.semester);
+        if (later) planned.is += awayAt(cell.semester);
+        if (!cell.s) continue;
         for (const { course } of cell.items) {
           const k = catOf(course.category).key;
           credits[k] += course.credits;
@@ -133,8 +140,8 @@ export function PlanBoards({
         credits.is += cell.s.free;
         if (later) planned.is += cell.s.free;
       }
-      const total = g.cells.reduce((acc, cell) => acc + (cell.s ? cell.s.credits + cell.s.free : 0), 0);
-      const cap = g.cells.reduce((acc, cell) => acc + (cell.s?.cap ?? 0), 0);
+      const total = g.cells.reduce((acc, cell) => acc + awayAt(cell.semester) + (cell.s ? cell.s.credits + cell.s.free : 0), 0);
+      const cap = g.cells.reduce((acc, cell) => acc + (cell.s ? cell.s.cap + awayAt(cell.semester) : abroad.includes(cell.semester) ? capOf(cell.semester) : 0), 0);
       const datum: YearDatum = { key, title: g.title, terms: [], credits, planned, total, load: total, cap, season: 0, extra: g.extra };
       return { ...g, key, datum };
     });
@@ -164,6 +171,29 @@ export function PlanBoards({
         </ul>
       </div>
     );
+    const away = plans[semester]?.away;
+    if (away?.kind === "exchange")
+      return (
+        <SemBox
+          key={semester}
+          as="h4"
+          name={name}
+          badge={
+            <small>
+              {calOf(semester).year}년 {calOf(semester).term}학기
+            </small>
+          }
+          credit={
+            <>
+              <b>{away.credits}</b>학점
+            </>
+          }
+          foldable={narrow}
+          className={row}
+        >
+          <p className="sem__empty">교환학생. 본교 과목을 배정하지 않습니다.</p>
+        </SemBox>
+      );
     if (!s)
       return (
         <SemBox key={semester} as="h4" name={name} foot={drop} foldable={narrow} className={row}>
@@ -195,7 +225,7 @@ export function PlanBoards({
         }
         credit={
           <>
-            <b>{credits}</b> / {s.cap}
+            <b>{credits + awayAt(semester)}</b> / {s.cap + awayAt(semester)}
             <span className="sr">학점</span>
           </>
         }
@@ -218,7 +248,7 @@ export function PlanBoards({
         foot={drop}
         className={row}
       >
-        {(visible.length > 0 || showFree) && (
+        {(visible.length > 0 || showFree || (away && !hiding)) && (
           <ul className="sem__list">
             {visible.map(({ course, kind, from }) => (
               <CourseRow
@@ -237,6 +267,7 @@ export function PlanBoards({
               />
             ))}
             {showFree && <CourseRow category="일반선택" name="자유 선택" credits={s.free} badges={<small>과목 미지정</small>} />}
+            {away && !hiding && <CourseRow category="일반선택" name={AWAY_LABEL[away.kind]} credits={away.credits} badges={<small>인정 예정</small>} />}
           </ul>
         )}
         {visible.length === 0 && !showFree && !drop && <p className="sem__empty">{hiding ? "달라지는 과목 없음" : "배정 과목 없음"}</p>}
