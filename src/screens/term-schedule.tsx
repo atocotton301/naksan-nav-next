@@ -5,7 +5,7 @@ import "./term-schedule.css";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { requirementItems, TERM_STATE_LABEL, verdictCounts } from "../lib/chartData";
 import { planView, REGULAR, type PlanView } from "../lib/planView";
-import { AWAY_LABEL, emptyTerm, isAbroad, isFilled, isOwn, PLACE_MAX, REST_KINDS, REST_LABEL, REST_MAX, SEASON_MAX, seasonName, type Away, type AwayKind, type Rest, type RestKind, type SemesterPlan } from "../lib/termPlan";
+import { AWAY_LABEL, emptyTerm, isAbroad, isFilled, isOwn, PLACE_MAX, REST_KINDS, REST_LABEL, REST_MAX, restParts, SEASON_MAX, seasonName, type Away, type AwayKind, type Rest, type RestKind, type SemesterPlan } from "../lib/termPlan";
 import { AWAY_MAX, RULES, scheduleIssues, type Issue } from "../lib/termRules";
 import { calFrom, calIndex, MAX_EXTRA, upcomingCalendar, type App } from "../state/store";
 import { TableView } from "../ui/charts";
@@ -91,7 +91,8 @@ interface Cell {
   /** 달력 학기 (연도 × 2 + 학기 - 1) */
   slot: number;
   span: 1 | 2;
-  rest?: Rest;
+  /** 휴학 한 가지와 시작하는 달력 학기 */
+  rest?: { n: number; kind: RestKind; from: number };
   /** 해를 넘겨 이어지는 휴학 */
   more?: boolean;
 }
@@ -101,11 +102,14 @@ function flowOf(app: App): { year: number; cells: Cell[] }[] {
   const cells: Cell[] = [];
   app.plans.forEach((p, at) => {
     const slot = calIndex(app.calOf(at));
-    const n = at > 0 ? (p.rest?.n ?? 0) : 0;
-    for (let s = slot - n; s < slot; s++) {
-      const last = cells[cells.length - 1];
-      if (s > slot - n && s % 2 === 1 && last) last.span = 2;
-      else cells.push({ at, slot: s, span: 1, rest: p.rest, more: s > slot - n });
+    let from = slot - (p.rest?.n ?? 0);
+    for (const part of p.rest && at > 0 ? restParts(p.rest) : []) {
+      for (let s = from; s < from + part.n; s++) {
+        const last = cells[cells.length - 1];
+        if (s > from && s % 2 === 1 && last) last.span = 2;
+        else cells.push({ at, slot: s, span: 1, rest: { ...part, from }, more: s > from });
+      }
+      from += part.n;
     }
     cells.push({ at, slot, span: 1 });
   });
@@ -293,7 +297,6 @@ function FlowCell({ app, c, off, warn, onOpen }: { app: App; c: Cell; off: boole
     </span>
   );
   if (c.rest) {
-    const from = calIndex(app.calOf(c.at)) - c.rest.n;
     return (
       <li className="ts-cell is-rest" style={col}>
         <b>
@@ -312,7 +315,7 @@ function FlowCell({ app, c, off, warn, onOpen }: { app: App; c: Cell; off: boole
           )}
           {!p.away && !c.more && alert}
         </span>
-        <button type="button" aria-haspopup="dialog" aria-label={`${REST_LABEL[c.rest.kind]} ${calText(from)}부터 ${c.rest.n}개 학기, 수정`} onClick={(e) => onOpen({ kind: "rest", at: c.at, edit: true }, e.currentTarget)} />
+        <button type="button" aria-haspopup="dialog" aria-label={`${REST_LABEL[c.rest.kind]} ${calText(c.rest.from)}부터 ${c.rest.n}개 학기, 수정`} onClick={(e) => onOpen({ kind: "rest", at: c.at, edit: true }, e.currentTarget)} />
       </li>
     );
   }
@@ -437,7 +440,11 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
   });
   const [kind, setKind] = useState(form.kind);
   const [restKind, setRestKind] = useState<RestKind>(old.rest?.rest.kind ?? "leave");
-  const [n, setN] = useState(old.rest?.rest.n ?? form.past ?? 1);
+  const [n1, setN1] = useState(old.rest ? restParts(old.rest.rest)[0]!.n : (form.past ?? 1));
+  // 복학하지 않고 이어서 쉬는 다른 휴학
+  const [thenKind, setThenKind] = useState<RestKind | "">(old.rest?.rest.then?.kind ?? "");
+  const [n2, setN2] = useState(old.rest?.rest.then?.n ?? 1);
+  const n = n1 + (thenKind ? n2 : 0);
   const [spotKey, setSpotKey] = useState(() => {
     const at = Math.max(1, form.at ?? current + 1);
     if (!app.saved.anchor) return `n${at}`;
@@ -468,7 +475,7 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
   const next = useMemo<Next | null>(() => {
     const none = { courses: 0, free: 0 };
     if (kind === "rest" && spot) {
-      const rest = { n, kind: restKind };
+      const rest: Rest = { n, kind: restKind, ...(thenKind && { then: { n: n2, kind: thenKind } }) };
       return {
         plans: restBase.map((p, i) => (i === spot.at ? { ...p, rest } : p)),
         now: app.saved.anchor ? spot.now : undefined,
@@ -529,7 +536,7 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
       return { plans: all, touched: [], rows: [{ label: "추가할 학기", value: `${calText(calIndex(view.calOf(plans.length)))} ${view.labelOf(plans.length)}` }], lost: none, save: app.addSemester };
     }
     return null;
-  }, [app, kind, spot, n, restKind, restBase, terms, credits, place, seasonAt, free, extras, form, old, plans, current, labelOf]);
+  }, [app, kind, spot, n, n2, restKind, thenKind, restBase, terms, credits, place, seasonAt, free, extras, form, old, plans, current, labelOf]);
 
   const seen = useMemo(() => {
     if (!next) return null;
@@ -579,8 +586,9 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
       {more}
     </div>
   );
+  const rests = thenKind ? [restKind, thenKind] : [restKind];
   const rule = RULES.find((r) =>
-    kind === "rest" ? (restKind === "care" || restKind === "startup" ? r.topic.startsWith("출산") : restKind !== "army" && r.topic === "일반휴학") : kind !== null && r.topic === kindOf(kind).name,
+    kind === "rest" ? (rests.some((k) => k === "care" || k === "startup") ? r.topic.startsWith("출산") : rests.some((k) => k !== "army") && r.topic === "일반휴학") : kind !== null && r.topic === kindOf(kind).name,
   );
 
   return (
@@ -636,7 +644,14 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
         {kind === "rest" && (
           <div className="ts-form">
             {field("rk", "휴학 종류", (key) => (
-              <select id={key} value={restKind} onChange={(e) => setRestKind(e.target.value as RestKind)}>
+              <select
+                id={key}
+                value={restKind}
+                onChange={(e) => {
+                  setRestKind(e.target.value as RestKind);
+                  if (e.target.value === thenKind) setThenKind("");
+                }}
+              >
                 {REST_KINDS.map((k) => (
                   <option key={k} value={k}>
                     {REST_LABEL[k]}
@@ -645,14 +660,44 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
               </select>
             ))}
             {field("rn", "쉬는 학기 수", (key) => (
-              <select id={key} value={n} onChange={(e) => setN(Number(e.target.value))}>
-                {upTo(1, REST_MAX).map((k) => (
+              <select id={key} value={n1} onChange={(e) => setN1(Number(e.target.value))}>
+                {upTo(1, REST_MAX - (n - n1)).map((k) => (
                   <option key={k} value={k}>
                     {k}개 학기
                   </option>
                 ))}
               </select>
             ))}
+            <div className={thenKind ? undefined : "ts-wide"}>
+              {field("rk2", "이어서 쉬는 휴학 (선택)", (key) => (
+                <select
+                  id={key}
+                  value={thenKind}
+                  onChange={(e) => {
+                    setThenKind(e.target.value as RestKind | "");
+                    setN1(Math.min(n1, REST_MAX - 1));
+                    setN2(1);
+                  }}
+                >
+                  <option value="">없음</option>
+                  {REST_KINDS.filter((k) => k !== restKind).map((k) => (
+                    <option key={k} value={k}>
+                      {REST_LABEL[k]}
+                    </option>
+                  ))}
+                </select>
+              ))}
+            </div>
+            {thenKind &&
+              field("rn2", "이어서 쉬는 학기 수", (key) => (
+                <select id={key} value={n2} onChange={(e) => setN2(Number(e.target.value))}>
+                  {upTo(1, REST_MAX - n1).map((k) => (
+                    <option key={k} value={k}>
+                      {k}개 학기
+                    </option>
+                  ))}
+                </select>
+              ))}
             <div className="ts-wide">
               {field("rs", "시작하는 학기", (key) => (
                 <select id={key} value={spot?.key} onChange={(e) => setSpotKey(e.target.value)}>

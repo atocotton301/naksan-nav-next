@@ -7,10 +7,19 @@ export const REST_LABEL: Record<RestKind, string> = { leave: "일반휴학", arm
 export const REST_KINDS = Object.keys(REST_LABEL) as RestKind[];
 /** 이 학기를 시작하기 바로 전에 쉬는 학기 */
 export interface Rest {
+  /** 쉬는 학기를 모두 더한 수 */
   n: number;
   kind: RestKind;
+  /** 복학하지 않고 이어서 쉬는 다른 휴학 (군휴학 뒤의 일반휴학 등). 그 학기 수도 n에 들어 있다 */
+  then?: { n: number; kind: RestKind };
 }
-/** 한 자리에 이어서 넣을 수 있는 휴학 학기 수 */
+/** 휴학을 종류마다 나눈다 */
+export const restParts = ({ n, kind, then }: Rest): { n: number; kind: RestKind }[] => (then ? [{ n: n - then.n, kind }, then] : [{ n, kind }]);
+export const restText = (rest: Rest) =>
+  restParts(rest)
+    .map((x) => `${REST_LABEL[x.kind]} ${x.n}학기`)
+    .join(" + ");
+/** 한 자리에 이어서 넣을 수 있는 휴학 학기 수 (두 가지를 이으면 더한 수) */
 export const REST_MAX = 8;
 
 /** exchange: 해외 교환학생. 그 학기에는 본교 과목을 듣지 않는다 · domestic: 국내 대학 학점교류. 본교 과목과 함께 듣는다 */

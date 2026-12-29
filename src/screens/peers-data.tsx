@@ -6,7 +6,7 @@ import { REGULAR } from "../lib/planView";
 import type { AreaKey, Road, RoadBar, RoadStop } from "../lib/roadmapData";
 import { closeness, decodeShare, encodeShare, entryText as entryName, pairRoads, roadOfShare, viewOfShare, type RoadPair, type SharedRoadmap } from "../lib/share";
 import { privateText } from "../lib/talk";
-import { AWAY_LABEL, REST_LABEL, type AwayKind, type SemesterPlan } from "../lib/termPlan";
+import { AWAY_LABEL, restText, type AwayKind, type SemesterPlan } from "../lib/termPlan";
 import { clean } from "../lib/text";
 import { trackOf, type App } from "../state/store";
 import type { Category, Course, Student, TrackRef } from "../types";
@@ -90,7 +90,7 @@ const EVENT_ICON: Record<TermEvent["kind"], IconName> = { rest: "pause", exchang
 
 /** 그 학기의 일정. 휴학은 이 학기 바로 앞에, 계절학기는 바로 뒤에 붙는다 */
 export const eventsOf = (s: RoadStop | undefined): TermEvent[] => [
-  ...(s?.rest ? [{ kind: "rest" as const, text: `${REST_LABEL[s.rest.kind]} ${s.rest.n}학기 뒤 복학` }] : []),
+  ...(s?.rest ? [{ kind: "rest" as const, text: `${restText(s.rest)} 뒤 복학` }] : []),
   ...(s?.away ? [{ kind: s.away.kind, text: `${AWAY_LABEL[s.away.kind]} ${s.away.credits}학점` }] : []),
   ...(s?.season?.credits ? [{ kind: "season" as const, text: `${s.season.name} ${s.season.credits}학점` }] : []),
 ];
@@ -98,7 +98,7 @@ export const eventsOf = (s: RoadStop | undefined): TermEvent[] => [
 /** 로드맵 하나의 일정. 어느 학기인지 함께 적는다 */
 export const scheduleOf = (road: Road): TermEvent[] =>
   road.stops.flatMap((s) => [
-    ...(s.rest ? [{ kind: "rest" as const, text: `${s.short} 앞 ${REST_LABEL[s.rest.kind]} ${s.rest.n}학기` }] : []),
+    ...(s.rest ? [{ kind: "rest" as const, text: `${s.short} 앞 ${restText(s.rest)}` }] : []),
     ...(s.away ? [{ kind: s.away.kind, text: `${s.short} ${AWAY_LABEL[s.away.kind]}` }] : []),
     ...(s.season?.credits ? [{ kind: "season" as const, text: `${s.short} 뒤 ${s.season.name}` }] : []),
   ]);

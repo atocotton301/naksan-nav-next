@@ -3,7 +3,7 @@
 import { withTopic } from "./josa";
 import type { PlanView } from "./planView";
 import { REQ } from "./requirements";
-import { AWAY_LABEL, isAbroad, REST_LABEL, SEASON_MAX, type RestKind } from "./termPlan";
+import { AWAY_LABEL, isAbroad, REST_LABEL, restParts, SEASON_MAX, type RestKind } from "./termPlan";
 
 /** 통틀어 쉴 수 있는 학기 수. 군휴학은 의무복무기간이라 세지 않고, 질병휴학은 일반휴학에 든다 */
 const REST_TOTAL: Partial<Record<RestKind, number>> = { leave: 6, care: 4, startup: 4 };
@@ -47,14 +47,14 @@ export function scheduleIssues(app: PlanView, soon = Infinity): Issue[] {
   let outside = 0;
   plans.forEach((p, i) => {
     const say = (text: string) => out.push({ semester: i, text });
-    if (p.rest && i > 0) {
-      const { kind, n } = p.rest;
+    for (const { kind, n } of p.rest && i > 0 ? restParts(p.rest) : []) {
       // 질병휴학은 일반휴학의 한 갈래라 함께 센다
       const group: RestKind = kind === "sick" ? "leave" : kind;
       rested[group] = (rested[group] ?? 0) + n;
+      if (!later(i, p.rest!.n)) continue;
       const most = REST_TOTAL[group];
-      if (later(i, n) && most && rested[group]! > most) say(`${withTopic(REST_LABEL[group])} 통틀어 ${most}학기까지입니다. 지금 ${rested[group]}학기입니다.`);
-      if (later(i, n) && kind === "leave" && i === 1) say("입학한 해에는 일반휴학을 할 수 없습니다.");
+      if (most && rested[group]! > most) say(`${withTopic(REST_LABEL[group])} 통틀어 ${most}학기까지입니다. 지금 ${rested[group]}학기입니다.`);
+      if (kind === "leave" && i === 1) say("입학한 해에는 일반휴학을 할 수 없습니다.");
     }
     if (!p.away) return;
     outside += p.away.credits;

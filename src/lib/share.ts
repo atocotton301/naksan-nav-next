@@ -115,7 +115,7 @@ export function encodeShare(s: SharedRoadmap): string {
   // 한도, 휴학, 교환학생, 계절학기가 있는 학기만 맨 뒤에 따로 적는다. 없으면 예전 주소와 똑같다
   const more = s.plans.flatMap((p, i) =>
     p.cap || p.rest || p.away || p.season
-      ? [[i, p.cap ?? 0, p.rest ? [p.rest.n, REST_KINDS.indexOf(p.rest.kind)] : 0, p.away ? [AWAYS.indexOf(p.away.kind), p.away.credits] : 0, p.season ? [p.season.free, ...p.season.courseIds.map(pack)] : 0]]
+      ? [[i, p.cap ?? 0, p.rest ? [p.rest.n, REST_KINDS.indexOf(p.rest.kind), ...(p.rest.then ? [p.rest.then.n, REST_KINDS.indexOf(p.rest.then.kind)] : [])] : 0, p.away ? [AWAYS.indexOf(p.away.kind), p.away.credits] : 0, p.season ? [p.season.free, ...p.season.courseIds.map(pack)] : 0]]
       : [],
   );
   const extra = s.extra.map((e) => (e.category ? [e.name, e.credits, CATEGORIES.indexOf(e.category), e.trackSlot ?? 0, e.group ?? ""] : [e.name, e.credits]));
@@ -157,6 +157,10 @@ export function decodeShare(code: string): SharedRoadmap | null {
       if (Array.isArray(rest)) {
         if (!int(rest[0], 1, REST_MAX) || !int(rest[1], 0, REST_KINDS.length - 1)) return null;
         p.rest = { n: rest[0], kind: REST_KINDS[rest[1]]! };
+        if (rest.length > 2) {
+          if (!int(rest[2], 1, rest[0] - 1) || !int(rest[3], 0, REST_KINDS.length - 1) || rest[3] === rest[1]) return null;
+          p.rest.then = { n: rest[2], kind: REST_KINDS[rest[3]]! };
+        }
       }
       if (Array.isArray(away)) {
         if (!int(away[0], 0, AWAYS.length - 1) || !int(away[1], 0, RECORD_MAX)) return null;

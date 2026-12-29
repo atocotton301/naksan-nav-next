@@ -4,7 +4,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { AREA_LABEL, type AreaKey, type Road, type RoadBar, type RoadStop } from "../lib/roadmapData";
 import { TERM_STATE_LABEL } from "../lib/chartData";
-import { AWAY_LABEL, REST_LABEL } from "../lib/termPlan";
+import { AWAY_LABEL, REST_LABEL, restText } from "../lib/termPlan";
 import { Icon } from "../ui/icons";
 import { usePrinting } from "../ui/kit";
 import { CourseName } from "../ui/words";
@@ -343,7 +343,7 @@ export function RoadFlow({ road }: { road: Road }) {
         {stops.map((s) => (
           <p key={s.index} data-term className={`rf-term ${s.state === "now" ? "is-now" : ""}`} style={{ gridColumn: s.index + 2, gridRow: 2 }}>
             <b>{s.short}</b> {TERM_STATE_LABEL[s.state]}
-            {s.rest && <small>{` ${REST_LABEL[s.rest.kind]} ${s.rest.n}학기\u00A0뒤`}</small>}
+            {s.rest && <small>{` ${s.rest.then ? "휴학" : REST_LABEL[s.rest.kind]} ${s.rest.n}학기\u00A0뒤`}</small>}
             {s.away && <small> {AWAY_LABEL[s.away.kind]}</small>}
           </p>
         ))}
@@ -412,9 +412,7 @@ export function RoadFlow({ road }: { road: Road }) {
             {s.rest && (
               <p className="rf-rest">
                 <Icon name="pause" />
-                <b>
-                  {REST_LABEL[s.rest.kind]} {s.rest.n}학기
-                </b>
+                <b>{restText(s.rest)}</b>
                 <span>{restSpan(s, s.rest.n)}</span>
               </p>
             )}

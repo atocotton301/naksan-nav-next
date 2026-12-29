@@ -125,6 +125,10 @@ async function main() {
   same("다시 담아도 같은 주소다", encodeShare(back), code);
   const [, , , , , , , , , , more] = JSON.parse(Buffer.from(code.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
   same("일정이 있는 학기만 따로 적는다", more.length, plans.filter((p) => p.cap || p.rest || p.away || p.season).length);
+  const chain = plans.map((p, i) => (i === 6 ? { ...p, rest: { n: 4, kind: "army" as const, then: { n: 1, kind: "leave" as const } } } : p));
+  const chained = encodeShare({ ...shared, plans: chain });
+  same("이어진 휴학 두 가지도 그대로다", decodeShare(chained)?.plans[6]!.rest, chain[6]!.rest);
+  same("이어진 휴학은 더한 만큼 달력을 민다", [viewOfShare(decodeShare(chained)!).calOf(6).year, viewOfShare(decodeShare(chained)!).calOf(6).term], [2029, 1]);
   const broken = (edit: (v: unknown[]) => void) => {
     const v = JSON.parse(Buffer.from(code.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
     edit(v);
