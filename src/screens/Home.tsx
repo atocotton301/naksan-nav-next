@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { ACADEMIC_OFFICE, normName } from "../data/hansung";
 import { catTotals, creditSplit, requirementItems, termData, verdictCounts, type RequirementItem } from "../lib/chartData";
 import { isMet, REQ, requirementVersion, type RequirementStatus } from "../lib/requirements";
-import { idsOf } from "../lib/termPlan";
+import { AWAY_LABEL, idsOf } from "../lib/termPlan";
 import { REGULAR, useApp } from "../state/store";
 import type { Category, Course, Student, TrackRef } from "../types";
 import { CatLegend, CumulativeLine, Gauge, LoadBar, Meters, SemesterBars, SemesterTable, TableView } from "../ui/charts";
@@ -74,7 +74,7 @@ const gradeNote = (c: Course) => (c.grade > 0 ? `${c.grade}학년` : "전 학년
 
 export function Home() {
   const app = useApp();
-  const { saved, student, courses, byId, labelOf, gradOf, capOf, coursesOf, statusPlan: plan, lastPlanned } = app;
+  const { saved, student, courses, byId, labelOf, gradOf, capOf, statusPlan: plan, lastPlanned } = app;
   const [open, setOpen] = useState<string | null>(null);
   const narrow = useNarrow();
 
@@ -127,9 +127,10 @@ export function Home() {
   const countText = [`충족 ${counts.met}건`, counts.planned > 0 && (allMet ? `계획 ${counts.planned}건` : `계획 충족 ${counts.planned}건`)].filter(Boolean).join(" · ");
 
   // 이번 학기
-  const nowCourses = coursesOf(current);
+  const nowCourses = app.mainOf(current);
   const nowFree = saved.plans[current]?.free ?? 0;
   const nowTotal = app.loadOf(current);
+  const abroad = now?.away?.kind === "exchange";
   const nowMajor = sumCredits(nowCourses.filter((c) => c.trackSlot));
   const nowLiberal = sumCredits(nowCourses.filter((c) => !c.trackSlot && (c.category === "필수교양" || c.category === "선택필수교양")));
   const nowOther = sumCredits(nowCourses) - nowMajor - nowLiberal;
@@ -290,7 +291,7 @@ export function Home() {
           </Panel>
 
           <Panel title="이번 학기 수강 과목" level="sub" meta={now ? `${now.label} · ${now.calText}` : undefined} className="hm-now">
-            {nowCourses.length === 0 && nowFree === 0 ? (
+            {nowCourses.length === 0 && nowFree === 0 && !now?.away ? (
               <Empty title="수강 과목 없음">
                 <Button icon="add" href="#/plan">
                   과목 담기
@@ -299,11 +300,12 @@ export function Home() {
             ) : (
               <>
                 <div className="hm-load">
-                  <span className="hm-load__label">신청 학점</span>
+                  <span className="hm-load__label">{abroad ? "인정 예정 학점" : "신청 학점"}</span>
                   <span className="hm-load__num">
-                    <b>{nowTotal}</b> / {capOf(current)}학점
+                    <b>{nowTotal}</b>
+                    {abroad ? "학점" : ` / ${capOf(current)}학점`}
                   </span>
-                  <LoadBar value={nowTotal} max={capOf(current)} label={`학기당 한도 ${capOf(current)}학점 가운데 신청 ${nowTotal}학점`} />
+                  {!abroad && <LoadBar value={nowTotal} max={capOf(current)} label={`학기당 한도 ${capOf(current)}학점 가운데 신청 ${nowTotal}학점`} />}
                 </div>
                 <div>
                   <table className="tbl hm-ctable">
@@ -345,6 +347,19 @@ export function Home() {
                           </th>
                           <td className="only-w hm-as">일반선택</td>
                           <td className="n">{nowFree}</td>
+                        </tr>
+                      )}
+                      {now?.away && (
+                        <tr>
+                          <td>
+                            <CatTag category="일반선택" short />
+                          </td>
+                          <th scope="row">
+                            {AWAY_LABEL[now.away.kind]}
+                            <small className="hm-under">인정 예정 학점</small>
+                          </th>
+                          <td className="only-w hm-as">일반선택</td>
+                          <td className="n">{now.away.credits}</td>
                         </tr>
                       )}
                     </tbody>
