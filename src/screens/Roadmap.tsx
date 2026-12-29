@@ -4,8 +4,9 @@
 import "./roadmap.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { takeNotice } from "../App";
-import { catTotals, creditSplit, requirementItems, termData, verdictCounts, yearData, type RequirementItem } from "../lib/chartData";
+import { catTotals, creditSplit, requirementItems, termData, verdictCounts, yearData, type RequirementItem, type TermDatum } from "../lib/chartData";
 import { requirementVersion } from "../lib/requirements";
+import { AWAY_LABEL, isFilled } from "../lib/termPlan";
 import { MAX_EXTRA, useApp } from "../state/store";
 import { CatLegend, CumulativeLine, SemesterBars, SemesterTable, StateKey, Swatch, TableView, YearBar } from "../ui/charts";
 import { Icon } from "../ui/icons";
@@ -19,6 +20,20 @@ import { Schedule } from "./term-schedule";
 const REQ_PANEL = "rm-req";
 const CLEAR_BOX = "rm-clear";
 const SUM_NAME = "rm-sum-name";
+
+/** 이후 학기를 비워도 남는 일정의 이름 (스토어의 clearFrom은 과목과 자유 선택만 비운다) */
+function keptNames(terms: TermDatum[]): string {
+  const some = (test: (t: TermDatum) => boolean) => terms.some((t) => !t.extra && test(t));
+  return [
+    some((t) => !!t.rest) && "휴학",
+    some((t) => t.away?.kind === "exchange") && AWAY_LABEL.exchange,
+    some((t) => t.away?.kind === "domestic") && AWAY_LABEL.domestic,
+    some((t) => !!t.season) && "계절학기 칸",
+    some((t) => t.cap !== t.baseCap) && "신청 한도",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 export function Roadmap() {
   const app = useApp();
@@ -37,16 +52,15 @@ export function Roadmap() {
   /** 과목을 빼거나 옮긴 결과. 보드에서 바로 보이므로 읽어 주기만 한다 */
   const [moved, setMoved] = useState("");
   const [alert, setAlert] = useState<{ courseId: string; text: string } | null>(null);
-  const opener = useRef<HTMLElement | null>(null);
+  const opener = useRef<{ el: HTMLElement | null; name: string; cell: string }>({ el: null, name: "", cell: "" });
   const editBtn = useRef<HTMLButtonElement>(null);
 
-  // 창을 닫으면 눌렀던 버튼으로 초점을 돌린다. 빈 학기에 과목을 담으면 그 버튼이 없어져서 같은 이름의 버튼(학기 바닥의 담기)을 찾는다.
+  // 창을 닫으면 눌렀던 버튼으로 초점을 돌린다. 빈 학기에 과목을 담으면 그 버튼이 없어져서 같은 이름의 버튼(학기 바닥의 담기)을 찾고, 접힌 학기라 그것도 없으면 학기 칸에 둔다.
   const closePick = useCallback(() => {
     setPick(null);
-    const el = opener.current;
-    const name = el?.getAttribute("aria-label");
-    const back = el?.isConnected ? el : name ? document.querySelector<HTMLElement>(`.rm-plan button[aria-label="${name}"]`) : null;
-    back?.focus();
+    const { el, name, cell } = opener.current;
+    const back = el?.isConnected ? el : document.querySelector<HTMLElement>(`.rm-plan button[aria-label="${name}"]`);
+    (back ?? document.getElementById(cell))?.focus();
   }, []);
 
   // 화면이 뜬 뒤에 글을 넣어야 화면 낭독기가 읽는다
@@ -65,19 +79,22 @@ export function Roadmap() {
 
   const { current } = saved;
   const courseCount = terms.reduce((acc, t) => acc + t.courseCount, 0);
-  const freeTotal = terms.reduce((acc, t) => acc + t.free, 0);
+  const freeOf = (list: TermDatum[]) => list.reduce((acc, t) => acc + t.free + (t.season?.free ?? 0), 0);
+  const freeTotal = freeOf(terms);
+  const awayTotal = terms.reduce((acc, t) => acc + (t.away?.credits ?? 0), 0);
   const extra = terms.filter((t) => t.extra).length;
-  const last = terms[terms.length - 1];
-  const lastEmpty = !!last && last.courseCount === 0 && last.free === 0;
+  const lastEmpty = !isFilled(saved.plans[saved.plans.length - 1]);
 
   // 보드의 학년 열. 지난 학기를 빼도 학년 머리의 숫자는 그 학년 전체다
   const shown = scope === "all" ? years : years.map((y) => ({ ...y, terms: y.terms.filter((t) => t.index >= current) })).filter((y) => y.terms.length > 0);
   const cols = shown.filter((y) => !y.extra).length;
 
-  // 지금 학기 뒤에 담아 둔 것
+  // 지금 학기 뒤에 담아 둔 것. 교환학생 학기의 과목은 비우지 않는다. 초과학기는 통째로 없어진다 (스토어의 clearFrom과 같다)
   const after = terms.filter((t) => t.index > current);
-  const afterCourses = after.reduce((acc, t) => acc + t.courseCount, 0);
-  const afterFree = after.reduce((acc, t) => acc + t.free, 0);
+  const cleared = after.filter((t) => t.extra || t.away?.kind !== "exchange");
+  const afterCourses = cleared.reduce((acc, t) => acc + t.courseCount, 0);
+  const afterFree = freeOf(cleared);
+  const kept = keptNames(after);
   const canClear = afterCourses > 0 || afterFree > 0 || extra > 0;
 
   // 「졸업 예정」은 과목을 담은 마지막 학기를 마친 뒤의 학위수여 달이다. 요건을 다 채웠고 계획이 지금 학기 뒤까지 있을 때만 적는다.
@@ -106,6 +123,12 @@ export function Roadmap() {
           <Button variant="pri" icon="route" href="#/auto">
             자동 설계
           </Button>
+          {/* 첫 학기에는 지난 학기가 없다 */}
+          {current > 0 && (
+            <Button icon="paste" href="#/import">
+              지난 학기 담기
+            </Button>
+          )}
           <Button
             icon="save"
             onClick={() => {
@@ -148,6 +171,12 @@ export function Roadmap() {
               <div>
                 <dt>초과학기</dt>
                 <dd>{extra}개 삭제</dd>
+              </div>
+            )}
+            {kept && (
+              <div>
+                <dt>남는 일정</dt>
+                <dd>{kept}</dd>
               </div>
             )}
             <div>
@@ -193,6 +222,7 @@ export function Roadmap() {
         {said === "cleared" && (
           <>
             <b>이후 학기 비움</b>
+            {kept && <span>{kept} 유지</span>}
             <span>이전 설계는 저장한 설계에 보관</span>
             <a href="#/me">내 정보에서 복원</a>
           </>
@@ -283,7 +313,7 @@ export function Roadmap() {
 
       <Panel
         title="학기별 과목 배치"
-        meta={`과목 ${courseCount}개 · 자유 선택 ${freeTotal}학점`}
+        meta={`과목 ${courseCount}개 · 자유 선택 ${freeTotal}학점${awayTotal > 0 ? ` · 타대학 인정 ${awayTotal}학점` : ""}`}
         aside={
           <>
             {/* 첫 학기에는 지난 학기가 없어서 고를 것이 없다 */}
@@ -320,7 +350,7 @@ export function Roadmap() {
                   onAlert={setAlert}
                   onMoved={setMoved}
                   onPick={(el, season = false) => {
-                    opener.current = el;
+                    opener.current = { el, name: el.getAttribute("aria-label") ?? "", cell: `rm-t${t.index}` };
                     setAlert(null);
                     setPick({ index: t.index, season });
                   }}
@@ -342,7 +372,7 @@ export function Roadmap() {
               마지막 초과학기 빼기
             </Button>
           )}
-          <Note>{extra > 0 && !lastEmpty ? "마지막 초과학기는 과목을 모두 뺀 뒤에 뺄 수 있습니다." : `초과학기는 ${MAX_EXTRA}개까지 추가할 수 있습니다.`}</Note>
+          <Note>{extra > 0 && !lastEmpty ? "마지막 초과학기는 비운 뒤에 뺄 수 있습니다." : `초과학기는 ${MAX_EXTRA}개까지 추가할 수 있습니다.`}</Note>
         </div>
         {/* 핸드폰에서는 보드가 길어 위의 버튼까지 다시 올라가야 한다. 수정하는 동안 아래에 붙여 둔다 */}
         {editing && narrow && (

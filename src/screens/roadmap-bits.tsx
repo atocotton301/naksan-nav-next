@@ -1,9 +1,11 @@
-// 학업계획 화면의 작은 조각들: 졸업학점 고리 그래프, 공용 아이콘 묶음에 없는 선 아이콘, 과목을 놓을 수 있는지 미리 알려 주는 값.
+// 학업계획 화면의 작은 조각들: 졸업학점 고리 그래프, 공용 아이콘 묶음에 없는 선 아이콘, 신청 한도 고르기, 과목을 놓을 수 있는지 미리 알려 주는 값.
 import { barParts, type CreditSplit } from "../lib/chartData";
-import { isAbroad, isOwn } from "../lib/termPlan";
+import { capChoices, capNote } from "../lib/termRules";
+import { isAbroad, isOwn, SEASON_MAX } from "../lib/termPlan";
 import type { App } from "../state/store";
-import type { Course } from "../types";
+import type { Category, Course } from "../types";
 import { r1 } from "../ui/draw";
+import { Icon } from "../ui/icons";
 
 /* ───────── 졸업학점 고리 ───────── */
 
@@ -72,6 +74,35 @@ export function Glyph({ name }: { name: keyof typeof GLYPHS }) {
   );
 }
 
+/** 과목 담기 창에서 이수구분을 늘어놓는 순서. 전공이 먼저다 */
+export const PICK_ORDER: Category[] = ["전공기초", "전공필수", "전공선택", "필수교양", "선택필수교양", "일반선택"];
+
+/* ───────── 신청 한도 ───────── */
+
+/** 신청 한도 고르기. 「18학점」 글자를 누르면 바꿀 수 있다. 학기 칸(수정)과 과목 담기 창이 같이 쓴다 */
+export function CapPick({ app, semester }: { app: App; semester: number }) {
+  const cap = app.capOf(semester);
+  return (
+    <span className="rm-sel rm-cap">
+      <span aria-hidden="true">{cap}학점</span>
+      <Icon name="down" />
+      <select aria-label={`${app.labelOf(semester)} 신청 한도`} value={cap} onChange={(e) => app.setCap(semester, Number(e.target.value))}>
+        {capChoices().map((c) => (
+          <option key={c.value} value={c.value}>
+            {c.label}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
+
+/** 규정에서 가장 큰 한도와, 그 학기의 한도를 거기까지 늘릴 때 붙는 조건 */
+export function topCap(app: App, semester: number): { cap: number; note: string | null } {
+  const cap = Math.max(...capChoices().map((c) => c.value));
+  return { cap, note: capNote({ ...app, plans: app.plans.map((p, i) => (i === semester ? { ...p, cap } : p)) }, semester) };
+}
+
 /* ───────── 과목을 놓을 수 있는지 ───────── */
 
 /** 지금 학기부터는 개설 학기를 따진다. 그 학기에 열리지 않는 과목이면 true (스토어가 과목을 담을 때 보는 조건과 같다) */
@@ -79,10 +110,11 @@ export const offTerm = (app: App, semester: number, course: Course) =>
   semester >= app.saved.current && !!course.term && course.term !== app.calOf(semester).term;
 
 /**
- * 그 학기에 과목을 놓지 못하는 까닭. 화면에서 미리 알려 주는 데만 쓴다.
- * 판정은 스토어(addCourse, moveCourse)가 하고 여기 조건은 그것과 같다: 교환학생 학기이거나, 개설 학기가 다르거나, 그 학기의 한도를 넘는다.
+ * 그 학기(season이면 뒤의 계절학기)에 과목을 놓지 못하는 까닭. 화면에서 미리 알려 주는 데만 쓴다.
+ * 판정은 스토어(addCourse, moveCourse)가 하고 여기 조건은 그것과 같다: 교환학생 학기이거나, 개설 학기가 다르거나, 그 학기의 한도를 넘는다. 계절학기는 한도만 본다.
  */
-export function blockOf(app: App, semester: number, course: Course): "교환학생" | "미개설" | "한도 초과" | null {
+export function blockOf(app: App, semester: number, course: Course, season = false): "교환학생" | "미개설" | "한도 초과" | null {
+  if (season) return app.creditsOf(semester) - app.loadOf(semester) + course.credits > SEASON_MAX ? "한도 초과" : null;
   if (semester >= app.saved.current && isAbroad(app.saved.plans[semester]) && !isOwn(course.id)) return "교환학생";
   if (offTerm(app, semester, course)) return "미개설";
   if (app.loadOf(semester) + course.credits > app.limitOf(semester)) return "한도 초과";
