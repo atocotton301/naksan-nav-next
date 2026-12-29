@@ -1,5 +1,5 @@
 // 지금 학기 변경 창. 학생 띠의 「학기 변경」이나 학기 칸을 누르면 열린다.
-// 학기를 고르면 그 학기가 열리는 연도와 학기를 오늘 날짜로 맞춰 넣고, 휴학 등으로 다르면 직접 고친다.
+// 학기를 고르면 그 학기를 실제로 다니는 연도와 학기를 맞춰 넣고, 휴학 등으로 다르면 직접 고친다. 3-1을 2학기에 다니는 엇학기도 여기서 정한다.
 import { useEffect, useId, useRef, useState } from "react";
 import { STUDY_LABELS } from "../lib/terms";
 import { calFrom, calIndex, upcomingCalendar, useApp } from "../state/store";
@@ -29,7 +29,13 @@ export function TermDialog({ start, onClose }: { start: number; onClose: () => v
   const id = useId();
   const nowCal = calIndex(app.calOf(saved.current));
   const [semester, setSemester] = useState(start);
-  const [cal, setCal] = useState(() => (start === saved.current ? nowCal : guessCalendar(start)));
+  // 이미 적어 둔 휴학과 엇학기로 센 달력이 오늘과 맞으면 그 값을 쓴다. 엇학기인 학생이 다음 학기로 넘길 때 다시 고르지 않아도 된다
+  const firstCal = (s: number) => {
+    const planned = calIndex(app.calOf(s));
+    const today = calIndex(upcomingCalendar());
+    return s === saved.current || planned === today || (planned === today - 1 && onBreak(new Date())) ? planned : guessCalendar(s);
+  };
+  const [cal, setCal] = useState(() => firstCal(start));
 
   useEffect(() => {
     const el = ref.current;
@@ -38,12 +44,13 @@ export function TermDialog({ start, onClose }: { start: number; onClose: () => v
 
   const pick = (s: number) => {
     setSemester(s);
-    setCal(s === saved.current ? nowCal : guessCalendar(s));
+    setCal(firstCal(s));
   };
   const base = calIndex(upcomingCalendar());
   const [from, to] = [Math.min(base - 4, cal), Math.max(base + 3, cal)];
   const cals = Array.from({ length: to - from + 1 }, (_, i) => from + i);
   const same = semester === saved.current && cal === nowCal;
+  const isOff = (n: number) => n % 2 !== semester % 2;
 
   return (
     <dialog
@@ -85,17 +92,24 @@ export function TermDialog({ start, onClose }: { start: number; onClose: () => v
           })}
         </fieldset>
         <div className="field td__cal">
-          <label htmlFor={`${id}-cal`}>그 학기의 연도</label>
-          <select id={`${id}-cal`} value={cal} onChange={(e) => setCal(Number(e.target.value))}>
+          <label htmlFor={`${id}-cal`}>{STUDY_LABELS[semester]} 과정을 실제로 다니는 학기</label>
+          <select id={`${id}-cal`} value={cal} aria-describedby={`${id}-off`} onChange={(e) => setCal(Number(e.target.value))}>
             {cals.map((n) => {
               const c = calFrom(n);
               return (
                 <option key={n} value={n}>
-                  {c.year}년 {c.term}학기
+                  {c.year}년 {c.term}학기{isOff(n) ? " (엇학기)" : ""}
                 </option>
               );
             })}
           </select>
+          <p id={`${id}-off`} className="td__off" role="status">
+            {isOff(cal) && (
+              <>
+                <b>엇학기</b> {STUDY_LABELS[semester]} 과정을 {calFrom(cal).term}학기에 다닙니다.
+              </>
+            )}
+          </p>
         </div>
         <Note>지금 학기보다 앞 학기의 과목은 이수로 계산합니다.</Note>
         <div className="dlg__btns">
