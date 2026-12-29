@@ -343,7 +343,7 @@ export function RoadFlow({ road }: { road: Road }) {
         {stops.map((s) => (
           <p key={s.index} data-term className={`rf-term ${s.state === "now" ? "is-now" : ""}`} style={{ gridColumn: s.index + 2, gridRow: 2 }}>
             <b>{s.short}</b> {TERM_STATE_LABEL[s.state]}
-            {s.rest && <small> {REST_LABEL[s.rest.kind]} {s.rest.n}학기 뒤</small>}
+            {s.rest && <small>{` ${REST_LABEL[s.rest.kind]} ${s.rest.n}학기\u00A0뒤`}</small>}
             {s.away && <small> {AWAY_LABEL[s.away.kind]}</small>}
           </p>
         ))}
