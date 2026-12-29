@@ -41,6 +41,8 @@ export interface DesignView {
   /** 설계한 첫 학기와 마지막 학기 */
   first: number;
   last: number;
+  /** 졸업하는 학기. 설계한 학기 뒤에 교환학생처럼 정해진 학기가 남아 있으면 그 학기다 */
+  end: number;
   /** 설계한 학기 번호 */
   designed: Set<number>;
   /** 더 다녀야 하는 초과학기 수. 정규 학기 안에 끝나면 0 */
@@ -103,6 +105,7 @@ export function designView(app: App, plan: GraduationPlan): DesignView {
     lacks: afterItems.filter((it) => it.verdict === "lack"),
     first,
     last,
+    end: Math.max(last, after.lastPlanned),
     designed: new Set(final.semesters.map((s) => s.semester)),
     extra: plan.extended ? (plan.extraSemesters ?? 0) : 0,
     placed: final.semesters.reduce((acc, s) => acc + s.courseIds.length, 0),

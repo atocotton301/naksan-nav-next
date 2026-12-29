@@ -5,7 +5,7 @@ import { COLLEGES } from "../src/data/majors";
 import { planToGraduate, type AutoPlanInput, type LpSolver } from "../src/lib/autoPlan";
 import { planView, REGULAR } from "../src/lib/planView";
 import { applyRequirementVersion, REQ } from "../src/lib/requirements";
-import { decodeShare, encodeShare, viewOfShare, type SharedRoadmap } from "../src/lib/share";
+import { decodeShare, encodeShare, shareOf, viewOfShare, type SharedRoadmap } from "../src/lib/share";
 import { emptyTerm, isAbroad, mergePlan, type SemesterPlan } from "../src/lib/termPlan";
 import type { Course, Student, TrackRef } from "../src/types";
 
@@ -69,15 +69,15 @@ async function main() {
   base[5] = { courseIds: [], free: 0, away: { kind: "exchange", credits: 15 } };
   base[4] = { courseIds: [], free: 0, cap: 21, season: { courseIds: [], free: 3 } };
   base[6] = { courseIds: [], free: 0, rest: { n: 1, kind: "leave" } };
-  const run = (plans: SemesterPlan[]) => {
+  const run = (plans: SemesterPlan[], from = 0) => {
     const v = view(plans, 0);
     const input: AutoPlanInput = {
       courses: catalog,
-      taken: v.settled(0),
-      semesters: plans.map((_, i) => i).filter((i) => i < REGULAR && !isAbroad(plans[i])),
+      taken: v.settled(from),
+      semesters: plans.map((_, i) => i).filter((i) => i >= from && i < REGULAR && !isAbroad(plans[i])),
       regular: REGULAR,
       termOf: (i) => v.calOf(i).term,
-      capOf: (i) => v.capOf(i) - (plans[i]?.away?.credits ?? 0),
+      capOf: (i) => v.capOf(i) - (plans[i]?.away?.credits ?? 0) - v.ownOf(i).reduce((a, c) => a + c.credits, 0),
       req: REQ,
       hasTrack2: true,
       interests: student.interests,
@@ -93,6 +93,20 @@ async function main() {
   same("졸업학점이 기준 이상이다", after.statusPlan.totalCredits.have >= REQ.totalCredits, true);
   same("어느 학기도 한도를 넘지 않는다", next.every((_, i) => after.loadOf(i) <= after.capOf(i)), true);
   same("과목은 열리는 학기에만 놓인다", next.every((_, i) => after.mainOf(i).every((c) => !c.term || c.term === after.calOf(i).term)), true);
+  const typed = terms();
+  typed[2] = { courseIds: [own.id], free: 0 };
+  typed[4] = { courseIds: [], free: 0, away: { kind: "domestic", credits: 3 }, season: { courseIds: [], free: 3 } };
+  const keep = run(typed);
+  same("직접 적은 과목은 설계한 뒤에도 그 학기에 남는다", keep.next[2]!.courseIds.includes(own.id), true);
+  same("직접 적은 과목을 두 번 세지 않는다", keep.next.flatMap((p) => p.courseIds).filter((id) => id === own.id).length, 1);
+  same("직접 적은 과목과 학점교류까지 한도를 넘지 않는다", keep.next.every((_, i) => keep.after.loadOf(i) <= keep.after.capOf(i)), true);
+  same("설계에 넘긴 학점과 담은 뒤의 졸업학점이 맞는다", keep.after.statusPlan.totalCredits.have >= REQ.totalCredits, true);
+  same("트랙을 바꿔 일반선택이 된 직접 입력 과목도 남긴다", mergePlan([{ courseIds: ["gen:my-1"], free: 0 }], { ...plan.result, semesters: [{ semester: 0, courseIds: [], credits: 0, free: 0, cap: 18 }] }, 0, 1, (id) => id)[0]!.courseIds, ["gen:my-1"]);
+  const oddEnd = terms();
+  oddEnd[4] = { ...emptyTerm(), rest: { n: 1, kind: "leave" } };
+  oddEnd[7] = { ...emptyTerm(), away: { kind: "exchange", credits: 18 } };
+  const odd = run(oddEnd, 4);
+  same("엇학기에 4-2 교환학생이면 초과학기로 요건을 채운다", [odd.plan.result.ok, odd.plan.result.shortfalls.some((s) => s.cause === "data"), !!odd.plan.extended?.ok], [false, false, true]);
   const lastAway = terms();
   lastAway[6] = { courseIds: [], free: 0, away: { kind: "exchange", credits: 6 } };
   lastAway[7] = { courseIds: [], free: 0, away: { kind: "exchange", credits: 6 } };
@@ -129,6 +143,20 @@ async function main() {
   const chained = encodeShare({ ...shared, plans: chain });
   same("이어진 휴학 두 가지도 그대로다", decodeShare(chained)?.plans[6]!.rest, chain[6]!.rest);
   same("이어진 휴학은 더한 만큼 달력을 민다", [viewOfShare(decodeShare(chained)!).calOf(6).year, viewOfShare(decodeShare(chained)!).calOf(6).term], [2029, 1]);
+  const app = (plans: SemesterPlan[], courses: Course[] = []) => ({ ...view(plans, 0), byId: new Map([...byId, ...courses.map((c) => [c.id, c] as const)]) }) as unknown as Parameters<typeof shareOf>[0];
+  const sick = terms();
+  sick[3] = { ...sick[3]!, rest: { n: 1, kind: "sick" }, cap: 15 };
+  sick[5] = { ...sick[5]!, rest: { n: 3, kind: "care", then: { n: 1, kind: "sick" } }, cap: 21 };
+  sick[6] = { ...sick[6]!, rest: { n: 4, kind: "army", then: { n: 1, kind: "sick" } } };
+  const open = decodeShare(encodeShare(shareOf(app(sick), "", "")))!;
+  same("질병휴학과 육아휴학은 종류를 가린다", [3, 5, 6].map((i) => open.plans[i]!.rest), [{ n: 1, kind: "hidden" }, { n: 3, kind: "hidden" }, { n: 4, kind: "army", then: { n: 1, kind: "hidden" } }]);
+  same("신청 한도는 담지 않는다", [3, 5].map((i) => open.plans[i]!.cap), [undefined, undefined]);
+  const many = Array.from({ length: 45 }, (_, i): Course => ({ ...own, id: `my-m${i}`, name: `직접 적은 과목 ${i}`, credits: i === 0 ? 18 : 1, category: "일반선택", trackSlot: undefined }));
+  const full = terms();
+  full[0] = { courseIds: many.slice(0, 1).map((c) => c.id), free: 0 };
+  full[1] = { courseIds: many.slice(1, 21).map((c) => c.id), free: 0 };
+  full[2] = { courseIds: many.slice(21).map((c) => c.id), free: 0 };
+  same("18학점 과목과 한 학기 24과목, 직접 적은 45과목도 열린다", decodeShare(encodeShare(shareOf(app(full, many), "", "")))?.extra.length, 45);
   const broken = (edit: (v: unknown[]) => void) => {
     const v = JSON.parse(Buffer.from(code.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
     edit(v);

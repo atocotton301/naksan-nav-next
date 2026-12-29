@@ -11,11 +11,8 @@ import { buildCatalog, majorCourses, sharedTrack2Courses } from "../data/curricu
 import { normName } from "../data/hansung";
 import { applyReassigned, autoPlan, planToGraduate, type AutoPlanInput, type AutoPlanResult, type GraduationPlan, type LpSolver } from "./autoPlan";
 import { REQ } from "./requirements";
-import { isOwn } from "./termPlan";
+import { GENERAL_PREFIX, isOwn } from "./termPlan";
 import type { Course, Student, TrackRef } from "../types";
-
-/** 일반선택으로 바뀐 이전 트랙 과목의 id 앞에 붙인다 */
-export const GENERAL_PREFIX = "gen:";
 
 export interface TakenMove {
   /** 지금 기준 과목 */
@@ -28,7 +25,7 @@ export interface TakenMove {
 
 export interface SwitchContext {
   student: Student;
-  /** 시작 학기 전에 들은 과목 (지금 트랙 기준). 앞으로의 교환학생과 계절학기에서 받을 과목은 맨 뒤에 붙는다 */
+  /** 시작 학기 전에 들은 과목 (지금 트랙 기준). 앞으로의 교환학생과 계절학기에서 받을 과목, 직접 적은 과목은 맨 뒤에 붙는다 */
   taken: Course[];
   /** taken 앞쪽에서 이미 이수한 과목의 수. 그 뒤는 앞으로 받을 과목이다. 없으면 모두 이수한 것으로 본다 */
   done?: number;
@@ -136,12 +133,16 @@ interface Prepared {
   input: AutoPlanInput;
 }
 
+/** 이수 과목을 그 트랙 기준으로 센다. 지금 트랙이면 학업 현황과 같게 그대로 둔다 */
+const countAs = (ctx: SwitchContext, ref: TrackRef, next2: Course[]): { taken: Course[]; moves: TakenMove[] } =>
+  ctx.student.track2?.track.id === ref.track.id ? { taken: ctx.taken, moves: [] } : relabelTaken(ctx.taken, majorCourses(ctx.student.track1, 1), next2);
+
 /** 후보 트랙의 과목 목록과 다시 센 이수 과목, 자동 설계 입력을 만든다. */
 function prepare(ctx: SwitchContext, ref: TrackRef, anchor?: Record<string, number>): Prepared {
   const student = { ...ctx.student, track2: ref };
   const current = ctx.student.track2?.track.id === ref.track.id;
   const next2 = majorCourses(ref, 2);
-  const { taken, moves } = relabelTaken(ctx.taken, majorCourses(student.track1, 1), next2);
+  const { taken, moves } = countAs(ctx, ref, next2);
   // 교육과정 밖 과목은 담아 둔 것을 그대로 두려고 목록에 함께 넣는다 (자동 설계는 일반선택을 새로 고르지 않는다).
   const base = [...buildCatalog(student).courses, ...sharedTrack2Courses(student)];
   const baseIds = new Set(base.map((c) => c.id));
@@ -153,15 +154,15 @@ function prepare(ctx: SwitchContext, ref: TrackRef, anchor?: Record<string, numb
   const pinned = [
     ...new Set(
       ctx.startCourses.flatMap((c) => {
-        if (c.trackSlot === 2) return by2.get(normName(c.name))?.id ?? [];
+        if (c.trackSlot === 2 && !current) return by2.get(normName(c.name))?.id ?? [];
         return ids.has(c.id) ? c.id : [];
       }),
     ),
   ];
 
   const input: AutoPlanInput = {
-    // 직접 적어 넣은 과목은 다시 고르지 않는다. 시작 학기에 담아 둔 것만 그대로 둔다
-    courses: courses.filter((c) => !isOwn(c.id) || pinned.includes(c.id)),
+    // 직접 적어 넣은 과목은 taken에 들어 있어 다시 고르지 않는다
+    courses: courses.filter((c) => !isOwn(c.id)),
     taken,
     semesters: ctx.semesters,
     regular: ctx.regular,
@@ -214,7 +215,7 @@ export function evaluateCase(ctx: SwitchContext, ref: TrackRef, solver: LpSolver
     current: p.current,
     courses: p.courses,
     taken,
-    moves: p.current ? [] : p.moves,
+    moves: p.moves,
     reassigned,
     idMap: new Map(ctx.taken.map((c, i) => [c.id, taken[i]!.id])),
     generals: taken.filter((c) => c.id.startsWith(GENERAL_PREFIX)),
@@ -223,7 +224,7 @@ export function evaluateCase(ctx: SwitchContext, ref: TrackRef, solver: LpSolver
     verdict: verdictOf(final, plan.extraSemesters),
     recognized: sum(past.filter(mine)),
     count: past.filter(mine).length,
-    general: p.current ? 0 : sum(p.moves.filter((m) => m.fate === "general").map((m) => m.to)),
+    general: sum(p.moves.filter((m) => m.fate === "general").map((m) => m.to)),
     toTake: sum(planned.filter(mine)),
     lastSemester: final.semesters[final.semesters.length - 1]?.semester ?? ctx.start,
     progress: [
@@ -248,7 +249,7 @@ export interface TrackGlance {
 /** 풀이 없이 바로 알 수 있는 값. 전체 트랙 목록을 정렬하고 채우는 데 쓴다. */
 export function glance(ctx: SwitchContext, ref: TrackRef): TrackGlance {
   const next2 = majorCourses(ref, 2);
-  const { taken, moves } = relabelTaken(ctx.taken, majorCourses(ctx.student.track1, 1), next2);
+  const { taken, moves } = countAs(ctx, ref, next2);
   return {
     ref,
     recognized: sum(taken.slice(0, ctx.done).filter((c) => c.trackSlot === 2)),

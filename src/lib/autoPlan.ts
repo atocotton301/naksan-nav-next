@@ -427,18 +427,17 @@ export function autoPlan(input: AutoPlanInput, solver: LpSolver): AutoPlanResult
   }
 
   // 부족분과 그 이유. 후보 과목을 다 들어도 모자라면 자료(개설 과목) 문제다.
+  // 남은 학기에 놓을 수 없는 과목(개설 학기나 권장 학년이 안 맞음)도 후보로 센다. 학기를 늘리면 들을 수 있어서 자료가 모자란 것이 아니다.
   const shortfalls: Shortfall[] = [];
-  const reachable = new Set(model.vars.map((v) => v.course));
   needs.forEach((need, k) => {
     const short = Math.round(value(`s${k}`));
     if (short <= 0) return;
-    const mine = need.members.filter((i) => reachable.has(i));
     // 인정 트랙을 바꿔서 얻을 수 있는 학점까지 더해도 모자라면 자료 문제다.
     const gain = model.flex.reduce((acc, f) => acc + Math.max(0, shift(need.pred, f)), 0);
-    const available = need.have + gain + sumCredits(mine.map((i) => candidates[i]!));
+    const available = need.have + gain + sumCredits(need.members.map((i) => candidates[i]!));
     // 두 트랙의 같은 요건을 합쳐서 봤을 때 과목(이름 기준)이 모자라면, 겹치는 과목을 한 트랙에만 셀 수 있어서 생긴 부족이다.
     const twin = /^t[12]-/.test(need.key) ? needs.find((n) => n !== need && n.key.slice(2) === need.key.slice(2)) : undefined;
-    const both = twin ? [...mine, ...twin.members.filter((i) => reachable.has(i))] : [];
+    const both = twin ? [...need.members, ...twin.members] : [];
     const distinct = [...new Map(both.map((i) => [normName(candidates[i]!.name), candidates[i]!])).values()];
     const pairGain = twin ? model.flex.reduce((acc, f) => acc + Math.max(0, shift(need.pred, f) + shift(twin.pred, f)), 0) : 0;
     const cause =

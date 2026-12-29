@@ -16,6 +16,8 @@ export { FREE_ID, REGULAR };
 export type { SemesterPlan };
 /** 초과학기는 이만큼까지 */
 export const MAX_EXTRA = 4;
+/** 자동 설계에서 「학점 줄이기」를 고른 학기의 한도 */
+export const LIGHT_CAP = 15;
 const KEY = "naksan-nav-next:v1";
 
 /** 고를 수 있는 모든 트랙 (신입생을 받지 않는 신설 학과 제외) */
@@ -35,6 +37,8 @@ export interface Version {
   id: string;
   name: string;
   savedAt: string;
+  /** 1-1이 열린 달력 학기(calIndex). 휴학을 되돌리면 지금 학기의 달력도 함께 돌아와야 한다 */
+  firstCal?: number;
   data: Core;
 }
 
@@ -121,6 +125,8 @@ export interface App extends PlanView {
   courses: Course[];
   byId: Map<string, Course>;
 
+  /** 시작 학기에 담아 둔 것 가운데 자동 설계가 그대로 둘 수 있는 과목 */
+  keepable: (start: number) => Course[];
   /** 자동 설계에 넘길 입력 */
   planInput: (start: number, opts: { light: boolean; keepStart: boolean }) => AutoPlanInput;
   /** 트랙 비교에 넘길 값 */
@@ -209,7 +215,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const { student, courses, byId } = catalog;
     const { plans } = saved;
     const view = planView({ student, byId, plans, current: saved.current, anchor: saved.anchor });
-    const { labelOf, calOf, capOf, limitOf, loadOf, mainOf, coursesOf, seasonOf, settled } = view;
+    const { labelOf, calOf, capOf, limitOf, loadOf, mainOf, coursesOf, seasonOf, ownOf, settled } = view;
 
     const placedAt = (courseId: string) => plans.findIndex((p) => p.courseIds.includes(courseId));
     const seasonLoad = (semester: number) => sum(seasonOf(semester)) + (plans[semester]?.season?.free ?? 0);
@@ -231,6 +237,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       id: `v${Date.now()}-${prev.versions.length}`,
       name: `${name} (${stamp()})`,
       savedAt: stamp(),
+      firstCal: calIndex(calOf(0)),
       data: { track2: prev.track2, plans: prev.plans.map((p) => ({ ...p, courseIds: [...p.courseIds] })), extraCourses: prev.extraCourses },
     });
     const withPlan = (prev: Saved, result: AutoPlanResult, map: (id: string) => string) => mergePlan(prev.plans, result, prev.current, REGULAR, map);
@@ -243,9 +250,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       courseIds: p.courseIds.filter((x) => x !== id),
       season: p.season && { ...p.season, courseIds: p.season.courseIds.filter((x) => x !== id) },
     });
-    /** 자동 설계가 채울 학기와 그 학기에 넣을 수 있는 학점. 학점교류로 잡아 둔 학점은 빼 둔다 */
+    /** 자동 설계가 채울 학기와 그 학기에 넣을 수 있는 학점. 학점교류로 잡아 둔 학점과 직접 적은 과목은 빼 둔다 */
     const openFrom = (start: number) => Array.from({ length: Math.max(0, REGULAR - start) }, (_, k) => start + k).filter((i) => !isAbroad(plans[i]));
-    const roomOf = (light: boolean) => (i: number) => Math.max(0, (light ? Math.min(15, capOf(i)) : capOf(i)) - (plans[i]?.away?.credits ?? 0));
+    const roomOf = (light: boolean) => (i: number) => Math.max(0, (light ? Math.min(LIGHT_CAP, capOf(i)) : capOf(i)) - (plans[i]?.away?.credits ?? 0) - sum(ownOf(i)));
+    /** 시작 학기에 담아 둔 것 가운데 그대로 둘 과목. 휴학으로 달력이 밀려 그 학기에 열리지 않게 된 과목은 다시 배정한다 */
+    const keepable = (start: number) => (isAbroad(plans[start]) ? [] : mainOf(start).filter((c) => !isOwn(c.id) && (!c.term || c.term === calOf(start).term)));
 
     /** 트랙을 바꾼 뒤 남길 교육과정 밖 과목. 계획에 놓인 것만 남겨서 되돌린 트랙의 과목이 두 번 나오지 않게 한다 */
     const keepExtra = (prev: Saved, generals: Course[], next: SemesterPlan[]) => {
@@ -259,11 +268,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       courses,
       byId,
 
+      keepable,
       planInput: (start, { light, keepStart }) => {
-        const keep = keepStart && !isAbroad(plans[start]) ? (plans[start]?.courseIds.filter((id) => byId.has(id)) ?? []) : [];
+        const keep = keepStart ? keepable(start).map((c) => c.id) : [];
         return {
-          // 직접 적어 넣은 과목은 다시 고르지 않는다. 시작 학기에 담아 둔 것만 그대로 둔다
-          courses: courses.filter((c) => !isOwn(c.id) || keep.includes(c.id)),
+          // 직접 적어 넣은 과목은 taken에 들어 있어 다시 고르지 않는다
+          courses: courses.filter((c) => !isOwn(c.id)),
           taken: settled(start),
           semesters: openFrom(start),
           regular: REGULAR,
@@ -279,7 +289,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         student,
         taken: settled(start),
         done: plans.slice(0, start).reduce((acc, _, i) => acc + coursesOf(i).length, 0),
-        startCourses: isAbroad(plans[start]) ? [] : mainOf(start),
+        startCourses: keepable(start),
         extraCourses: saved.extraCourses,
         start,
         semesters: openFrom(start),
@@ -430,7 +440,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         update((prev) => {
           const v = prev.versions.find((x) => x.id === id);
           if (!v) return prev;
-          return { ...prev, versions: [...prev.versions, version(prev, "되돌리기 전")], ...v.data };
+          const steps = v.data.plans.slice(1, prev.current + 1).reduce((acc, p) => acc + (p.rest?.n ?? 0), prev.current);
+          const anchor = v.firstCal === undefined ? prev.anchor : calFrom(v.firstCal + steps);
+          return { ...prev, versions: [...prev.versions, version(prev, "되돌리기 전")], ...v.data, anchor };
         }),
       deleteVersion: (id) => update((prev) => ({ ...prev, versions: prev.versions.filter((x) => x.id !== id) })),
     };

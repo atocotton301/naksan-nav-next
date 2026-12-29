@@ -3,7 +3,7 @@ import type { Calendar } from "../state/store";
 import type { Course, Student } from "../types";
 import { STUDY_LABELS } from "./terms";
 import { evaluate, REQ, type RequirementStatus } from "./requirements";
-import { idsOf, isAbroad, isFilled, looseOf, RECORD_MAX, type SemesterPlan } from "./termPlan";
+import { idsOf, isAbroad, isFilled, isOwn, looseOf, RECORD_MAX, type SemesterPlan } from "./termPlan";
 
 /** 정규 학기 수 (1-1 ~ 4-2) */
 export const REGULAR = STUDY_LABELS.length;
@@ -42,9 +42,11 @@ export interface PlanView {
   loadOf: (semester: number) => number;
   /** start 학기 전에 들은 과목. 자유 선택 학점은 가상 과목 하나로 합친다 */
   takenBefore: (start: number) => Course[];
-  /** 자동 설계에 넘길 정해진 과목. takenBefore에 start 뒤의 교환학생, 학점교류, 계절학기에서 받을 것을 더한다 */
+  /** 그 학기에 직접 적어 넣은 과목. 자동 설계가 다시 고를 수 없어서 정해진 것으로 둔다 */
+  ownOf: (semester: number) => Course[];
+  /** 자동 설계에 넘길 정해진 과목. takenBefore에 start 뒤의 교환학생, 학점교류, 계절학기에서 받을 것과 직접 적은 과목을 더한다 */
   settled: (start: number) => Course[];
-  /** 자동 설계가 건드리지 않는 그 학기의 학점 (인정 예정, 계절학기, 교환학생 학기의 과목) */
+  /** 자동 설계가 건드리지 않는 그 학기의 학점 (인정 예정, 계절학기, 직접 적은 과목, 교환학생 학기의 과목) */
   fixedOf: (semester: number) => number;
   /** 들은 학기(지금 학기 전)까지의 졸업요건 */
   statusDone: RequirementStatus;
@@ -73,6 +75,7 @@ export function planView(input: { student: Student; byId: Map<string, Course>; p
   const mainOf = (i: number) => find(plans[i]?.courseIds ?? []);
   const seasonOf = (i: number) => find(plans[i]?.season?.courseIds ?? []);
   const coursesOf = (i: number) => find(idsOf(plans[i]));
+  const ownOf = (i: number) => mainOf(i).filter((c) => isOwn(c.id));
   const loadOf = (i: number) => sum(mainOf(i)) + (plans[i]?.free ?? 0) + (plans[i]?.away?.credits ?? 0);
   const capOf = (i: number) => {
     const cap = plans[i]?.cap ?? REQ.baseCreditsPerSemester;
@@ -89,7 +92,7 @@ export function planView(input: { student: Student; byId: Map<string, Course>; p
     let free = plans.slice(0, start).reduce((acc, p) => acc + looseOf(p), 0);
     plans.forEach((p, i) => {
       if (i < start) return;
-      list.push(...(isAbroad(p) ? coursesOf(i) : seasonOf(i)));
+      list.push(...(isAbroad(p) ? coursesOf(i) : [...ownOf(i), ...seasonOf(i)]));
       free += looseOf(p) - (isAbroad(p) ? 0 : p.free);
     });
     return withFree(list, free);
@@ -111,11 +114,12 @@ export function planView(input: { student: Student; byId: Map<string, Course>; p
     coursesOf,
     mainOf,
     seasonOf,
+    ownOf,
     creditsOf: (i) => sum(coursesOf(i)) + looseOf(plans[i]),
     loadOf,
     takenBefore,
     settled,
-    fixedOf: (i) => looseOf(plans[i]) + (isAbroad(plans[i]) ? sum(coursesOf(i)) : sum(seasonOf(i)) - (plans[i]?.free ?? 0)),
+    fixedOf: (i) => looseOf(plans[i]) + (isAbroad(plans[i]) ? sum(coursesOf(i)) : sum(ownOf(i)) + sum(seasonOf(i)) - (plans[i]?.free ?? 0)),
     statusDone: status(current),
     statusNow: status(current + 1),
     statusPlan: status(plans.length),

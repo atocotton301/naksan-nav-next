@@ -6,14 +6,14 @@ import { useMemo } from "react";
 import { normName } from "../data/hansung";
 import type { PlannedSemester } from "../lib/autoPlan";
 import { CATS, catOf, type CatKey, type YearDatum } from "../lib/chartData";
-import { AWAY_LABEL, isAbroad } from "../lib/termPlan";
+import { AWAY_LABEL, isAbroad, restText } from "../lib/termPlan";
 import { anchorOf, type TrackCase } from "../lib/trackSwitch";
 import { REGULAR, useApp } from "../state/store";
 import type { Course } from "../types";
 import { YearBar } from "../ui/charts";
 import { Board, CourseRow, Empty, Panel, SemBox, Tabs, useNarrow, usePrinting, YearCol } from "../ui/kit";
 import { Role, TrackName } from "./compare-charts";
-import { broken, fullTitle, pickShown, useMedia, viewOf, type Series } from "./compare-data";
+import { broken, fullTitle, pickShown, sumCredits, useMedia, viewOf, type Series } from "./compare-data";
 
 const zeroCats = (): Record<CatKey, number> => Object.fromEntries(CATS.map((c) => [c.key, 0])) as Record<CatKey, number>;
 
@@ -54,12 +54,20 @@ export function PlanBoards({
   onlyDiff: boolean;
   onOnlyDiff: (on: boolean) => void;
 }) {
-  const { saved, plans, labelOf, calOf, capOf } = useApp();
+  const { saved, plans, labelOf, calOf, capOf, ownOf } = useApp();
   const start = saved.current;
   /** 앞으로 갈 교환학생 학기. 어느 트랙이든 같아서 과목 없이 한 줄로 둔다 */
   const abroad = plans.flatMap((p, i) => (i >= start && isAbroad(p) ? [i] : []));
-  /** 교환학생이나 학점교류로 인정받을 학점. 설계가 쓰는 한도에서는 빠져 있다 */
-  const awayAt = (i: number) => plans[i]?.away?.credits ?? 0;
+  /** 직접 적은 과목. 설계가 고르지 않아 어느 트랙이든 그 학기에 남고 세는 영역만 트랙에 따라 달라진다 */
+  const heldAt = (c: TrackCase, i: number): Course[] => ownOf(i).flatMap((o) => c.taken.find((t) => t.id === (c.idMap.get(o.id) ?? o.id)) ?? []);
+  /** 설계가 쓰는 한도에서 빠져 있는 학점: 교환학생이나 학점교류로 인정받을 학점과 직접 적은 과목 */
+  const fixedAt = (c: TrackCase, i: number) => (plans[i]?.away?.credits ?? 0) + sumCredits(heldAt(c, i));
+  /** 「2027년 1학기 · 일반휴학 2개 학기 뒤」 */
+  const calLine = (i: number) => {
+    const { year, term } = calOf(i);
+    const rest = i > start && plans[i]?.rest;
+    return `${year}년 ${term}학기${rest ? ` · ${`${restText(rest)} 뒤`.replace(/개 학기( 뒤)?/g, (t) => t.replace(/ /g, "\u00A0"))}` : ""}`;
+  };
   const narrow = useNarrow();
   const wide = useMedia("(min-width: 1200px)");
   const printing = usePrinting();
@@ -100,7 +108,7 @@ export function PlanBoards({
       return { course, kind: null, from: undefined, changed: !c.current || others.some((o) => whereIn(o, course) !== semester) };
     });
     const their = compared?.final.semesters.find((x) => x.semester === semester);
-    return { semester, s, items, dropped, theirs: compared ? (their ? their.credits + their.free : null) : undefined };
+    return { semester, s, items, dropped, theirs: compared ? (their ? their.credits + their.free + fixedAt(compared, semester) : null) : undefined };
   };
 
   /** 한 계획의 학기들. 지금 계획에만 있는 학기도 빠지는 과목이 있으면 넣는다 */
@@ -114,7 +122,7 @@ export function PlanBoards({
   };
 
   /** 학년 묶음. 초과학기는 맨 뒤에 한 묶음이다 (공용 보드와 같은 약속) */
-  const yearsOf = (cells: Cell[]) => {
+  const yearsOf = (c: TrackCase, cells: Cell[]) => {
     const groups = new Map<string, { title: string; extra: boolean; cells: Cell[] }>();
     for (const cell of cells) {
       const extra = cell.semester >= REGULAR;
@@ -129,19 +137,19 @@ export function PlanBoards({
       for (const cell of g.cells) {
         // 지금 학기는 수강 중이라 채운 막대, 그 뒤 학기는 계획이라 옅은 막대다.
         const later = cell.semester > start;
-        credits.is += awayAt(cell.semester);
-        if (later) planned.is += awayAt(cell.semester);
-        if (!cell.s) continue;
-        for (const { course } of cell.items) {
+        const away = plans[cell.semester]?.away?.credits ?? 0;
+        credits.is += away;
+        if (later) planned.is += away;
+        for (const course of [...heldAt(c, cell.semester), ...cell.items.map((i) => i.course)]) {
           const k = catOf(course.category).key;
           credits[k] += course.credits;
           if (later) planned[k] += course.credits;
         }
-        credits.is += cell.s.free;
-        if (later) planned.is += cell.s.free;
+        credits.is += cell.s?.free ?? 0;
+        if (later) planned.is += cell.s?.free ?? 0;
       }
-      const total = g.cells.reduce((acc, cell) => acc + awayAt(cell.semester) + (cell.s ? cell.s.credits + cell.s.free : 0), 0);
-      const cap = g.cells.reduce((acc, cell) => acc + (cell.s ? cell.s.cap + awayAt(cell.semester) : abroad.includes(cell.semester) ? capOf(cell.semester) : 0), 0);
+      const total = g.cells.reduce((acc, cell) => acc + fixedAt(c, cell.semester) + (cell.s ? cell.s.credits + cell.s.free : 0), 0);
+      const cap = g.cells.reduce((acc, cell) => acc + (cell.s ? cell.s.cap + fixedAt(c, cell.semester) : abroad.includes(cell.semester) ? capOf(cell.semester) : 0), 0);
       const datum: YearDatum = { key, title: g.title, terms: [], credits, planned, total, load: total, cap, season: 0, extra: g.extra };
       return { ...g, key, datum };
     });
@@ -179,13 +187,11 @@ export function PlanBoards({
           as="h4"
           name={name}
           badge={
-            <small>
-              {calOf(semester).year}년 {calOf(semester).term}학기
-            </small>
+            <small>{calLine(semester)}</small>
           }
           credit={
             <>
-              <b>{away.credits}</b>학점
+              <b>{fixedAt(c, semester)}</b>학점
             </>
           }
           foldable={narrow}
@@ -204,8 +210,8 @@ export function PlanBoards({
     const visible = hiding ? items.filter((i) => i.changed) : items;
     const hidden = items.length - visible.length;
     const showFree = s.free > 0 && !hiding;
-    const cal = calOf(semester);
-    const credits = s.credits + s.free;
+    const held = hiding ? [] : heldAt(c, semester);
+    const credits = s.credits + s.free + fixedAt(c, semester);
     const fresh = items.filter((i) => i.kind === "new").length;
     const moved = items.filter((i) => i.kind === "moved").length;
     const same = fresh === 0 && moved === 0 && dropped.length === 0 && theirs === credits;
@@ -217,15 +223,13 @@ export function PlanBoards({
         name={name}
         badge={
           <>
-            <small>
-              {cal.year}년 {cal.term}학기
-            </small>
+            <small>{calLine(semester)}</small>
             {semester === start && <span className="chip-now">수강 중</span>}
           </>
         }
         credit={
           <>
-            <b>{credits + awayAt(semester)}</b> / {s.cap + awayAt(semester)}
+            <b>{credits}</b> / {s.cap + fixedAt(c, semester)}
             <span className="sr">학점</span>
           </>
         }
@@ -248,8 +252,11 @@ export function PlanBoards({
         foot={drop}
         className={row}
       >
-        {(visible.length > 0 || showFree || (away && !hiding)) && (
+        {(visible.length > 0 || held.length > 0 || showFree || (away && !hiding)) && (
           <ul className="sem__list">
+            {held.map((x) => (
+              <CourseRow key={x.id} category={x.category} name={x.name} credits={x.credits} badges={<small>직접 입력</small>} />
+            ))}
             {visible.map(({ course, kind, from }) => (
               <CourseRow
                 key={course.id}
@@ -270,14 +277,14 @@ export function PlanBoards({
             {away && !hiding && <CourseRow category="일반선택" name={AWAY_LABEL[away.kind]} credits={away.credits} badges={<small>인정 예정</small>} />}
           </ul>
         )}
-        {visible.length === 0 && !showFree && !drop && <p className="sem__empty">{hiding ? "달라지는 과목 없음" : "배정 과목 없음"}</p>}
+        {visible.length === 0 && held.length === 0 && !showFree && !drop && <p className="sem__empty">{hiding ? "달라지는 과목 없음" : "배정 과목 없음"}</p>}
         {hidden > 0 && <p className="cp-hidden">같은 과목 {hidden}개 숨김</p>}
       </SemBox>
     );
   };
 
   const anyPlan = shown.some((c) => !broken(c) && c.final.semesters.length > 0);
-  const boards = shown.map((c) => ({ c, years: broken(c) ? [] : yearsOf(cellsOf(c)) }));
+  const boards = shown.map((c) => ({ c, years: broken(c) ? [] : yearsOf(c, cellsOf(c)) }));
   /** 초과학기 칸의 학기 수. 가장 긴 계획에 맞춘다 */
   const extras = Math.max(0, ...boards.flatMap((b) => b.years.filter((y) => y.extra).map((y) => y.cells.length)));
   /** 학년 칸이 차지하는 줄 수: 머리와 학기들 */

@@ -1,13 +1,13 @@
 // 로드맵 공유. 서버가 없어서 로드맵 하나를 주소 하나에 모두 담는다. 주소를 받은 사람은 같은 계산으로 다시 그려 본다.
-// 주소에 담는 것은 입학년도 두 자리, 트랙, 학기별 과목, 별명, 한마디뿐이다. 학번 전체와 관심 분야는 담지 않는다.
+// 주소에 담는 것은 입학년도 두 자리, 트랙, 학기별 과목과 일정(휴학, 교환학생, 학점교류, 계절학기), 별명, 한마디뿐이다. 학번 전체와 관심 분야, 신청 한도는 담지 않는다.
 import { buildCatalog, sharedTrack2Courses } from "../data/curriculum";
 import { normName } from "../data/hansung";
 import { calIndex, trackOf, type App, type SemesterPlan } from "../state/store";
 import type { Category, Course, Student } from "../types";
 import { planView, REGULAR, type PlanView } from "./planView";
-import { withRequirement } from "./requirements";
+import { REQ, withRequirement } from "./requirements";
 import { roadData, type AreaKey, type Road } from "./roadmapData";
-import { AWAY_LABEL, RECORD_MAX, REST_KINDS, REST_MAX, type AwayKind } from "./termPlan";
+import { AWAY_LABEL, RECORD_MAX, REST_LABEL, REST_MAX, type AwayKind, type Rest, type RestKind } from "./termPlan";
 
 export interface SharedRoadmap {
   id: string;
@@ -38,6 +38,7 @@ export interface SharedExtra {
 }
 const CATEGORIES: Category[] = ["일반선택", "전공기초", "전공필수", "전공선택", "필수교양", "선택필수교양"];
 const AWAYS = Object.keys(AWAY_LABEL) as AwayKind[];
+const RESTS = Object.keys(REST_LABEL) as RestKind[];
 
 /** 「25학번」. 입학년도 두 자리로 적는다 (2009년 입학은 09학번) */
 export const entryText = (entry: number) => `${String(entry % 100).padStart(2, "0")}학번`;
@@ -47,6 +48,12 @@ export const NOTE_MAX = 80;
 const EXTRA = "x:";
 /** 공유 코드의 길이. 서버도 이만큼까지 받는다 (server/talk.sql) */
 const ROAD_MAX = 6000;
+
+/** 질병휴학과 출산·육아휴학은 종류를 가리고 「휴학」으로만 담는다. 두 가지를 이어 쉰 것이 모두 가려지면 하나로 합친다 */
+function openRest({ n, kind, then }: Rest): Rest {
+  const show = (k: RestKind): RestKind => (k === "sick" || k === "care" ? "hidden" : k);
+  return then && show(then.kind) !== show(kind) ? { n, kind: show(kind), then: { n: then.n, kind: show(then.kind) } } : { n, kind: show(kind) };
+}
 
 /** 내 계획에서 공유할 것만 꺼낸다 */
 export function shareOf(app: App, name: string, note: string): SharedRoadmap {
@@ -60,12 +67,13 @@ export function shareOf(app: App, name: string, note: string): SharedRoadmap {
       const more = c.category === "일반선택" ? {} : { category: c.category, trackSlot: c.trackSlot, group: c.group };
       return [`${EXTRA}${extra.push({ name: clip(c.name, 40), credits: c.credits, ...more }) - 1}`];
     });
-  // 교환학생으로 간 학교 이름은 담지 않는다
-  const plans = app.plans.map((p) => ({
+  const base = withRequirement(app.student.entryYear, () => REQ.baseCreditsPerSemester);
+  // 교환학생으로 간 학교 이름은 담지 않는다. 한도는 학사경고나 성적우수를 드러내서 담은 학점이 기본 한도를 넘을 때 그 학점만 적는다
+  const plans = app.plans.map((p, i) => ({
     free: p.free,
     courseIds: idsOf(p.courseIds),
-    cap: p.cap,
-    rest: p.rest,
+    cap: app.loadOf(i) > base ? app.loadOf(i) : undefined,
+    rest: p.rest && openRest(p.rest),
     away: p.away && { kind: p.away.kind, credits: p.away.credits },
     season: p.season && { free: p.season.free, courseIds: idsOf(p.season.courseIds) },
   }));
@@ -115,7 +123,7 @@ export function encodeShare(s: SharedRoadmap): string {
   // 한도, 휴학, 교환학생, 계절학기가 있는 학기만 맨 뒤에 따로 적는다. 없으면 예전 주소와 똑같다
   const more = s.plans.flatMap((p, i) =>
     p.cap || p.rest || p.away || p.season
-      ? [[i, p.cap ?? 0, p.rest ? [p.rest.n, REST_KINDS.indexOf(p.rest.kind), ...(p.rest.then ? [p.rest.then.n, REST_KINDS.indexOf(p.rest.then.kind)] : [])] : 0, p.away ? [AWAYS.indexOf(p.away.kind), p.away.credits] : 0, p.season ? [p.season.free, ...p.season.courseIds.map(pack)] : 0]]
+      ? [[i, p.cap ?? 0, p.rest ? [p.rest.n, RESTS.indexOf(p.rest.kind), ...(p.rest.then ? [p.rest.then.n, RESTS.indexOf(p.rest.then.kind)] : [])] : 0, p.away ? [AWAYS.indexOf(p.away.kind), p.away.credits] : 0, p.season ? [p.season.free, ...p.season.courseIds.map(pack)] : 0]]
       : [],
   );
   const extra = s.extra.map((e) => (e.category ? [e.name, e.credits, CATEGORIES.indexOf(e.category), e.trackSlot ?? 0, e.group ?? ""] : [e.name, e.credits]));
@@ -141,11 +149,11 @@ export function decodeShare(code: string): SharedRoadmap | null {
     if (typeof track1 !== "string" || !trackOf(track1)) return null;
     if (track2 !== null && (typeof track2 !== "string" || !trackOf(track2) || track2 === track1)) return null;
     if (!Array.isArray(terms) || terms.length < REGULAR || terms.length > REGULAR + 4) return null;
-    if (!Array.isArray(extra) || extra.length > 40) return null;
+    if (!Array.isArray(extra) || extra.length > 120) return null;
     const plans = terms.map((t): SemesterPlan => {
       const [free, ...ids] = String(t).split(",");
       const n = Number(free);
-      if (!int(n, 0, 24) || ids.length > 15) throw new Error("모양이 다름");
+      if (!int(n, 0, 24) || ids.length > 40) throw new Error("모양이 다름");
       return { free: n, courseIds: [...new Set(ids.filter(Boolean).map(unpack))] };
     });
     if (!Array.isArray(more) || more.length > plans.length) return null;
@@ -155,11 +163,11 @@ export function decodeShare(code: string): SharedRoadmap | null {
       if (!p || !int(cap, 0, RECORD_MAX)) return null;
       if (cap) p.cap = cap as number;
       if (Array.isArray(rest)) {
-        if (!int(rest[0], 1, REST_MAX) || !int(rest[1], 0, REST_KINDS.length - 1)) return null;
-        p.rest = { n: rest[0], kind: REST_KINDS[rest[1]]! };
+        if (!int(rest[0], 1, REST_MAX) || !int(rest[1], 0, RESTS.length - 1)) return null;
+        p.rest = { n: rest[0], kind: RESTS[rest[1]]! };
         if (rest.length > 2) {
-          if (!int(rest[2], 1, rest[0] - 1) || !int(rest[3], 0, REST_KINDS.length - 1) || rest[3] === rest[1]) return null;
-          p.rest.then = { n: rest[2], kind: REST_KINDS[rest[3]]! };
+          if (!int(rest[2], 1, rest[0] - 1) || !int(rest[3], 0, RESTS.length - 1) || rest[3] === rest[1]) return null;
+          p.rest.then = { n: rest[2], kind: RESTS[rest[3]]! };
         }
       }
       if (Array.isArray(away)) {
@@ -180,7 +188,7 @@ export function decodeShare(code: string): SharedRoadmap | null {
       plans,
       extra: extra.map((e) => {
         const [n, c, cat, slot, group] = e as unknown[];
-        if (typeof n !== "string" || !int(c, 0, 9)) throw new Error("모양이 다름");
+        if (typeof n !== "string" || !int(c, 0, RECORD_MAX)) throw new Error("모양이 다름");
         const base = { name: clip(n, 40), credits: c as number };
         if (cat === undefined) return base;
         if (!int(cat, 1, CATEGORIES.length - 1) || !int(slot, 0, 2)) throw new Error("모양이 다름");
@@ -283,7 +291,8 @@ function saveReceived(list: SharedRoadmap[]): SharedRoadmap[] {
   try {
     localStorage.setItem(KEY, JSON.stringify(list.map(encodeShare)));
   } catch {
-    // 저장 공간이 막혀 있으면 이번에만 보인다.
+    // 저장하지 못한 것을 저장된 것처럼 보이지 않는다
+    return loadReceived();
   }
   return list;
 }

@@ -15,7 +15,7 @@ import { Button, CatTag, Empty, Note, Panel, Seg, Stat, Tabs, useNarrow } from "
 import { TrackPicker } from "../ui/TrackPicker";
 import { PlanBoards } from "./compare-board";
 import { FillKey, ReqBar, Role, TrackLines, TrackName } from "./compare-charts";
-import { barGroups, broken, CAUSE, factsOf, fullTitle, graduates, landed, lineData, seriesOf, signed, stateOf, sumCredits, termNames, viewOf, withRo, type LineData, type Series, type TermName } from "./compare-data";
+import { barGroups, broken, CAUSE, endAt, factsOf, fullTitle, graduates, landed, lineData, seriesOf, signed, stateOf, sumCredits, termNames, viewOf, withRo, type LineData, type Series, type TermName } from "./compare-data";
 import { Finder } from "./compare-finder";
 
 type Run = { state: "loading" } | { state: "error" } | { state: "done"; ctx: SwitchContext; cases: TrackCase[] };
@@ -367,7 +367,8 @@ function Result({
   onAsk: (trackId: string | null) => void;
   onApply: (c: TrackCase) => void;
 }) {
-  const { student, saved, labelOf } = useApp();
+  const app = useApp();
+  const { student, saved, labelOf } = app;
   const hasTrack2 = !!student.track2;
   const boxId = useId();
   const actsRef = useRef<HTMLDivElement>(null);
@@ -378,7 +379,7 @@ function Result({
   };
   const base = cases.find((c) => c.current);
   const groups = barGroups(cases, series);
-  const cols = cases.map((c, i) => ({ c, s: series[i]!, view: viewOf(c), dead: broken(c), ...factsOf(c, base) }));
+  const cols = cases.map((c, i) => ({ c, s: series[i]!, view: viewOf(c), dead: broken(c), ...factsOf(app, c, base) }));
   const span = cols.length + 1;
   /** 계획을 다 들어도 못 채우는 요건 가운데 제2트랙 전공 요건이 아닌 것. 제2트랙 요건은 위의 줄에 부족한 학점과 까닭을 함께 적는다 */
   const shorts = [...new Map(cols.flatMap((x) => (x.dead ? [] : x.c.final.shortfalls.filter((s) => !s.key.startsWith("t2-")).map((s) => [s.key, s.label] as const)))).entries()];
@@ -667,9 +668,10 @@ function Moves({ cases, series, tab, onTab }: { cases: TrackCase[]; series: Seri
 /* ───────── 졸업 시점: 누적 학점 선과 그 옆의 숫자 표 ───────── */
 
 function Timing({ cases, series, lines, terms, need, start }: { cases: TrackCase[]; series: Series[]; lines: LineData[]; terms: TermName[]; need: number; start: number }) {
-  const { labelOf, gradOf } = useApp();
+  const app = useApp();
+  const { labelOf, gradOf } = app;
   const base = cases.find((c) => c.current);
-  const cols = cases.map((c, i) => ({ c, s: series[i]!, dead: broken(c), line: lines.find((l) => l.series.id === series[i]!.id), ...factsOf(c, base) }));
+  const cols = cases.map((c, i) => ({ c, s: series[i]!, dead: broken(c), line: lines.find((l) => l.series.id === series[i]!.id), ...factsOf(app, c, base) }));
   return (
     <Panel title="졸업 시점" meta={`졸업 기준 ${need}학점`} className="cp-cum">
       <div className={`cp-time cp-time--${cols.length}`}>
@@ -681,8 +683,8 @@ function Timing({ cases, series, lines, terms, need, start }: { cases: TrackCase
               cells={cols.map(({ c, gap }) =>
                 graduates(c) ? (
                   <>
-                    <b>{gradOf(c.lastSemester)}</b>
-                    <small>{labelOf(c.lastSemester)}</small>
+                    <b>{gradOf(endAt(app, c))}</b>
+                    <small>{labelOf(endAt(app, c))}</small>
                     {gap !== null && (
                       <small>
                         {gap === 0 ? (

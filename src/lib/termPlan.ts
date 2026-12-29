@@ -2,9 +2,11 @@
 // 여기에는 모양과 이름, 두 계획을 합치는 함수만 둔다. 학점과 달력은 lib/planView가 센다.
 import type { AutoPlanResult } from "./autoPlan";
 
-export type RestKind = "leave" | "army" | "care" | "startup" | "sick";
-export const REST_LABEL: Record<RestKind, string> = { leave: "일반휴학", army: "군휴학", care: "출산·육아휴학", startup: "창업휴학", sick: "질병휴학" };
-export const REST_KINDS = Object.keys(REST_LABEL) as RestKind[];
+/** hidden은 공유할 때만 쓴다. 건강과 가족에 관한 휴학은 종류를 가린다 */
+export type RestKind = "leave" | "army" | "care" | "startup" | "sick" | "hidden";
+export const REST_LABEL: Record<RestKind, string> = { leave: "일반휴학", army: "군휴학", care: "출산·육아휴학", startup: "창업휴학", sick: "질병휴학", hidden: "휴학" };
+/** 고를 수 있는 휴학 */
+export const REST_KINDS = (Object.keys(REST_LABEL) as RestKind[]).filter((k) => k !== "hidden");
 /** 이 학기를 시작하기 바로 전에 쉬는 학기 */
 export interface Rest {
   /** 쉬는 학기를 모두 더한 수 */
@@ -17,7 +19,7 @@ export interface Rest {
 export const restParts = ({ n, kind, then }: Rest): { n: number; kind: RestKind }[] => (then ? [{ n: n - then.n, kind }, then] : [{ n, kind }]);
 export const restText = (rest: Rest) =>
   restParts(rest)
-    .map((x) => `${REST_LABEL[x.kind]} ${x.n}학기`)
+    .map((x) => `${REST_LABEL[x.kind]} ${x.n}개 학기`)
     .join(" + ");
 /** 한 자리에 이어서 넣을 수 있는 휴학 학기 수 (두 가지를 이으면 더한 수) */
 export const REST_MAX = 8;
@@ -60,7 +62,9 @@ export const SEASON_MAX = 6;
 
 /** 학생이 직접 적어 넣은 과목. 2026학년도 목록에 없는 옛 과목이나 다른 학교에서 인정받은 과목이다 */
 export const OWN = "my-";
-export const isOwn = (id: string) => id.startsWith(OWN);
+/** 트랙을 바꾸면서 일반선택이 된 이전 트랙 과목의 id 앞에 붙인다 */
+export const GENERAL_PREFIX = "gen:";
+export const isOwn = (id: string) => id.startsWith(OWN) || id.startsWith(GENERAL_PREFIX + OWN);
 
 export const emptyTerm = (): SemesterPlan => ({ courseIds: [], free: 0 });
 /** 그 학기와 뒤 계절학기에 놓인 과목의 id */
@@ -74,19 +78,20 @@ export const isAbroad = (p: SemesterPlan | undefined) => p?.away?.kind === "exch
 
 /**
  * 자동 설계 결과를 지금 계획에 합친다. 설계한 학기의 과목만 바꾸고 휴학, 교환학생, 계절학기, 한도는 그대로 둔다.
- * 설계 범위 앞의 학기와 교환학생 학기는 과목도 그대로다. map은 인정 트랙이나 제2트랙이 바뀐 과목의 id를 바꾼다.
+ * 설계 범위 앞의 학기와 교환학생 학기는 과목도 그대로다. 직접 적은 과목은 설계가 다시 고를 수 없어서 적어 둔 학기에 남긴다. map은 인정 트랙이나 제2트랙이 바뀐 과목의 id를 바꾼다.
  */
 export function mergePlan(old: SemesterPlan[], result: AutoPlanResult, current: number, regular: number, map: (id: string) => string): SemesterPlan[] {
   const planned = new Map(result.semesters.map((s) => [s.semester, s]));
   const first = result.semesters[0]?.semester ?? current;
   const last = result.semesters[result.semesters.length - 1]?.semester ?? regular - 1;
-  const kept = old.reduce((acc, p, i) => (p.away || p.rest || p.season?.courseIds.length || p.season?.free ? i : acc), -1);
+  const kept = old.reduce((acc, p, i) => (p.away || p.rest || p.season?.courseIds.length || p.season?.free || p.courseIds.some(isOwn) ? i : acc), -1);
   return Array.from({ length: Math.max(regular, last + 1, kept + 1) }, (_, i) => {
     const p = old[i] ?? emptyTerm();
     const base: SemesterPlan = p.season ? { ...p, season: { ...p.season, courseIds: p.season.courseIds.map(map) } } : p;
     const s = planned.get(i);
-    if (s) return { ...base, courseIds: [...s.courseIds], free: s.free };
+    const own = p.courseIds.filter(isOwn).map(map);
+    if (s) return { ...base, courseIds: [...own, ...s.courseIds], free: s.free };
     if (i < first || isAbroad(p)) return { ...base, courseIds: p.courseIds.map(map) };
-    return { ...base, courseIds: [], free: 0 };
+    return { ...base, courseIds: own, free: 0 };
   });
 }

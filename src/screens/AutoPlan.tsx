@@ -10,7 +10,7 @@ import { catTotals, creditSplit, TERM_STATE_LABEL, type TermDatum } from "../lib
 import { loadSolver, resetSolver } from "../lib/highsSolver";
 import { requirementVersion } from "../lib/requirements";
 import { AWAY_LABEL, isAbroad } from "../lib/termPlan";
-import { calIndex, REGULAR, useApp, type App } from "../state/store";
+import { calIndex, LIGHT_CAP, REGULAR, useApp, type App } from "../state/store";
 import { CatLegend, CumulativeLine, SemesterBars, SemesterTable, TableView, YearBar } from "../ui/charts";
 import { Icon } from "../ui/icons";
 import { Board, Button, CourseRow, Empty, Note, Notes, OfficeNote, Panel, Seg, SemBox, useNarrow, YearCol } from "../ui/kit";
@@ -51,8 +51,8 @@ const rest = () =>
  * 「졸업 가능」은 요건 계산에 모자란 줄이 없고 풀이가 못 채운 요건도 없을 때만 적는다.
  */
 function verdictOf(app: App, view: DesignView): { tone: "ok" | "bad"; title: string; sub: string; pickTrack?: boolean } {
-  const { lacks, last, extra, shorts, placed, freeCredits } = view;
-  const until = app.labelOf(last);
+  const { lacks, end, extra, shorts, placed, freeCredits } = view;
+  const until = app.labelOf(end);
   // 그린 계획에서 풀이가 못 채운 요건. 초과학기를 넣어 채운 계획에는 없다.
   const open = view.final.shortfalls;
   const causes = shorts.map((s) => s.cause);
@@ -67,8 +67,8 @@ function verdictOf(app: App, view: DesignView): { tone: "ok" | "bad"; title: str
   const more = (rest: number) => (rest > 0 ? `그 밖의 미충족 ${rest}건` : why);
 
   if (lacks.length === 0 && open.length === 0) {
-    if (extra > 0) return { tone: "bad", title: `초과학기 ${extra}학기 필요`, sub: `졸업 예정 ${app.gradOf(last)}` };
-    return { tone: "ok", title: `${app.gradOf(last)} 졸업 가능`, sub: placed === 0 && freeCredits === 0 ? "추가 배정 과목 없음" : `${until}까지 교과 졸업요건 충족` };
+    if (extra > 0) return { tone: "bad", title: `초과학기 ${extra}학기 필요`, sub: `졸업 예정 ${app.gradOf(end)}` };
+    return { tone: "ok", title: `${app.gradOf(end)} 졸업 가능`, sub: placed === 0 && freeCredits === 0 ? "추가 배정 과목 없음" : `${until}까지 교과 졸업요건 충족` };
   }
   // 요건 표에는 없는 줄(필수교양의 과목 하나 등)만 풀이가 못 채운 경우
   if (lacks.length === 0) {
@@ -310,11 +310,16 @@ function Designer() {
   const [keep, setKeep] = useState(true);
   const starts = Array.from({ length: Math.max(0, REGULAR - saved.current) }, (_, k) => saved.current + k);
   const start = Math.min(Math.max(picked, saved.current), REGULAR - 1);
-  const startCount = isAbroad(plans[start]) ? 0 : app.mainOf(start).length;
+  const startCount = app.keepable(start).length;
+  /** 휴학으로 달력이 밀려 시작 학기에 열리지 않게 된 과목 */
+  const closed = isAbroad(plans[start]) ? 0 : app.mainOf(start).length - app.ownOf(start).length - startCount;
   const draft: Cond = { start, light, keepStart: keep && startCount > 0 };
-  const cap = app.capOf(start);
-  // 줄인 학점은 스토어가 정한 값을 그대로 읽는다.
-  const lightCap = useMemo(() => app.planInput(start, { light: true, keepStart: false }).capOf(start), [app, start]);
+  /** 설계할 학기의 한도. 학기마다 다르면 가장 작은 것과 큰 것을 적는다 */
+  const capText = (from: number, less: boolean) => {
+    const caps = starts.filter((i) => i >= from && !isAbroad(plans[i])).map((i) => (less ? Math.min(LIGHT_CAP, app.capOf(i)) : app.capOf(i)));
+    const [low, high] = caps.length ? [Math.min(...caps), Math.max(...caps)] : [app.capOf(from), app.capOf(from)];
+    return low === high ? `${low}학점` : `${low}~${high}학점`;
+  };
 
   // 설계에 쓴 조건. 처음 열 때 한 번 설계하고 그 뒤에는 「설계」를 눌러야 바뀐다.
   const [used, setUsed] = useState<Cond>(draft);
@@ -397,8 +402,7 @@ function Designer() {
     go("plan", "자동 설계한 과목을 담았습니다.");
   };
 
-  const usedCap = used.light ? app.planInput(used.start, { light: true, keepStart: false }).capOf(used.start) : app.capOf(used.start);
-  const usedText = [`${labelOf(used.start)}부터`, `학기당 ${usedCap}학점`, ...(used.keepStart ? [`${labelOf(used.start)} 담은 과목 유지`] : [])].map((text, i, list) => (
+  const usedText = [`${labelOf(used.start)}부터`, `학기당 ${capText(used.start, used.light)}`, ...(used.keepStart ? [`${labelOf(used.start)} 담은 과목 유지`] : [])].map((text, i, list) => (
     <Fragment key={i}>
       {i > 0 && " "}
       <span>
@@ -463,8 +467,8 @@ function Designer() {
               label="학기당 학점"
               value={light}
               options={[
-                { value: false, label: `한도 ${cap}학점` },
-                { value: true, label: `${lightCap}학점` },
+                { value: false, label: `한도 ${capText(start, false)}` },
+                { value: true, label: capText(start, true) },
               ]}
               onChange={setLight}
             />
@@ -476,7 +480,7 @@ function Designer() {
               <input type="checkbox" checked={draft.keepStart} disabled={startCount === 0} onChange={(e) => setKeep(e.target.checked)} />
               담은 과목 유지
             </label>
-            <small>{startCount > 0 ? `${labelOf(start)} 과목 ${startCount}개` : `${labelOf(start)} 담은 과목 없음`}</small>
+            <small>{startCount > 0 ? `${labelOf(start)} 과목 ${startCount}개` : closed > 0 ? "유지할 과목 없음" : `${labelOf(start)} 담은 과목 없음`}</small>
           </div>
 
           <div className="au-form__go">
@@ -485,6 +489,7 @@ function Designer() {
             </Button>
           </div>
         </div>
+        {closed > 0 && <Note>{labelOf(start)} 과목 가운데 이 학기에 열리지 않는 {closed}개는 다시 배정합니다.</Note>}
       </Panel>
 
       <Panel className="au-res">
@@ -613,7 +618,7 @@ function Designer() {
 
       {view && split && (
         <>
-          <Panel title="학기별 학점" meta={`졸업 기준 ${split.need}학점 · 학기당 한도 ${cap}학점`} className={`au-chart ${stale}`}>
+          <Panel title="학기별 학점" meta={`졸업 기준 ${split.need}학점 · 학기당 한도 ${capText(used.start, used.light)}`} className={`au-chart ${stale}`}>
             <div className="charts__grid">
               <SemesterBars terms={view.terms} caption="학기별 학점" />
               <CumulativeLine

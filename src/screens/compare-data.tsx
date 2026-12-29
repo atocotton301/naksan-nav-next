@@ -10,6 +10,8 @@ import type { Course } from "../types";
 export const sumCredits = (list: Course[]) => list.reduce((acc, c) => acc + c.credits, 0);
 /** 졸업 시기가 정해지는 판정인지 */
 export const graduates = (c: TrackCase) => c.verdict === "ok" || c.verdict === "extra";
+/** 졸업하는 학기. 설계가 넣지 않는 학점(교환학생, 계절학기, 직접 적은 과목)이 더 뒤에 있으면 그 학기다 */
+export const endAt = (app: App, c: TrackCase) => app.plans.reduce((acc, _, i) => (app.fixedOf(i) > 0 ? Math.max(acc, i) : acc), c.lastSemester);
 /** 계산을 끝내지 못했는지 */
 export const broken = (c: TrackCase) => c.verdict === "error";
 
@@ -126,14 +128,14 @@ export const scanKind = (c: TrackCase): ScanKind =>
 export const landed = (c: TrackCase, m: TakenMove): Course => c.reassigned.find((r) => r.from.id === m.to.id)?.to ?? m.to;
 
 /** 표의 한 열을 그릴 때 읽는 값. TrackCase에 있는 값을 꺼내 쓸 뿐이다 */
-export function factsOf(c: TrackCase, base: TrackCase | undefined) {
+export function factsOf(app: App, c: TrackCase, base: TrackCase | undefined) {
   const lost = c.moves.filter((m) => m.fate === "general");
   /** 앞서 트랙을 바꾸면서 이미 일반선택이 된 과목. 이번에 새로 바뀌는 것이 아니다 */
   const already = lost.filter((m) => m.from.category === "일반선택").length;
   /** 견줄 지금 트랙. 지금 트랙 열에서는 없다. 어느 한쪽이라도 계산하지 못했으면 견주지 않는다 */
   const other = c.current || broken(c) || !base || broken(base) ? undefined : base;
   /** 졸업 학기의 차이 (학기 수) */
-  const gap = other && graduates(c) && graduates(other) ? c.lastSemester - other.lastSemester : null;
+  const gap = other && graduates(c) && graduates(other) ? endAt(app, c) - endAt(app, other) : null;
   /** 앞으로 들을 제2트랙 전공 학점의 차이 */
   const more = other ? c.toTake - other.toTake : null;
   return { lost, already, count: c.count, gap, more };
@@ -205,9 +207,7 @@ export function caseCredits(app: App, c: TrackCase, start: number): number[] {
     at += count;
   }
   const planned = new Map(c.final.semesters.map((s) => [s.semester, s.credits + s.free]));
-  // 설계가 넣지 않는 학점(교환학생, 계절학기)이 더 뒤에 있으면 거기까지 센다
-  const end = app.plans.reduce((acc, _, i) => (app.fixedOf(i) > 0 ? Math.max(acc, i) : acc), c.lastSemester);
-  for (let i = start; i <= end; i++) out[i] = (planned.get(i) ?? 0) + app.fixedOf(i);
+  for (let i = start; i <= endAt(app, c); i++) out[i] = (planned.get(i) ?? 0) + app.fixedOf(i);
   return Array.from(out, (v) => v ?? 0);
 }
 
@@ -236,7 +236,7 @@ export function lineData(app: App, cases: TrackCase[], series: Series[], start: 
     let acc = 0;
     const values = credits.map((v) => (acc += v));
     const tone = viewOf(c).tone;
-    const end = graduates(c) ? `${app.gradOf(c.lastSemester)} 졸업 예정` : tone === "hold" ? "판정 보류" : "요건 미충족";
+    const end = graduates(c) ? `${app.gradOf(endAt(app, c))} 졸업 예정` : tone === "hold" ? "판정 보류" : "요건 미충족";
     return [{ series: series[i]!, credits, values, last: credits.length - 1, total: acc, graduates: graduates(c), tone, end }];
   });
 }
