@@ -3,12 +3,14 @@ import { Fragment, useRef } from "react";
 import { normName } from "../data/hansung";
 import type { PlanView } from "../lib/planView";
 import { REGULAR } from "../lib/planView";
-import type { AreaKey, Road, RoadBar } from "../lib/roadmapData";
+import type { AreaKey, Road, RoadBar, RoadStop } from "../lib/roadmapData";
 import { closeness, decodeShare, encodeShare, entryText as entryName, pairRoads, roadOfShare, viewOfShare, type RoadPair, type SharedRoadmap } from "../lib/share";
 import { privateText } from "../lib/talk";
+import { AWAY_LABEL, REST_LABEL, type AwayKind, type SemesterPlan } from "../lib/termPlan";
 import { clean } from "../lib/text";
 import { trackOf, type App } from "../state/store";
 import type { Category, Course, Student, TrackRef } from "../types";
+import { Icon, type IconName } from "../ui/icons";
 
 /* ───────── 공유 주소 읽기 ───────── */
 
@@ -76,6 +78,43 @@ export const shortTerm = (i: number) => (i < REGULAR ? `${Math.floor(i / 2) + 1}
 export function whenText(s: SharedRoadmap): string {
   if (s.current < s.plans.length) return longTerm(s.current);
   return s.sample ? "졸업" : `${s.plans.length}학기 이수`;
+}
+
+/* ───────── 학기 일정: 휴학, 교환학생, 학점교류, 계절학기 ───────── */
+
+export interface TermEvent {
+  kind: "rest" | AwayKind | "season";
+  text: string;
+}
+const EVENT_ICON: Record<TermEvent["kind"], IconName> = { rest: "pause", exchange: "plane", domestic: "school", season: "sun" };
+
+/** 그 학기의 일정. 휴학은 이 학기 바로 앞에, 계절학기는 바로 뒤에 붙는다 */
+export const eventsOf = (s: RoadStop | undefined): TermEvent[] => [
+  ...(s?.rest ? [{ kind: "rest" as const, text: `${REST_LABEL[s.rest.kind]} ${s.rest.n}학기 뒤 복학` }] : []),
+  ...(s?.away ? [{ kind: s.away.kind, text: `${AWAY_LABEL[s.away.kind]} ${s.away.credits}학점` }] : []),
+  ...(s?.season?.credits ? [{ kind: "season" as const, text: `${s.season.name} ${s.season.credits}학점` }] : []),
+];
+
+/** 로드맵 하나의 일정. 어느 학기인지 함께 적는다 */
+export const scheduleOf = (road: Road): TermEvent[] =>
+  road.stops.flatMap((s) => [
+    ...(s.rest ? [{ kind: "rest" as const, text: `${s.short} 앞 ${REST_LABEL[s.rest.kind]} ${s.rest.n}학기` }] : []),
+    ...(s.away ? [{ kind: s.away.kind, text: `${s.short} ${AWAY_LABEL[s.away.kind]}` }] : []),
+    ...(s.season?.credits ? [{ kind: "season" as const, text: `${s.short} 뒤 ${s.season.name}` }] : []),
+  ]);
+
+export function Events({ list }: { list: TermEvent[] }) {
+  if (list.length === 0) return null;
+  return (
+    <ul className="pr-ev" aria-label="학기 일정">
+      {list.map((e) => (
+        <li key={e.text}>
+          <Icon name={EVENT_ICON[e.kind]} />
+          {e.text}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /* ───────── 목록 ───────── */
@@ -154,11 +193,13 @@ export interface LineSide {
   /** 지나온 마지막 학기 (지금 학기 포함) */
   now: number;
   need: number;
+  /** 바로 앞에 휴학이 있는 학기 */
+  rests: number[];
 }
 export function lineOf(road: Road, view: PlanView): LineSide {
   const now = Math.min(view.current, road.stops.length - 1);
   const end = Math.max(now, view.lastPlanned);
-  return { values: road.stops.slice(0, end + 1).map((s) => s.cumulative), now, need: road.split.need };
+  return { values: road.stops.slice(0, end + 1).map((s) => s.cumulative), now, need: road.split.need, rests: road.stops.flatMap((s) => (s.rest ? [s.index] : [])) };
 }
 
 export interface TermCourse {
@@ -166,6 +207,8 @@ export interface TermCourse {
   name: string;
   /** 다른 쪽이 이 과목을 듣는 학기. 없으면 이쪽에만 있다 */
   other?: number;
+  /** 계절학기에 듣는 과목이면 「여름학기」 */
+  season?: string;
 }
 export interface TermPair {
   index: number;
@@ -175,18 +218,23 @@ export interface TermPair {
   theirs: TermCourse[];
   mineCredits: number;
   theirCredits: number;
+  mineEvents: TermEvent[];
+  theirEvents: TermEvent[];
 }
 
 /** 학기마다 두 로드맵의 과목. 다른 학기에 듣는 같은 과목은 그 학기를 함께 적는다 */
-export function termPairs(mine: Road, theirs: Road, pair: RoadPair): TermPair[] {
+export function termPairs(mine: Road, theirs: Road, pair: RoadPair, plans: { mine: SemesterPlan[]; theirs: SemesterPlan[] }): TermPair[] {
   const both = new Map(pair.both.map((c) => [normName(c.name), c]));
   const listOf = (road: Road, i: number, side: "mine" | "theirs"): (TermCourse & { same: boolean })[] =>
     (road.stops[i]?.groups ?? [])
       .flatMap((g) => g.bars)
+      // 교환학생과 계절학기의 학점은 일정(eventsOf)에 이미 적는다
+      .filter((b) => !/^free-(away|season)-/.test(b.id))
       .map((b) => {
         const hit = isFree(b) ? undefined : both.get(normName(b.name));
         const other = side === "mine" ? hit?.theirs : hit?.mine;
-        return { id: b.id, name: isFree(b) ? `${b.name} ${b.credits}학점` : b.name, other, same: other === i };
+        const season = plans[side][i]?.season?.courseIds.includes(b.id) ? road.stops[i]?.season?.name : undefined;
+        return { id: b.id, name: isFree(b) ? `${b.name} ${b.credits}학점` : b.name, other, season, same: other === i };
       });
   // 어긋난 과목(같은 과목, 다른 학기)을 먼저 보인다
   const rest = (list: (TermCourse & { same: boolean })[]) => list.filter((c) => !c.same).sort((a, b) => Number(b.other !== undefined) - Number(a.other !== undefined));
@@ -199,6 +247,8 @@ export function termPairs(mine: Road, theirs: Road, pair: RoadPair): TermPair[] 
       theirs: rest(b),
       mineCredits: mine.stops[index]?.total ?? 0,
       theirCredits: theirs.stops[index]?.total ?? 0,
+      mineEvents: eventsOf(mine.stops[index]),
+      theirEvents: eventsOf(theirs.stops[index]),
     };
   });
 }

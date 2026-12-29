@@ -39,17 +39,98 @@
   max-width: 100%;
 }
 
-/* ───────── 목록: 고르기 ───────── */
-.pr-pick {
+/* ───────── 진출 분야. 학교 안내의 이름은 흰 알약, 자격증은 그 아래에 작게 둔다 ───────── */
+.pr-jobs .panel__hd {
+  row-gap: 14px;
+}
+.pr-jobs .panel__aside {
+  width: min(340px, 100%);
+}
+.pr-jobs__in {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
-  gap: 16px 24px;
-  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: 14px;
 }
-/* 학번 칸과 높이를 맞춘다 */
-.pr-pick .field select {
-  min-height: 56px;
+.pr-job {
+  --job: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 20px 22px 12px;
+  border-radius: var(--r-box);
+  background: var(--bg);
 }
+/* 내 트랙 둘은 로드맵의 트랙 색을 쓴다 */
+.pr-job--1 {
+  --job: #0050a8;
+}
+.pr-job--2 {
+  --job: var(--vio-1);
+}
+.pr-job header small {
+  display: block;
+  font-size: var(--fs-1);
+  font-weight: 700;
+  color: var(--job);
+}
+.pr-job h3 {
+  font-size: 19px;
+}
+.pr-job header p,
+.pr-job__note {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+.pr-job ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pr-job__to li {
+  padding: 8px 14px;
+  border-radius: 20px;
+  background: var(--white);
+  font-weight: 700;
+  line-height: 1.4;
+}
+.pr-job__cert {
+  display: grid;
+  gap: 6px;
+}
+.pr-job__cert h4 {
+  font-size: var(--fs-1);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink-3);
+}
+.pr-job .pr-job__cert ul {
+  gap: 2px 16px;
+}
+.pr-job footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin-top: auto;
+}
+.pr-job__src {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  font-size: var(--fs-1);
+  font-weight: 700;
+}
+.pr-job__src .i {
+  width: 16px;
+  height: 16px;
+}
+.pr-job__none {
+  padding-bottom: 10px;
+  color: var(--ink-2);
+}
+
+/* ───────── 목록: 고르기 ───────── */
 .pr-years {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
@@ -270,6 +351,27 @@
   height: 18px;
 }
 
+/* 학기 일정(휴학, 교환학생, 학점교류, 계절학기). 아이콘과 글을 한 토막으로 둔다 */
+.pr-ev {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: var(--fs-1);
+  line-height: 1.4;
+  color: var(--ink);
+}
+.pr-ev li {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+.pr-ev .i {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--ink-3);
+}
+
 /* 학기별 학점을 쌓은 작은 그래프 */
 .pr-stack {
   display: flex;
@@ -285,9 +387,29 @@
   height: 56px;
 }
 .pr-stack__bar {
+  position: relative;
   flex: 1 1 0;
   display: flex;
   flex-direction: column-reverse;
+}
+.pr-stack__bar.is-rest {
+  margin-left: 6px;
+}
+.pr-stack__bar.is-rest::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -7px;
+  border-left: 2px dotted var(--ink-3);
+}
+.pr-stack__bar .i {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  z-index: 1;
+  width: 15px;
+  height: 15px;
+  transform: translateX(-50%);
+  color: var(--ink-2);
 }
 /* 아직 담지 않은 학기는 자리만 옅게 보인다 */
 .pr-stack__bar:empty::after {
@@ -332,6 +454,13 @@
   line-height: 1.4;
   color: var(--ink-3);
   white-space: nowrap;
+}
+.pr-lack {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 18px;
+  font-variant-numeric: tabular-nums;
 }
 .pr-more {
   display: flex;
@@ -441,14 +570,17 @@
   font-size: 24px;
   letter-spacing: -0.04em;
 }
-.pr-side ul {
+.pr-side > ul {
   margin-top: 12px;
 }
-.pr-side li {
+.pr-side > ul li {
   font-weight: 700;
   color: var(--ink);
 }
 .pr-side__extra:not(:empty) {
+  display: grid;
+  align-content: start;
+  gap: 8px;
   padding-top: 4px;
   font-size: var(--fs-1);
 }
@@ -635,6 +767,11 @@
   border-top: 2px dashed var(--ink-3);
   border-radius: 0;
 }
+.pr-key .is-rest {
+  width: 0;
+  border-left: 2px dotted var(--ink-3);
+  border-radius: 0;
+}
 /* 같은 학기면 두 칸에 걸친 상자라서 색 칸도 길다 */
 .pr-key .is-both {
   width: 30px;
@@ -666,11 +803,17 @@
   stroke: var(--white);
   stroke-width: 2;
 }
+.pr-lines__rest {
+  stroke-width: 2;
+  stroke-dasharray: 2 4;
+}
 .pr-l--me path,
+.pr-l--me .pr-lines__rest,
 .pr-l--me circle.is-plan {
   stroke: var(--me);
 }
 .pr-l--you path,
+.pr-l--you .pr-lines__rest,
 .pr-l--you circle.is-plan {
   stroke: var(--you);
 }
@@ -747,6 +890,12 @@
 .pr-term ul {
   display: grid;
   gap: 5px;
+}
+.pr-term .pr-only small,
+.pr-term .pr-apart span small {
+  font-size: var(--fs-1);
+  font-weight: 400;
+  color: var(--ink-2);
 }
 .pr-term td {
   font-size: var(--fs-2);
@@ -972,7 +1121,6 @@
   }
 }
 @media (max-width: 899px) {
-  .pr-pick,
   .cols.pr-charts {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1049,6 +1197,17 @@
   }
 }
 @media (max-width: 719px) {
+  /* 짧은 이름은 한 줄에 둘씩 들어가게 줄인다 */
+  .pr-job {
+    padding: 18px 16px 8px;
+  }
+  .pr-job .pr-job__to {
+    gap: 6px;
+  }
+  .pr-job__to li {
+    padding: 7px 11px;
+    font-size: var(--fs-1);
+  }
   /* 여덟 칸을 한 줄에 두면 누르기 좁아서 두 줄로 나눈다 */
   .pr-years {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1149,8 +1308,18 @@
 }
 @media print {
   .pr-top,
-  .pr-pick {
+  .field.pr-pick,
+  .pr-jobs .tp {
     display: none;
+  }
+  .pr-job {
+    --job: var(--ink-3);
+    break-inside: avoid;
+    padding: 0;
+  }
+  .pr-job__to li {
+    padding: 4px 10px;
+    border: 1px solid #9a9a9a;
   }
   /* 회색 단계: 나만 / 상대만 / 같은 과목. 상대의 색은 print.css에 있다 */
   .pr-cmp {

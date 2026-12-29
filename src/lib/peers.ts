@@ -2,7 +2,7 @@
 import { PEER_ROWS } from "../data/peers";
 import { normTrack, type SharedRoadmap } from "./share";
 
-export const PEERS: SharedRoadmap[] = PEER_ROWS.flatMap(([entry, track1, track2, current, interests, terms], i) =>
+export const PEERS: SharedRoadmap[] = PEER_ROWS.flatMap(([entry, track1, track2, current, interests, terms, more = []], i) =>
   normTrack(track1, track2)
     ? [
         {
@@ -12,7 +12,16 @@ export const PEERS: SharedRoadmap[] = PEER_ROWS.flatMap(([entry, track1, track2,
           track2,
           current,
           firstCal: (2000 + entry) * 2,
-          plans: terms.map(([free, ...courseIds]) => ({ free, courseIds })),
+          plans: terms.map(([free, ...courseIds], at) => {
+            const [, rest, away, season] = more.find((m) => m[0] === at) ?? [at, 0, 0, 0];
+            return {
+              free,
+              courseIds,
+              ...(rest && { rest: { n: rest[0], kind: rest[1] } }),
+              ...(away && { away: { kind: away[0], credits: away[1] } }),
+              ...(season && { season: { free: season, courseIds: [] } }),
+            };
+          }),
           extra: [],
           name: `예시 ${i + 1}`,
           note: "",

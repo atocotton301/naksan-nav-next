@@ -9,7 +9,30 @@ import { Icon } from "../ui/icons";
 import { Button, CatTag, countsAs, Empty, Note, Notes, Panel } from "../ui/kit";
 import { CourseName } from "../ui/words";
 import { AreaPairs, Overlap, PairLines } from "./peers-charts";
-import { addAfterNow, areaRows, creditsIn, Dots, entryText, lineOf, longTerm, pairRoads, picksOf, refsOf, roadOf, shortTerm, sumCredits, termPairs, useQuick, viewOfShare, whenText, type Pick, type TermCourse } from "./peers-data";
+import {
+  addAfterNow,
+  areaRows,
+  creditsIn,
+  Dots,
+  entryText,
+  Events,
+  lineOf,
+  longTerm,
+  pairRoads,
+  picksOf,
+  refsOf,
+  roadOf,
+  scheduleOf,
+  shortTerm,
+  sumCredits,
+  termPairs,
+  useQuick,
+  viewOfShare,
+  whenText,
+  type Pick,
+  type TermCourse,
+  type TermEvent,
+} from "./peers-data";
 import { RoadFlow, RoadKey } from "./road-flow";
 
 /** 담을 수 있는 과목을 처음에 보이는 수 */
@@ -17,8 +40,26 @@ const FIRST_PICKS = 5;
 
 export const SAMPLE_NOTE = "예시 로드맵은 실제 졸업생의 기록이 아닙니다. 자동 설계로 짜서 졸업요건을 모두 채운 예시입니다.";
 
-/** 한 사람. 이름, 학번과 학기, 트랙, 관심 분야 */
-function Side({ who, name, when, tracks, interests, count, credits }: { who: "me" | "you"; name: string; when: string[]; tracks: string[]; interests?: string[]; count: number; credits: number }) {
+/** 한 사람. 이름, 학번과 학기, 트랙, 관심 분야와 학기 일정 */
+function Side({
+  who,
+  name,
+  when,
+  tracks,
+  interests,
+  events,
+  count,
+  credits,
+}: {
+  who: "me" | "you";
+  name: string;
+  when: string[];
+  tracks: string[];
+  interests?: string[];
+  events: TermEvent[];
+  count: number;
+  credits: number;
+}) {
   return (
     <div className={`pr-side pr-side--${who}`}>
       <p className="pr-side__who">
@@ -37,13 +78,14 @@ function Side({ who, name, when, tracks, interests, count, credits }: { who: "me
         ))}
       </ul>
       {/* 비어 있어도 자리를 둔다. 두 사람의 줄이 서로 맞게 놓인다 */}
-      <p className="pr-side__extra">
+      <div className="pr-side__extra">
         {interests && interests.length > 0 && (
-          <>
+          <p>
             관심 분야 <Dots parts={interests} />
-          </>
+          </p>
         )}
-      </p>
+        <Events list={events} />
+      </div>
       <p className="pr-side__n">
         <span>{who === "me" ? "나만" : "상대만"} 담은 과목</span> <b>{count}개</b> <small>{credits}학점</small>
       </p>
@@ -64,6 +106,7 @@ function Alone({ list, who, none }: { list: TermCourse[]; who: "me" | "you"; non
             <li key={c.id}>
               <span>
                 <CourseName name={c.name} />
+                {c.season && <small> {c.season}</small>}
               </span>
               <small>
                 {who === "me" ? "상대" : "나"} {shortTerm(c.other!)}
@@ -77,6 +120,7 @@ function Alone({ list, who, none }: { list: TermCourse[]; who: "me" | "you"; non
           {only.map((c) => (
             <li key={c.id}>
               <CourseName name={c.name} />
+              {c.season && <small> {c.season}</small>}
             </li>
           ))}
         </ul>
@@ -123,6 +167,16 @@ function Terms({ mine, theirs, pairs }: { mine: Road; theirs: Road; pairs: Retur
               </tr>
             </thead>
             <tbody>
+              {t.mineEvents.length + t.theirEvents.length > 0 && (
+                <tr>
+                  <td>
+                    <Events list={t.mineEvents} />
+                  </td>
+                  <td>
+                    <Events list={t.theirEvents} />
+                  </td>
+                </tr>
+              )}
               {t.both.length > 0 && (
                 <tr>
                   <td colSpan={2}>
@@ -142,14 +196,14 @@ function Terms({ mine, theirs, pairs }: { mine: Road; theirs: Road; pairs: Retur
                   </td>
                 </tr>
               )}
-              {t.mine.length + t.theirs.length + t.both.length === 0 && (
+              {!has(mine, t.index) && !has(theirs, t.index) && (
                 <tr>
                   <td colSpan={2}>
                     <p className="pr-none">두 로드맵 모두 담은 과목 없음</p>
                   </td>
                 </tr>
               )}
-              {t.mine.length + t.theirs.length > 0 && (
+              {(t.mine.length + t.theirs.length > 0 || has(mine, t.index) !== has(theirs, t.index)) && (
                 <tr>
                   <td>
                     <Alone list={t.mine} who="me" none={!has(mine, t.index)} />
@@ -283,7 +337,7 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
   const mine = useMemo(() => roadData(app), [app]);
   const theirs = roadOf(peer);
   const pair = useMemo(() => pairRoads(mine, theirs), [mine, theirs]);
-  const terms = useMemo(() => termPairs(mine, theirs, pair), [mine, theirs, pair]);
+  const terms = useMemo(() => termPairs(mine, theirs, pair, { mine: app.plans, theirs: peer.plans }), [mine, theirs, pair, app.plans, peer.plans]);
   // 이 화면에서 담은 과목의 이름. 담은 줄이 목록에 남아 있어야 되돌릴 수 있다
   const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
   const picks = useMemo(() => picksOf(app, pair, added), [app, pair, added]);
@@ -297,6 +351,7 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
   const [lineMine, lineTheirs] = [lineOf(mine, app), lineOf(theirs, view)];
   const notes = [...(peer.sample ? [SAMPLE_NOTE] : []), ...(myRule === theirRule ? [] : [`졸업요건 기준이 서로 다릅니다. 나는 ${myRule}, 상대는 ${theirRule} 기준입니다.`])];
   const planned = [lineMine, lineTheirs].some((s) => s.values.length - 1 > s.now);
+  const rested = lineMine.rests.length + lineTheirs.rests.length > 0;
 
   return (
     <>
@@ -334,6 +389,7 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
             when={[entryName(student.entryYear), longTerm(app.current)]}
             tracks={[student.track1, student.track2].flatMap((r) => (r ? [r.track.name] : []))}
             interests={peer.sample && student.interests}
+            events={scheduleOf(mine)}
             count={pair.onlyMine.length}
             credits={sumCredits(pair.onlyMine)}
           />
@@ -351,6 +407,7 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
             when={[entryText(peer), whenText(peer)]}
             tracks={refsOf(peer).map((r) => r.track.name)}
             interests={peer.sample?.interests}
+            events={scheduleOf(theirs)}
             count={pair.onlyTheirs.length}
             credits={sumCredits(pair.onlyTheirs)}
           />
@@ -375,12 +432,20 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
         </Panel>
         <Panel title="누적 학점" level="sub" className="pr-cmp">
           <PairLines mine={lineMine} theirs={lineTheirs} count={terms.length} />
-          {planned && (
+          {(planned || rested) && (
             <ul className="pr-key">
-              <li>
-                <i className="is-dash" aria-hidden="true" />
-                계획
-              </li>
+              {planned && (
+                <li>
+                  <i className="is-dash" aria-hidden="true" />
+                  계획
+                </li>
+              )}
+              {rested && (
+                <li>
+                  <i className="is-rest" aria-hidden="true" />
+                  휴학
+                </li>
+              )}
             </ul>
           )}
         </Panel>

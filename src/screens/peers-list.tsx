@@ -1,6 +1,10 @@
-// 비교할 로드맵 고르기. 예시 로드맵은 내 트랙과 가까운 것부터 몇 개만 보이고, 공유받은 로드맵은 따로 둔다.
+// 비교할 로드맵 고르기. 위에서 트랙을 고르면 그 트랙의 진출 분야와 예시 로드맵을 보인다.
+// 예시 로드맵은 내 트랙과 가까운 것부터 몇 개만 보이고, 공유받은 로드맵은 따로 둔다.
 import { useMemo, useState } from "react";
+import { CAREERS } from "../data/careers";
+import { PEER_NONE } from "../data/peers";
 import { PEERS } from "../lib/peers";
+import { REQ } from "../lib/requirements";
 import { roadData, type Road } from "../lib/roadmapData";
 import type { SharedRoadmap } from "../lib/share";
 import { trackOf, useApp } from "../state/store";
@@ -8,9 +12,10 @@ import { Icon } from "../ui/icons";
 import { Button, Empty, Note, PageTools, Panel } from "../ui/kit";
 import { TrackPicker } from "../ui/TrackPicker";
 import { CourseName } from "../ui/words";
+import { Careers } from "./peers-careers";
 import { SAMPLE_NOTE } from "./peers-compare";
 import { AreaTotals, StackKey, TermStack } from "./peers-charts";
-import { closeLabel, Dots, ENTRIES, entryText, pairRoads, rankPeers, refsOf, roadOf, whenText, type Ranked } from "./peers-data";
+import { closeLabel, Dots, ENTRIES, entryText, Events, pairRoads, rankPeers, refsOf, roadOf, scheduleOf, whenText, type Ranked } from "./peers-data";
 import { ShareButton } from "./ShareDialog";
 
 const FIRST = 5;
@@ -56,6 +61,7 @@ function Row({ peer, mine, onDrop }: { peer: SharedRoadmap; mine: Road; onDrop?:
         )}
         {peer.note && <p className="pr-row__sub">“{peer.note}”</p>}
         <AreaTotals road={road} />
+        <Events list={scheduleOf(road)} />
       </div>
       <TermStack road={road} />
       <p className="pr-row__same">
@@ -115,6 +121,28 @@ function Received({ list, mine, onDrop }: { list: SharedRoadmap[]; mine: Road; o
   );
 }
 
+/** 예시가 없는 트랙. 개설 과목 자료에서 모자란 전공 학점을 적는다. 계약학과는 자료에 이수구분이 없어서 0학점이 아니라 구분이 없다고 적는다 */
+function NoSample({ track }: { track: string }) {
+  const { basic, required, total } = REQ.major;
+  const have = PEER_NONE[track] ?? [0, 0, 0];
+  const unsorted = have[0] + have[1] === 0 && have[2] > 0;
+  const lack = ([["전공기초", basic], ["전공필수", required], ["전공 합계", total]] as const).flatMap(([label, need], i) => (have[i]! < need && !(unsorted && i < 2) ? [{ label, need, have: have[i]! }] : []));
+  return (
+    <Empty title="예시 없음">
+      <span>{unsorted ? "2026학년도 개설 과목 자료에 전공기초와 전공필수 구분이 없어" : "2026학년도 개설 과목 자료만으로는 전공 졸업요건을 채울 수 없어"} 예시를 만들지 않았습니다.</span>
+      {lack.length > 0 && (
+        <ul className="pr-lack">
+          {lack.map((x) => (
+            <li key={x.label}>
+              {x.label} <b>{x.have}</b> / {x.need}학점
+            </li>
+          ))}
+        </ul>
+      )}
+    </Empty>
+  );
+}
+
 export function PeerList({ received, onDrop, picked, onPick }: { received: SharedRoadmap[]; onDrop: (id: string) => void; picked: Pickers; onPick: (next: Pickers) => void }) {
   const app = useApp();
   const { student } = app;
@@ -130,12 +158,15 @@ export function PeerList({ received, onDrop, picked, onPick }: { received: Share
   const groups: { label: string; total: number; rows: Ranked[] }[] = track
     ? [{ label: trackOf(track)!.track.name, total: list.length, rows: view }]
     : [3, 2, 1, 0].map((level) => ({ label: closeLabel(level, student), total: list.filter((r) => r.level === level).length, rows: view.filter((r) => r.level === level) }));
-  // 자료에 없는 트랙은 고르기에 두지 않는다
-  const tracks = useMemo(() => {
+  /** 트랙마다 예시가 몇 개인지 */
+  const samples = useMemo(() => {
     const out = new Map<string, number>();
     for (const p of PEERS) for (const t of [p.track1, p.track2]) if (t) out.set(t, (out.get(t) ?? 0) + 1);
     return out;
   }, []);
+  const ref = trackOf(track);
+  const jobs = ref ? [ref] : [student.track1, ...(student.track2 ? [student.track2] : [])];
+  const found = `${ref ? `${ref.track.name} 진출 분야 ${CAREERS[track]?.careers.length ?? 0}개. ` : ""}${entry ? `${entry}학번 ` : ""}예시 로드맵 ${list.length}개`;
 
   const got = <Received list={received} mine={mine} onDrop={onDrop} />;
   return (
@@ -146,10 +177,26 @@ export function PeerList({ received, onDrop, picked, onPick }: { received: Share
         </div>
       </PageTools>
       {received.length > 0 && got}
-      <Panel title="우수 로드맵 예시">
+      <Careers
+        refs={jobs}
+        mine={!ref}
+        picker={
+          <TrackPicker
+            title="트랙"
+            value={track}
+            empty="내 트랙"
+            note={(t) => (samples.has(t) ? `예시 ${samples.get(t)}개` : "예시 없음")}
+            onChange={(t) => onPick({ ...picked, track: t, shown: FIRST })}
+          />
+        }
+      />
+      <p className="sr" role="status">
+        {found}
+      </p>
+      <Panel title="예시 로드맵">
         <Note>{SAMPLE_NOTE}</Note>
-        <div className="pr-pick">
-          <div className="field" role="group" aria-label="학번">
+        {ofTrack.length > 0 && (
+          <div className="field pr-pick" role="group" aria-label="학번">
             <span aria-hidden="true">학번</span>
             <div className="pr-years">
               {[0, ...ENTRIES].map((e) => {
@@ -163,20 +210,11 @@ export function PeerList({ received, onDrop, picked, onPick }: { received: Share
               })}
             </div>
           </div>
-          <div className="field">
-            <span aria-hidden="true">트랙</span>
-            <TrackPicker
-              title="트랙"
-              value={track}
-              empty="내 트랙과 가까운 순"
-              include={(r) => tracks.has(r.track.id)}
-              note={(t) => `예시 ${tracks.get(t)}개`}
-              onChange={(t) => onPick({ ...picked, track: t, shown: FIRST })}
-            />
-          </div>
-        </div>
-        {list.length === 0 ? (
-          <Empty title={`${entry ? `${entry}학번 ` : ""}예시 없음`}>
+        )}
+        {ofTrack.length === 0 ? (
+          <NoSample track={track} />
+        ) : list.length === 0 ? (
+          <Empty title={`${entry}학번 예시 없음`}>
             <ShareButton />
           </Empty>
         ) : (

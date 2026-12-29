@@ -3,8 +3,9 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { TERM_STATE_LABEL, type TermState } from "../lib/chartData";
 import { AREA_LABEL, type AreaKey, type Road } from "../lib/roadmapData";
+import { Icon } from "../ui/icons";
 import { CourseName } from "../ui/words";
-import { shortTerm, type AreaRow, type AreaSide, type LineSide } from "./peers-data";
+import { scheduleOf, shortTerm, type AreaRow, type AreaSide, type LineSide } from "./peers-data";
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -26,12 +27,13 @@ function useWidth(): [React.RefObject<HTMLDivElement>, number] {
 
 /* ───────── 목록의 작은 그래프 ───────── */
 
-/** 학기마다 영역별 학점을 쌓은 막대. 이수는 옅은 칸, 지금 학기만 진한 칸이고 계획은 영역을 나누지 않은 회색 칸이다 */
+/** 학기마다 영역별 학점을 쌓은 막대. 이수는 옅은 칸, 지금 학기만 진한 칸이고 계획은 영역을 나누지 않은 회색 칸이다. 휴학은 막대 사이의 점선, 교환학생은 비행기로 보인다 */
 export function TermStack({ road }: { road: Road }) {
   const max = Math.max(18, ...road.stops.map((s) => s.total));
   const tall = (credits: number) => ({ height: `${(credits / max) * 100}%` });
   const plan = road.stops.find((s) => s.state === "plan" && s.total > 0);
-  const label = `학기별 학점. ${road.stops.map((s) => `${s.short} ${s.total}`).join(", ")}. ${plan ? `${plan.short}부터 계획. ` : ""}영역별 합계 ${road.areas.map((a) => `${a.label} ${a.have}`).join(", ")}학점.`;
+  const events = scheduleOf(road);
+  const label = `학기별 학점. ${road.stops.map((s) => `${s.short} ${s.total}`).join(", ")}. ${plan ? `${plan.short}부터 계획. ` : ""}${events.length ? `${events.map((e) => e.text).join(", ")}. ` : ""}영역별 합계 ${road.areas.map((a) => `${a.label} ${a.have}`).join(", ")}학점.`;
   const years = Array.from({ length: Math.ceil(road.stops.length / 2) }, (_, y) => road.stops.slice(y * 2, y * 2 + 2));
   return (
     <div className="pr-stack" role="img" aria-label={label}>
@@ -39,7 +41,8 @@ export function TermStack({ road }: { road: Road }) {
         <div key={y} className="pr-stack__yr">
           <div className="pr-stack__bars">
             {two.map((s) => (
-              <span key={s.index} className="pr-stack__bar">
+              <span key={s.index} className={`pr-stack__bar ${s.rest ? "is-rest" : ""}`}>
+                {s.away?.kind === "exchange" && <Icon name="plane" />}
                 {s.state === "plan"
                   ? s.total > 0 && <i className="is-plan" style={tall(s.total)} />
                   : s.groups.map((g) => <i key={g.area} className={`pr-g--${g.area} is-${s.state}`} style={tall(g.bars.reduce((acc, b) => acc + b.credits, 0))} />)}
@@ -238,6 +241,11 @@ function LinesSvg({ mine, theirs, count, width }: { mine: LineSide; theirs: Line
       .join("");
   const line = (who: "me" | "you", s: LineSide) => (
     <g className={`pr-l--${who}`}>
+      {/* 휴학이 낀 자리. 두 사람이 같은 때 쉬었으면 조금 비켜 긋는다 */}
+      {s.rests.map((i) => {
+        const at = r1(left + slot * i + (who === "me" ? -2 : 2));
+        return <line key={i} className="pr-lines__rest" x1={at} x2={at} y1={y(yTop)} y2={base} />;
+      })}
       <path d={path(s.values, 0, s.now)} />
       {s.values.length - 1 > s.now && <path className="is-plan" d={path(s.values, s.now, s.values.length - 1)} />}
       {s.values.map((v, i) => (
@@ -247,7 +255,8 @@ function LinesSvg({ mine, theirs, count, width }: { mine: LineSide; theirs: Line
   );
   const sameNeed = mine.need === theirs.need;
   const ticks = [50, 100].filter((v) => yTop - v > 14);
-  const words = (name: string, s: LineSide) => `${name} ${s.values.map((v, i) => `${shortTerm(i)} ${v}`).join(", ")}. 졸업 기준 ${s.need}학점.`;
+  const words = (name: string, s: LineSide) =>
+    `${name} ${s.values.map((v, i) => `${shortTerm(i)} ${v}`).join(", ")}. ${s.rests.length ? `${s.rests.map((i) => `${shortTerm(i)} 앞`).join(", ")}에 휴학. ` : ""}졸업 기준 ${s.need}학점.`;
   const row = (who: "me" | "you", s: LineSide, yAt: number) => (
     <g className={`pr-l--${who}`}>
       <circle className="pr-lines__sw" cx="4.5" cy={yAt - 4.5} r="4.5" />
