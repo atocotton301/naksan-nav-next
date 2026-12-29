@@ -1,0 +1,512 @@
+// 지난 학기에 들은 과목을 글로 붙여 넣어 한 번에 담는다.
+// 종합정보시스템의 성적이나 수강 내역 표를 복사해 붙여 넣으면 줄마다 과목을 찾아 교육과정 과목과 맞춘다.
+//
+// 맞추는 방법은 세 가지뿐이고 비슷한 이름으로 짐작하지 않는다.
+// 1) 과목코드가 같다.
+// 2) 과목 이름이 띄어쓰기와 괄호를 빼고 완전히 같다.
+// 3) 필수교양만: 이름 끝의 단계(Ⅰ~Ⅳ)와 빗금을 빼고 같다. 교육과정 자료가 단계별 과목을 한 과목으로 다루기 때문이다 (data/curriculum.ts의 withOffer).
+// 못 맞춘 줄은 이름, 학점, 이수구분을 읽어 「직접 입력」 과목의 첫 값으로 돌려준다. 줄에 적혀 있지 않아 짐작한 칸은 guess에 적는다. 담기 전에 학생이 줄마다 확인한다.
+//
+// 이 기기 안에서만 읽는다. 붙여 넣은 글을 어디에도 보내지 않는다.
+import { normName } from "../data/hansung";
+import type { OwnCourse } from "../state/store";
+import type { Category, Course } from "../types";
+import { REQ } from "./requirements";
+import { isOwn, seasonName } from "./termPlan";
+
+export interface PasteCal {
+  year: number;
+  term: 1 | 2;
+}
+
+/** 글에서 읽은 학기. 달력(2025년 1학기)이나 학년(1학년 2학기)으로 적혀 있다 */
+export interface PasteTerm {
+  /** 계절학기면 바로 앞 정규 학기다 (여름 → 1학기, 겨울 → 2학기) */
+  cal?: PasteCal;
+  /** 재학 학기 번호 (0 = 1-1) */
+  at?: number;
+  /** 그 학기 뒤 방학의 계절학기 */
+  season: boolean;
+}
+
+/** 이수구분과 그것이 세어지는 자리 */
+export type Kind = Pick<OwnCourse, "category" | "trackSlot" | "group">;
+
+/** 직접 입력 과목으로 담을 때의 첫 값 */
+export interface Draft {
+  name: string;
+  credits: number | null;
+  /** 어디에 세어지는지 다 정해지지 않으면 null */
+  kind: Kind | null;
+  /** 줄에서 읽은 이수구분. 트랙이나 분야까지는 정하지 못했어도 남긴다 */
+  category: Category | null;
+  /** 줄에 분명히 적혀 있지 않아 짐작한 칸 */
+  guess: ("name" | "credits" | "kind")[];
+}
+
+export interface PasteRow {
+  /** 붙여 넣은 글의 몇째 줄인지 (1부터) */
+  line: number;
+  raw: string;
+  /** 교육과정에서 찾은 과목. 없으면 직접 입력으로만 담는다 */
+  course: Course | null;
+  /** code: 과목코드로 맞춤 · name: 이름이 같음 · level: 필수교양의 단계만 다름 */
+  how?: "code" | "name" | "level";
+  draft: Draft;
+  /** 줄의 학점이나 이수구분이 교육과정과 다르다 (해마다 바뀐다) */
+  differs: ("credits" | "category")[];
+  /** 교육과정 과목 대신 줄에 적힌 대로 담는다. 받은 학점은 줄이 맞으므로 학점이 다르면 처음부터 켠다 */
+  own: boolean;
+  /** 줄에서 읽은 성적 글자 */
+  grade?: string;
+  /** 기본으로 담지 않는 까닭. fail: 성적이 F·NP·U · drop: 철회나 포기 · repeat: 같은 과목이 뒤에 또 나옴(재수강) */
+  off?: "fail" | "drop" | "repeat";
+}
+
+export interface PasteGroup {
+  /** 글에서 학기를 읽지 못했으면 null */
+  term: PasteTerm | null;
+  rows: PasteRow[];
+}
+
+export interface PasteResult {
+  /** 학기 순서대로. 학기를 모르는 묶음은 맨 뒤 */
+  groups: PasteGroup[];
+  /** 과목 줄이 아니라고 보고 넘긴 줄 (머리글, 합계 등) */
+  ignored: { line: number; raw: string }[];
+}
+
+export function termName(term: PasteTerm | null): string {
+  if (!term) return "학기를 읽지 못한 과목";
+  const half = (term.cal?.term ?? ((term.at ?? 0) % 2) + 1) as 1 | 2;
+  const name = term.season ? seasonName(half) : `${half}학기`;
+  return term.cal ? `${term.cal.year}년 ${name}` : `${Math.floor(term.at! / 2) + 1}학년 ${name}`;
+}
+
+/* ───────── 학기 읽기 ───────── */
+
+const SUMMER = /여름|하계/;
+// 2024학년도 1학기, 2024년 2학기, 2024-1학기, 2024학년도 제1학기
+const RE_TERM = /(20\d{2})\s*(?:학년도|년도|년)?\s*[-./]?\s*(?:제\s*)?([12])\s*학기/;
+// 2024학년도 여름학기, 2024 하계 계절학기, 2024년 겨울계절
+const RE_SEASON = /(20\d{2})\s*(?:학년도|년도|년)?\s*[-./]?\s*(여름|하계|겨울|동계)\s*(?:계절\s*(?:학기|수업)?|학기|수업)/;
+// 2024-1, 2024/2. 날짜(2024-1-15, 2024-12)와 헷갈리지 않게 뒤에 숫자나 구분 기호가 오면 뺀다
+const RE_SHORT = /(?:^|[^\d])(20\d{2})\s*[-/]\s*([12])(?![\d\-/.])/;
+// 줄 맨 앞의 "2024 1 ..." (연도와 학기가 칸으로 나뉜 표. 그 앞에 줄 번호가 있기도 하다)
+const RE_COLS = /^(?:\d{1,3}\s+)?(20\d{2})(?:학년도|년도|년)?\s+([12]|여름|하계|겨울|동계)(?:\s|$)/;
+// 한 줄이 통째로 "1학년 2학기", "2학년 여름학기", "1-2"
+const RE_GRADE = /^([1-6])\s*학년\s*(?:제\s*)?(?:([12])\s*학기|(여름|하계|겨울|동계)\s*(?:계절\s*)?(?:학기|수업)?)$/;
+const RE_GRADE_SHORT = /^([1-4])-([12])$/;
+// 연도 줄 아래에 학기 줄이 따로 있는 글: "2024학년도" 다음 줄에 "1학기"
+const RE_YEAR = /^(20\d{2})\s*(?:학년도|년도|년)$/;
+const RE_HALF = /^(?:(?:제\s*)?[12]\s*학기|(?:여름|하계|겨울|동계)\s*(?:계절\s*)?(?:학기|수업))$/;
+
+/** 줄에서 학기를 읽는다. rest는 학기를 뺀 나머지 글이다. 표의 칸 수가 달라지지 않게 탭은 남긴다 */
+function readTerm(text: string): { term: PasteTerm; rest: string } | null {
+  const m = RE_SEASON.exec(text) ?? RE_TERM.exec(text) ?? RE_SHORT.exec(text) ?? RE_COLS.exec(text);
+  if (!m) return null;
+  const half = m[2]!;
+  const season = !/\d/.test(half);
+  const term = season ? (SUMMER.test(half) ? 1 : 2) : (Number(half) as 1 | 2);
+  return { term: { cal: { year: Number(m[1]), term }, season }, rest: text.replace(m[0], m[0].replace(/[^\t]/g, "") || " ") };
+}
+
+function readGrade(text: string): PasteTerm | null {
+  const m = RE_GRADE.exec(text) ?? RE_GRADE_SHORT.exec(text);
+  if (!m) return null;
+  const second = m[2] ? m[2] === "2" : !SUMMER.test(m[3]!);
+  return { at: (Number(m[1]) - 1) * 2 + (second ? 1 : 0), season: !m[2] };
+}
+
+const orderOf = (t: PasteTerm | null) => (!t ? Infinity : t.cal ? (t.cal.year * 2 + t.cal.term) * 2 + Number(t.season) : 1e6 + t.at! * 2 + Number(t.season));
+
+/* ───────── 칸 읽기 ───────── */
+
+// 과목코드: 영문자로 시작하는 일곱 자 (V020024, CTH0025, P01A146 꼴)
+const RE_CODE = /^[A-Z][A-Z0-9]{6}$/;
+const GRADES = new Set(["A+", "A0", "A", "B+", "B0", "B", "C+", "C0", "C", "D+", "D0", "D", "F", "P", "NP", "S", "U"]);
+const FAILS = new Set(["F", "NP", "U"]);
+const DROPPED = /수강\s*철회|수강\s*포기|학점\s*포기/;
+/** 직접 입력 과목 하나의 학점. 한 학기를 통째로 인정받은 과목까지 적을 수 있다 */
+export const CREDITS_MAX = 18;
+
+/** 줄에 적힌 이수구분. 「교양선택」은 선택필수교양인지 일반교양인지 알 수 없어서 넣지 않는다 */
+const KIND_WORDS = new Map<string, Category>([
+  ...["필수교양", "교양필수", "교필", "필교"].map((w): [string, Category] => [w, "필수교양"]),
+  ...["선택필수교양", "선필교", "선교"].map((w): [string, Category] => [w, "선택필수교양"]),
+  ...["전공기초", "전기"].map((w): [string, Category] => [w, "전공기초"]),
+  ...["전공필수", "전필"].map((w): [string, Category] => [w, "전공필수"]),
+  ...["전공선택", "전선"].map((w): [string, Category] => [w, "전공선택"]),
+  ...["일반선택", "일선", "자유선택", "자선", "일반교양"].map((w): [string, Category] => [w, "일반선택"]),
+]);
+/** 종합정보시스템의 교양 과목군 이름과 졸업요건의 분야 이름 */
+const AREA_WORDS: Record<string, string> = {
+  예술과체육: "예술과 스포츠",
+  인문학: "인문학적 상상력",
+  사회과학: "사회과학적 상상력",
+  자연과학및정보기술: "과학기술 상상력",
+  융합교양: "융합적 상상력",
+};
+/** 이름이 바뀐 옛 필수교양이 어느 묶음인지. 이름에 든 낱말로 짐작한다 */
+const BASIC_HINTS: [RegExp, string][] = [
+  [/사고와표현/, "사고와표현"],
+  [/코딩|AI와SW/, "코딩"],
+  [/독해|작문/, "영어독해작문"],
+  [/청취|회화/, "영어청취회화"],
+  [/이마기난스/, "이마기난스"],
+];
+/** 과목 이름이 아닌 칸에 흔히 나오는 낱말. 이름 옆에 이런 칸이 있어도 이름의 일부로 보지 않는다 */
+const COLUMN_WORDS = new Set(["교양선택", "교선", "재수강", "주간", "야간", "주", "야", "합", "이수", "취득", "인정", "학점", "성적", "등급", "평점"]);
+
+const cellsOf = (raw: string) => raw.split("\t").map((c) => c.trim());
+const areaOf = (cell: string) => REQ.liberalAreas.find((a) => normName(a) === normName(cell)) ?? AREA_WORDS[normName(cell)];
+
+/** 과목 이름의 일부일 수 있는 낱말인지. 숫자·성적·과목코드·칸 이름은 아니다 */
+function nameLike(token: string): boolean {
+  const key = normName(token);
+  if (!key || /^[\d.,]+(?:학점)?$/.test(key) || GRADES.has(token) || RE_CODE.test(token) || KIND_WORDS.has(key) || COLUMN_WORDS.has(key)) return false;
+  if (RE_YEAR.test(token) || /^20\d{2}$/.test(token) || RE_HALF.test(token) || readTerm(token)) return false;
+  // 분반(A, 01)처럼 한두 글자 영문·숫자는 이름으로 보지 않는다. 두 글자 영문(AI, IT)은 이름의 앞머리로 흔하다
+  if (/^[A-Za-z0-9]{1,2}$/.test(token)) return /^[A-Z]{2}$/.test(token);
+  return /[가-힣A-Za-z]/.test(token);
+}
+
+interface Columns {
+  size: number;
+  name: number;
+  credits: number;
+  grade: number;
+  year: number;
+  term: number;
+}
+/** 표의 머리 줄이면 어느 칸이 무엇인지 */
+function readHeader(raw: string): Columns | null {
+  if (!raw.includes("\t")) return null;
+  const cells = cellsOf(raw).map(normName);
+  const at = (re: RegExp) => cells.findIndex((c) => re.test(c));
+  const name = at(/^(?:교과목명?|과목명?|강좌명)$/);
+  if (name < 0) return null;
+  return { size: cells.length, name, credits: at(/^(?:신청|이수|취득)?학점$/), grade: at(/^(?:취득)?(?:성적|등급)$/), year: at(/^(?:이수)?(?:학년도|년도|연도)$/), term: at(/^학기$/) };
+}
+
+/* ───────── 과목 찾기 ───────── */
+
+/** 필수교양의 단계 표기와 빗금을 뺀 이름 */
+const looseKey = (name: string) =>
+  normName(name)
+    .replace(/[/,]/g, "")
+    .replace(/[ⅠⅡⅢⅣ]+$/, "");
+
+interface Index {
+  byCode: Map<string, Course[]>;
+  byName: Map<string, Course[]>;
+  byLoose: Map<string, Course[]>;
+  /** 과목코드 앞 네 자리가 트랙마다 몇 번 나오는지 */
+  prefix: Map<string, [number, number]>;
+  hasTrack2: boolean;
+}
+
+/** 같은 코드나 이름의 과목이 여럿이면 제1트랙, 제2트랙, 그 밖의 순서로 놓는다. 일반선택으로 남은 이전 트랙 과목(gen:)은 맨 뒤다. 직접 적은 과목은 담은 학기를 비우면 사라지므로 찾지 않는다 */
+function buildIndex(courses: Course[]): Index {
+  const rank = (c: Course) => (c.id.startsWith("gen:") ? 3 : c.trackSlot === 1 ? 0 : c.trackSlot === 2 ? 1 : 2);
+  const sorted = courses.filter((c) => c.credits > 0 && !c.id.startsWith("free:") && !isOwn(c.id)).sort((a, b) => rank(a) - rank(b));
+  const index: Index = { byCode: new Map(), byName: new Map(), byLoose: new Map(), prefix: new Map(), hasTrack2: courses.some((c) => c.trackSlot === 2) };
+  const add = (map: Map<string, Course[]>, key: string, c: Course) => key && map.set(key, [...(map.get(key) ?? []), c]);
+  for (const c of sorted) {
+    if (c.code) add(index.byCode, c.code, c);
+    add(index.byName, normName(c.name), c);
+    if (c.category === "필수교양") add(index.byLoose, looseKey(c.name), c);
+    if (c.code && c.trackSlot) {
+      const n = index.prefix.get(c.code.slice(0, 4)) ?? [0, 0];
+      n[c.trackSlot - 1]! += 1;
+      index.prefix.set(c.code.slice(0, 4), n);
+    }
+  }
+  return index;
+}
+
+interface Found {
+  list: Course[];
+  how: NonNullable<PasteRow["how"]>;
+  /** 줄에 적힌 이름. 과목코드로 찾았으면 없다 */
+  name?: string;
+}
+
+/** 칸 하나가 과목 이름과 같은지. 이름 뒤에 붙은 분반 「(A)」는 떼고도 본다 */
+function byCell(cell: string, index: Index): Found | null {
+  for (const name of new Set([cell, cell.replace(/\s*[([][A-Z0-9]{1,2}[)\]]$/, "")])) {
+    const exact = index.byName.get(normName(name));
+    if (exact) return { list: exact, how: "name", name };
+    const loose = index.byLoose.get(looseKey(name));
+    if (loose) return { list: loose, how: "level", name };
+  }
+  return null;
+}
+
+/** 줄에서 과목 하나를 찾는다 */
+function findCourse(raw: string, tokens: string[], index: Index): Found | null {
+  for (const t of tokens) {
+    const hit = RE_CODE.test(t) ? index.byCode.get(t) : undefined;
+    if (hit) return { list: hit, how: "code" };
+  }
+  // 탭으로 나뉜 표는 칸 하나가 통째로 과목 이름이어야 한다.
+  if (raw.includes("\t")) {
+    for (const cell of cellsOf(raw)) {
+      const hit = cell ? byCell(cell, index) : null;
+      if (hit) return hit;
+    }
+    return null;
+  }
+  // 띄어쓰기로만 나뉜 글은 이어진 낱말 묶음이 과목 이름과 같아야 하고, 그 앞뒤 낱말이 이름의 일부일 수 없어야 한다.
+  // ("고급 자료구조"에서 "자료구조"만 떼어 맞추지 않는다.)
+  let best: (Found & { size: number }) | null = null;
+  for (let i = 0; i < tokens.length; i++) {
+    if (i > 0 && nameLike(tokens[i - 1]!)) continue;
+    for (let j = i; j < tokens.length && j < i + 12; j++) {
+      if (j + 1 < tokens.length && nameLike(tokens[j + 1]!)) continue;
+      const span = tokens.slice(i, j + 1).join(" ");
+      const hit = byCell(span, index);
+      const size = normName(span).length;
+      if (hit && (!best || size > best.size)) best = { ...hit, size };
+    }
+  }
+  return best;
+}
+
+/* ───────── 줄에 적힌 대로 읽기 ───────── */
+
+const asCredits = (cell: string | undefined): number | null => {
+  const n = Number(cell?.replace(/학점$/, "") || NaN);
+  return Number.isInteger(n) && n >= 1 && n <= CREDITS_MAX ? n : null;
+};
+
+interface Read {
+  name: string;
+  credits: number | null;
+  category: Category | null;
+  area?: string;
+  code?: string;
+  grade?: string;
+  guess: ("name" | "credits")[];
+}
+
+function readLine(raw: string, tokens: string[], cols: Columns | null): Read {
+  const cells = raw.includes("\t") ? cellsOf(raw) : null;
+  const fit = cells && cols && cells.length === cols.size ? { cells, cols } : null;
+  const guess: Read["guess"] = [];
+
+  // 성적은 머리 줄이 가리키는 칸이나 맨 뒤의 것. 앞의 A, B는 분반일 수 있다
+  let gradeAt = tokens.length - 1;
+  while (gradeAt >= 0 && !GRADES.has(tokens[gradeAt]!)) gradeAt--;
+  const grade = fit && fit.cols.grade >= 0 && GRADES.has(fit.cells[fit.cols.grade]!) ? fit.cells[fit.cols.grade] : tokens[gradeAt];
+
+  // 학점은 성적 바로 앞의 숫자다. 숫자가 여럿이면 (학년, 분반) 짐작이다
+  let credits = fit && fit.cols.credits >= 0 ? asCredits(fit.cells[fit.cols.credits]) : null;
+  if (credits === null) {
+    const numbers = (gradeAt >= 0 ? tokens.slice(0, gradeAt) : tokens).map((t) => (/^\d{1,2}(?:\.0+)?(?:학점)?$/.test(t) && !/^0\d/.test(t) ? asCredits(t) : null)).filter((n) => n !== null);
+    credits = (gradeAt >= 0 ? numbers[numbers.length - 1] : numbers[0]) ?? null;
+    if (numbers.length > 1) guess.push("credits");
+  }
+
+  const code = tokens.find((t) => RE_CODE.test(t));
+  const parts = cells ?? tokens;
+  const from = code ? parts.indexOf(code) + 1 : 0;
+  let name = "";
+  if (fit) name = fit.cells[fit.cols.name]!;
+  else if (cells) {
+    // 과목코드 다음 칸이나 첫 번째 글 칸이 이름이다. 뒤의 글 칸은 교수 이름일 수 있다
+    const texts = cells.filter((c, i) => i >= from && nameLike(c) && !areaOf(c));
+    name = texts[0] ?? "";
+    if (!code && texts.length > 1) guess.push("name");
+  } else {
+    let i = from;
+    while (i < tokens.length && !nameLike(tokens[i]!)) i++;
+    let j = i;
+    while (j < tokens.length && nameLike(tokens[j]!)) j++;
+    name = tokens.slice(i, j).join(" ");
+  }
+
+  const category = parts.reduce<Category | null>((hit, p) => hit ?? KIND_WORDS.get(normName(p)) ?? null, null);
+  const area = cells ? cells.map(areaOf).find(Boolean) : REQ.liberalAreas.find((a) => normName(raw).includes(normName(a)));
+  return { name, credits, category, area, code, grade, guess };
+}
+
+/** 이수구분이 어디에 세어지는지까지 정한다. sure가 아니면 짐작이다 */
+function settle(read: Read, index: Index): { kind: Kind | null; sure: boolean } {
+  const { category } = read;
+  if (!category) return { kind: null, sure: false };
+  if (category.startsWith("전공")) {
+    // 어느 트랙인지는 표에 없다. 과목코드 앞자리가 제2트랙에 훨씬 많으면 제2트랙으로 본다
+    const [one, two] = index.prefix.get(read.code?.slice(0, 4) ?? "") ?? [0, 0];
+    return { kind: { category, trackSlot: two > one * 2 ? 2 : 1 }, sure: !index.hasTrack2 };
+  }
+  if (category === "선택필수교양") return { kind: read.area ? { category, group: read.area } : null, sure: true };
+  if (category === "필수교양") {
+    const group = BASIC_HINTS.find(([re, g]) => re.test(normName(read.name)) && REQ.liberalBasic.some((b) => b.group === g))?.[1];
+    return { kind: group ? { category, group } : null, sure: false };
+  }
+  return { kind: { category }, sure: true };
+}
+
+/** 표 위의 학생 정보 줄 */
+const STUDENT_WORDS = /^(?:성명|이름|학번|소속|학적|학년|지도교수|조회)/;
+const HEADER_WORDS = /교과목명|과목명|과목코드|학수번호|이수구분|신청학점|취득학점|이수학점|졸업학점|평점평균|평균평점|합계|소계|총계|누계|석차/;
+
+/** 과목 줄처럼 보이는지. 과목코드나 성적이나 학점 숫자가 있으면 과목 줄로 본다 */
+function looksLikeCourse(raw: string, tokens: string[]): boolean {
+  if (HEADER_WORDS.test(raw) || STUDENT_WORDS.test(raw.trim()) || tokens.length < 2 || !tokens.some(nameLike)) return false;
+  return tokens.some((t) => RE_CODE.test(t) || (GRADES.has(t) && t.length > 1) || /^[1-9](?:\.0)?(?:학점)?$/.test(t));
+}
+
+/* ───────── 글 전체 ───────── */
+
+export function parsePaste(text: string, courses: Course[]): PasteResult {
+  const index = buildIndex(courses);
+  const groups = new Map<number, PasteGroup>();
+  const ignored: PasteResult["ignored"] = [];
+  let term: PasteTerm | null = null;
+  let year = "";
+  let cols: Columns | null = null;
+
+  text.split(/\r?\n/).forEach((source, i) => {
+    const raw = source.replace(/\u00a0/g, " ").replace(/^ +| +$/g, "");
+    if (!raw.trim()) return;
+    const line = i + 1;
+    // 학기만 적힌 줄. 앞뒤의 괄호와 글머리 기호는 떼고 본다
+    const bare = raw.replace(/^[^0-9가-힣]+|[^0-9가-힣]+$/g, "");
+    if (RE_YEAR.test(bare)) {
+      year = bare;
+      term = null;
+      return;
+    }
+    if (RE_HALF.test(bare)) {
+      term = readTerm(`${year} ${bare}`)?.term ?? null;
+      return;
+    }
+    const byGrade = readGrade(bare);
+    if (byGrade) {
+      term = byGrade;
+      return;
+    }
+    const header = readHeader(raw);
+    if (header) {
+      cols = header;
+      ignored.push({ line, raw });
+      return;
+    }
+
+    // 연도와 학기가 떨어진 칸에 있는 표는 머리 줄이 가리키는 칸을 읽는다
+    const cells = cellsOf(raw);
+    const apart = cols && cols.year >= 0 && cols.term >= 0 && cells.length === cols.size ? readTerm(`${cells[cols.year]} ${cells[cols.term]}`) : null;
+    const here = apart ?? readTerm(raw);
+    if (here) term = here.term;
+    const rest = apart ? raw : (here?.rest ?? raw);
+    const tokens = rest.split(/\s+/).filter(Boolean);
+    const found = findCourse(rest, tokens, index);
+    if (!found && !looksLikeCourse(rest, tokens)) {
+      if (!here) ignored.push({ line, raw });
+      return;
+    }
+    const key = orderOf(term);
+    const group = groups.get(key) ?? { term, rows: [] };
+    groups.set(key, group);
+    group.rows.push(readRow(line, raw, rest, tokens, cols, found, index));
+  });
+
+  const ordered = [...groups].sort(([a], [b]) => (a === b ? 0 : a - b)).map(([, g]) => g);
+  settleRepeats(ordered);
+  return { groups: ordered, ignored };
+}
+
+function readRow(line: number, raw: string, rest: string, tokens: string[], cols: Columns | null, found: Found | null, index: Index): PasteRow {
+  const read = readLine(rest, tokens, cols);
+  // 트랙마다 이수구분이 다른 과목은 줄에 적힌 이수구분과 같은 쪽을 고른다
+  const hit = found && (found.list.find((c) => c.category === read.category) ?? found.list[0]!);
+  const off = DROPPED.test(raw) ? "drop" : read.grade && FAILS.has(read.grade) ? "fail" : undefined;
+  const base = { line, raw, grade: read.grade, off } as const;
+  const settled = settle(read, index);
+
+  if (!hit) {
+    const guess: Draft["guess"] = [...read.guess, ...(settled.kind && !settled.sure ? (["kind"] as const) : [])];
+    return { ...base, course: null, draft: { name: read.name, credits: read.credits, kind: settled.kind, category: read.category, guess }, differs: [], own: true };
+  }
+
+  const own: Kind = { category: hit.category, ...(hit.trackSlot && { trackSlot: hit.trackSlot }), ...(hit.group && { group: hit.group }) };
+  const credits = read.guess.includes("credits") ? null : read.credits;
+  // 개설 자료가 없어 채워 둔 예시 과목은 학점과 이수구분이 지어낸 값이다. 이름만 믿고 직접 입력으로 담는다
+  if (hit.source === "sample") {
+    const kind = read.category && read.category !== hit.category ? settled.kind : own;
+    const guess: Draft["guess"] = [...(credits ? [] : (["credits"] as const)), ...(!kind || (read.category && settled.sure) ? [] : (["kind"] as const))];
+    return { ...base, course: null, draft: { name: hit.name, credits: credits ?? hit.credits, kind, category: read.category, guess }, differs: [], own: true };
+  }
+  const differs: PasteRow["differs"] = [...(credits && credits !== hit.credits ? (["credits"] as const) : []), ...(read.category && read.category !== hit.category ? (["category"] as const) : [])];
+  // 트랙은 그대로 두고 이수구분만 줄을 따른다 (전공필수 ↔ 전공선택)
+  const kind = !differs.includes("category") ? own : hit.trackSlot && read.category!.startsWith("전공") ? { ...own, category: read.category! } : settled.kind;
+  return {
+    ...base,
+    course: hit,
+    how: found!.how,
+    draft: { name: found!.how === "level" ? found!.name! : hit.name, credits: credits ?? hit.credits, kind, category: read.category, guess: [] },
+    differs,
+    own: differs.includes("credits"),
+  };
+}
+
+/** 같은 과목이 여러 번 나오면(재수강) 통과한 것 가운데 맨 뒤의 것만 담는다 */
+function settleRepeats(groups: PasteGroup[]) {
+  const rows = groups.flatMap((g) => g.rows).filter((r) => !r.off && r.draft.name);
+  const last = new Map(rows.map((r) => [normName(r.draft.name), r]));
+  const used = new Set<string>();
+  for (const r of rows) {
+    if (last.get(normName(r.draft.name)) !== r) r.off = "repeat";
+    // 단계만 다른 필수교양(영어 Ⅰ, Ⅱ)을 둘 다 들었으면 뒤의 것은 줄의 이름대로 담는다. 교육과정에는 한 과목뿐이다
+    else if (r.course && used.has(r.course.id)) r.own = true;
+    else if (r.course) used.add(r.course.id);
+  }
+}
+
+/* ───────── 담을 학기 ───────── */
+
+/** 담을 학기를 아직 정하지 못했다 (학생이 고른다) */
+export const TARGET_ASK = -1;
+/** 이 묶음은 담지 않는다 */
+export const TARGET_SKIP = -2;
+
+/** 학기 묶음을 달력이 같은 재학 학기(0 = 1-1)에 맞춘다. 같은 학기가 없거나 지금 학기보다 뒤면 정하지 않는다. 짐작으로 놓지 않는다 */
+export function defaultTargets(groups: PasteGroup[], current: number, calOf: (semester: number) => PasteCal): number[] {
+  return groups.map(({ term }) => {
+    if (!term) return TARGET_ASK;
+    for (let i = 0; i <= current; i++) {
+      const cal = calOf(i);
+      if (term.cal ? cal.year === term.cal.year && cal.term === term.cal.term : i === term.at) return i;
+    }
+    return TARGET_ASK;
+  });
+}
+
+/** 글에 나온 정규 학기를 1-1부터 순서대로 놓는다. 휴학한 학기는 글에 없으니 저절로 건너뛴다. 계절학기는 앞 정규 학기를 따라간다 */
+export function targetsInOrder(groups: PasteGroup[], current: number): number[] {
+  let at = -1;
+  return groups.map(({ term }) => {
+    if (!term) return TARGET_ASK;
+    if (!term.season) at += 1;
+    return at < 0 || at > current ? TARGET_ASK : at;
+  });
+}
+
+/* ───────── 직접 입력의 이수구분 ───────── */
+
+export const kindKey = (k: Kind) => `${k.category}/${k.trackSlot ?? ""}/${k.group ?? ""}`;
+
+/** 고를 수 있는 이수구분. 어디에 세어지는지까지 한 번에 고른다 */
+export function kindChoices(hasTrack2: boolean): { name: string; kinds: { key: string; label: string; kind: Kind }[] }[] {
+  const of = (label: string, kind: Kind) => ({ key: kindKey(kind), label, kind });
+  const majors = (trackSlot: 1 | 2) => (["전공기초", "전공필수", "전공선택"] as const).map((category) => of(`제${trackSlot}트랙 ${category}`, { category, trackSlot }));
+  return [
+    { name: "제1트랙", kinds: majors(1) },
+    ...(hasTrack2 ? [{ name: "제2트랙", kinds: majors(2) }] : []),
+    { name: "필수교양", kinds: REQ.liberalBasic.map((b) => of(b.label, { category: "필수교양", group: b.group })) },
+    { name: "선택필수교양", kinds: REQ.liberalAreas.map((group) => of(group, { category: "선택필수교양", group })) },
+    { name: "그 밖", kinds: [of("일반선택", { category: "일반선택" })] },
+  ];
+}

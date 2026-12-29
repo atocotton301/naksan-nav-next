@@ -1,0 +1,370 @@
+/* 지난 학기 담기 (screens/PastImport.tsx)와 안내 띠 (ui/PastHint.tsx). 이름은 pi-와 past로 시작한다 */
+
+/* 안내 띠: 한 줄. 좁으면 글만 두 줄이 된다 */
+.past {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 8px 8px 18px;
+  border-radius: var(--r-box);
+  background: var(--soft);
+  font-size: var(--fs-2);
+  line-height: 1.35;
+}
+.past > .i {
+  color: var(--blue);
+}
+.past p {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  min-width: 0;
+}
+.past b {
+  font-weight: 700;
+}
+.past span {
+  color: var(--ink-2);
+}
+.past__x {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin-left: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-2);
+}
+.past__x:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+/* 단계가 바뀌면 이 자리로 온다. 붙어 있는 머리에 가리지 않게 띄운다 */
+.pi-step {
+  scroll-margin-top: 80px;
+}
+.pi-step:focus {
+  outline: none;
+}
+
+/* 붙여 넣기 */
+.pi-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+/* 표의 한 줄이 한 줄로 보이게 한다. 긴 줄은 칸 안에서 옆으로 민다 */
+.field .pi-text {
+  white-space: pre;
+  overflow: auto;
+  -moz-tab-size: 4;
+  tab-size: 4;
+}
+.pi-text::placeholder {
+  color: var(--ink-3);
+}
+.field [aria-invalid="true"],
+.field .is-need {
+  border-color: var(--red);
+}
+.pi-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pi-find {
+  min-width: 160px;
+  margin-left: auto;
+}
+
+/* 복사하는 곳 */
+.pi-how {
+  display: grid;
+  gap: 14px;
+  counter-reset: how;
+}
+.pi-how li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.pi-how li::before {
+  counter-increment: how;
+  content: counter(how);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--soft);
+  font-weight: 700;
+  color: var(--blue);
+}
+/* 다른 길: 설정 앱 같은 묶음 목록 */
+.pi-go {
+  border-radius: var(--r-box);
+  background: var(--bg);
+}
+.pi-go li + li {
+  border-top: 1px solid var(--line);
+}
+.pi-go a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 12px 10px 18px;
+  color: var(--ink);
+}
+.pi-go b {
+  font-weight: 700;
+}
+.pi-go small {
+  display: block;
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+.pi-go .i {
+  color: var(--ink-3);
+}
+.pi-go a:hover b {
+  color: var(--blue);
+}
+
+/* 읽은 과목 */
+.stats.pi-stats {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+/* 한 해가 한 줄이고 왼쪽이 1학기, 오른쪽이 2학기다 */
+.pi-terms {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.pi-half {
+  display: grid;
+  grid-column: 1;
+  gap: 14px;
+  min-width: 0;
+}
+.pi-half--2 {
+  grid-column: 2;
+}
+.pi-half:only-child {
+  grid-column: 1 / -1;
+}
+.pi-term__hd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 14px 16px 12px;
+}
+.pi-term__hd .sem__name {
+  flex: 1 1 110px;
+}
+.pi-term__hd .field {
+  flex: 0 1 172px;
+}
+.pi-term__note {
+  padding: 0 16px 12px;
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+.pi-line {
+  padding: 4px 16px;
+  border-top: 1px solid rgba(0, 0, 0, 0.055);
+}
+/* 이름표, 이름, 스위치. 줄 전체가 스위치를 누르는 자리다 */
+.check.pi-pick {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 0;
+}
+.pi-pick__name {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+.pi-pick__name small {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+.is-off .pi-pick {
+  color: var(--ink-3);
+}
+.sem .is-off .tag {
+  background: var(--fill);
+  color: var(--d-is);
+}
+.pi-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 0 0 8px 50px;
+}
+.pi-more p {
+  display: flex;
+  flex: 1 1 160px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  font-size: var(--fs-1);
+  color: var(--ink-2);
+}
+.pi-more__btns {
+  display: flex;
+  gap: 8px;
+}
+.pi-more .badge {
+  background: var(--white);
+}
+.pi-guess {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--soft);
+  font-size: var(--fs-1);
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--blue);
+}
+.pi-own {
+  display: grid;
+  grid-template-columns: minmax(0, 104px) minmax(0, 1fr);
+  gap: 12px 10px;
+  padding: 2px 0 14px 50px;
+}
+.pi-raw,
+.pi-own__name {
+  grid-column: 1 / -1;
+}
+.pi-raw {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+.pi-own .field label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+}
+.pi-own .field input {
+  background-color: var(--white);
+}
+.pi-skip summary {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  font-size: var(--fs-2);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.pi-skip summary::-webkit-details-marker {
+  display: none;
+}
+.pi-skip[open] .i {
+  transform: rotate(180deg);
+}
+.pi-skip li {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+/* 담기 */
+.pi-send {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+.pi-send p {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+
+@media (max-width: 1099px) {
+  .pi-terms {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pi-half {
+    grid-column: 1;
+  }
+}
+@media (max-width: 719px) {
+  .past {
+    padding-left: 14px;
+  }
+  .past > .i {
+    display: none;
+  }
+  /* 붙여 넣기와 예시 표를 한 줄에, 과목 찾기는 꽉 찬 폭으로 */
+  .pi-acts .btn {
+    flex: 1 1 auto;
+    padding: 0 14px;
+  }
+  .pi-find,
+  .pi-send .btn {
+    flex: 1 1 100%;
+    min-height: 50px;
+    margin-left: 0;
+  }
+  .field .pi-text {
+    height: 220px;
+  }
+  .pi-stats .stat {
+    padding: 12px;
+  }
+  .pi-term__hd .sem__name {
+    display: block;
+    flex-basis: 118px;
+    white-space: nowrap;
+  }
+  .pi-term__hd .sem__name small {
+    display: block;
+  }
+  .pi-term__hd .field {
+    flex: 1 1 156px;
+  }
+  .pi-line,
+  .pi-term__hd {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .pi-more,
+  .pi-own {
+    padding-left: 0;
+  }
+}
+/* 이수구분의 긴 이름이 잘리지 않게 칸을 위아래로 놓는다 */
+@media (max-width: 479px) {
+  .pi-own {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 359px) {
+  .past span {
+    display: none;
+  }
+}
