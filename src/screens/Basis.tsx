@@ -759,6 +759,14 @@ export function Basis() {
                 </>,
                 "트랙 선택 목록",
               ],
+              [
+                "트랙 개편",
+                <>
+                  <Out href="https://learn.hansung.ac.kr/mod/ubboard/article.php?id=281886&bwid=535125">「2026학년도 학사구조개편 결과 안내」</Out>{" "}
+                  <small>기획조정처 2026-08-13</small>
+                </>,
+                "이름이 바뀌거나 모집을 멈추는 트랙의 안내",
+              ],
             ]}
           />
 

@@ -1,7 +1,7 @@
 // 학기 일정에 걸리는 학교 규정. 값은 모두 한성대 학칙과 안내에서 가져왔고 근거를 RULES에 함께 둔다 (2026-12-29 확인).
 // 여기서는 알리기만 한다. 예외 허가가 있는 규정이라 앱이 막지 않는다.
 import { withTopic } from "./josa";
-import type { PlanView } from "./planView";
+import { REGULAR, type PlanView } from "./planView";
 import { REQ } from "./requirements";
 import { AWAY_LABEL, isAbroad, REST_LABEL, restParts, SEASON_MAX, type RestKind } from "./termPlan";
 
@@ -21,14 +21,16 @@ const GUIDE = { url: "https://www.hansung.ac.kr/bbs/hansung/2127/63121/download.
 export const RULES: Rule[] = [
   { topic: "신청 한도", text: "16학번부터 한 학기 18학점, 15학번까지 20학점", url: `${LAW}?SEQ=112&SEQ_HISTORY=1610`, source: "수강신청에 관한 세칙 제5조" },
   { topic: "한도 추가", text: "직전 학기 15학점 이상, 평점 4.0 이상, F가 없으면 3학점 추가", ...GUIDE },
-  { topic: "학점 이월", text: "직전 학기에 남긴 학점을 3학점까지 다음 학기에 추가. 성적우수 추가와 함께 쓸 수 없음", url: "https://www.hansung.ac.kr/hansung/6226/subview.do", source: "학교 홈페이지 학점이월 안내" },
+  { topic: "학점 이월", text: "직전 학기에 남긴 학점을 3학점까지 다음 학기에 추가. 성적우수 추가와 함께 쓸 수 없고 학사경고자와 조기졸업 대상자는 제외. 초과학기에는 소멸", url: "https://www.hansung.ac.kr/hansung/6226/subview.do", source: "학교 홈페이지 학점이월 안내" },
   { topic: "학사경고", text: "직전 학기 평점이 1.75 미만이면 15학점까지", ...GUIDE },
+  { topic: "학사경고 예외", text: "평생지도교수 상담 뒤 「한성 점프업」을 이수하면 15학점 제한에서 제외", url: `${LAW}?SEQ=112&SEQ_HISTORY=1610`, source: "수강신청에 관한 세칙 제5조" },
   { topic: "계절학기", text: `여름과 겨울 각각 ${SEASON_MAX}학점까지. 학기 한도와 따로 계산`, url: `${LAW}?SEQ=105&SEQ_HISTORY=1611`, source: "계절학기제에 관한 세칙 제6조" },
-  { topic: "일반휴학", text: "한 번에 2학기, 통틀어 6학기까지. 입학한 해에는 신청 불가", url: "https://www.hansung.ac.kr/hansung/6248/subview.do", source: "학교 홈페이지 휴학 안내" },
-  { topic: "출산·육아휴학과 창업휴학", text: "각각 한 번에 2학기, 통틀어 4학기까지. 일반휴학과 따로 계산", url: `${LAW}?SEQ=119&SEQ_HISTORY=1441`, source: "휴학·복학 세칙" },
-  { topic: "교환학생", text: "4학기를 마친 뒤 한 번에 2학기까지 두 번. 학기당 18학점까지 인정. 마친 뒤 본교 한 학기 이상 필요", url: `${LAW}?SEQ=117&SEQ_HISTORY=1541`, source: "교환학생제 시행세칙과 2027-2학기 파견 공고" },
+  { topic: "일반휴학", text: "한 번에 2학기, 통틀어 6학기까지. 입학한 해에는 질병일 때만 가능", url: "https://www.hansung.ac.kr/hansung/6248/subview.do", source: "학교 홈페이지 휴학 안내" },
+  { topic: "출산·육아휴학과 창업휴학", text: "각각 한 번에 2학기, 통틀어 4학기까지. 일반휴학과 따로 계산", url: `${LAW}?SEQ=119&SEQ_HISTORY=1441`, source: "학적변동에 관한 세칙 제4조" },
+  { topic: "교환학생", text: "4학기를 마친 뒤(편입생은 2학기) 평점 3.0 이상. 영어권 일부는 3.5 이상. 마친 뒤 본교 한 학기 이상 필요", url: "https://www.hansung.ac.kr/bbs/international/1691/226503/artclView.do", source: "2027학년도 2학기 파견 교환학생 선발안내" },
+  { topic: "교환학생 기간과 학점", text: "한 번에 2학기까지, 심사에 따라 두 번까지. 학기당 18학점까지 인정", url: `${LAW}?SEQ=117&SEQ_HISTORY=1541`, source: "교환학생제 시행세칙" },
   { topic: "학점교류", text: "3학기부터 7학기까지 평점 3.0 이상. 학기당 6학점까지 인정하고 학기 한도에 포함", url: "https://www.hansung.ac.kr/hansung/6240/subview.do", source: "학교 홈페이지 타대학 학점교류 안내" },
-  { topic: "다른 학교 학점의 합", text: "교환학생과 학점교류를 합쳐 졸업학점의 절반까지", url: `${LAW}?SEQ=114&SEQ_HISTORY=1490`, source: "학점교류 세칙" },
+  { topic: "다른 학교 학점의 합", text: "교환학생과 학점교류를 합쳐 졸업학점의 절반까지", url: `${LAW}?SEQ=114&SEQ_HISTORY=1490`, source: "국내·외대학과의 학점상호교류 인정에 관한 시행세칙 제7조" },
 ];
 
 export interface Issue {
@@ -86,11 +88,11 @@ export function capNote(app: PlanView, semester: number): string | null {
   if (semester === 0) return "첫 학기에는 한도를 늘릴 수 없습니다.";
   const more = cap - base;
   const before = app.loadOf(semester - 1);
-  // 빈 학기와 교환학생 학기는 본교에서 남긴 학점을 알 수 없어 이월을 말하지 않는다
-  const known = before > 0 && !isAbroad(app.plans[semester - 1]);
+  // 초과학기에는 이월 학점이 없어지고, 빈 학기와 교환학생 학기는 본교에서 남긴 학점을 알 수 없어 이월을 말하지 않는다
+  const known = semester < REGULAR && before > 0 && !isAbroad(app.plans[semester - 1]);
   const carry = Math.max(0, Math.min(3, base - before));
   const good = "직전 학기 15학점 이상, 평점 4.0 이상, F 없음";
   if (known && before < 15 && more > carry) return `직전 학기가 ${before}학점이라 이월 ${carry}학점까지 늘릴 수 있습니다.`;
-  if (known && more <= carry) return `직전 학기에 남긴 ${carry}학점 이월로 신청할 수 있습니다.`;
+  if (known && more <= carry) return `직전 학기에 남긴 ${carry}학점 이월로 신청할 수 있습니다. 학사경고를 받았으면 이월할 수 없습니다.`;
   return `${good}일 때 신청할 수 있습니다.`;
 }
