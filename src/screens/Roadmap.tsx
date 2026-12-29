@@ -30,6 +30,7 @@ function keptNames(terms: TermDatum[]): string {
     some((t) => t.away?.kind === "domestic") && AWAY_LABEL.domestic,
     some((t) => !!t.season) && "계절학기 칸",
     some((t) => t.cap !== t.baseCap) && "신청 한도",
+    some((t) => t.early) && "조기졸업",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -97,8 +98,8 @@ export function Roadmap() {
   const kept = keptNames(after);
   const canClear = afterCourses > 0 || afterFree > 0 || extra > 0;
 
-  // 「졸업 예정」은 과목을 담은 마지막 학기를 마친 뒤의 학위수여 달이다. 요건을 다 채웠고 계획이 지금 학기 뒤까지 있을 때만 적는다.
-  const grad = allMet && app.lastPlanned >= current ? app.gradOf(app.lastPlanned) : null;
+  // 「졸업 예정」은 졸업하는 학기(planView의 gradAt)를 마친 뒤의 학위수여 달이다. 요건을 다 채웠을 때만 적는다.
+  const grad = allMet ? app.gradOf(app.gradAt) : null;
   const verdict = allMet ? (counts.planned > 0 ? "계획 충족" : "요건 충족") : `미충족 ${counts.lack}건`;
 
   // 요건 막대는 넓은 화면에서 두 열로 놓는다: 졸업학점과 제1트랙, 제2트랙과 교양.
@@ -364,7 +365,7 @@ export function Roadmap() {
         </p>
         <Sheet app={app} years={years} terms={terms} split={split} />
         <div className="rm-board-ft">
-          <Button size="sm" icon="add" disabled={extra >= MAX_EXTRA} onClick={app.addSemester}>
+          <Button size="sm" icon="add" disabled={extra >= MAX_EXTRA || app.early} onClick={app.addSemester}>
             초과학기 추가
           </Button>
           {extra > 0 && (
@@ -372,7 +373,7 @@ export function Roadmap() {
               마지막 초과학기 빼기
             </Button>
           )}
-          <Note>{extra > 0 && !lastEmpty ? "마지막 초과학기는 비운 뒤에 뺄 수 있습니다." : `초과학기는 ${MAX_EXTRA}개까지 추가할 수 있습니다.`}</Note>
+          <Note>{app.early ? "조기졸업 계획에는 초과학기를 넣을 수 없습니다. 학기 일정에서 바꿉니다." : extra > 0 && !lastEmpty ? "마지막 초과학기는 비운 뒤에 뺄 수 있습니다." : `초과학기는 ${MAX_EXTRA}개까지 추가할 수 있습니다.`}</Note>
         </div>
         {/* 핸드폰에서는 보드가 길어 위의 버튼까지 다시 올라가야 한다. 수정하는 동안 아래에 붙여 둔다 */}
         {editing && narrow && (

@@ -8,7 +8,7 @@ import type { AutoPlanInput, AutoPlanResult } from "../lib/autoPlan";
 import { withTopic } from "../lib/josa";
 import { FREE_ID, planView, REGULAR, type PlanView } from "../lib/planView";
 import { applyRequirementVersion, entryYearOf, REQ } from "../lib/requirements";
-import { emptyTerm, idsOf, isAbroad, isOwn, mergePlan, OWN, RECORD_MAX, SEASON_MAX, type Away, type Rest, type SemesterPlan } from "../lib/termPlan";
+import { EARLY_AT, emptyTerm, idsOf, isAbroad, isFilled, isOwn, mergePlan, raiseCaps, OWN, RECORD_MAX, SEASON_MAX, type Away, type Rest, type SemesterPlan, withEarly } from "../lib/termPlan";
 import { relabelTaken, type SwitchContext, type TrackCase } from "../lib/trackSwitch";
 import type { Category, Course, Student, TrackRef } from "../types";
 
@@ -86,6 +86,17 @@ const ownCourse = (input: OwnCourse): Course => ({
   source: "own",
 });
 
+/** 성적우수(직전 학기 15학점 이상, 평점 4.0 이상, F 없음)로 늘린 한도. 직전 학기가 없는 첫 학기는 늘리지 않는다 */
+export const boostCap = (v: PlanView, i: number) => (i > 0 ? Math.max(v.capOf(i), REQ.maxCreditsPerSemester) : v.capOf(i));
+
+/** 자동 설계 결과를 담은 학기 계획. 화면의 미리 보기와 저장이 같은 값에서 나온다 */
+export function designedPlans(plans: SemesterPlan[], result: AutoPlanResult, current: number, opts: DesignOpts, was: boolean): SemesterPlan[] {
+  const swap = new Map(result.reassigned.map((r) => [r.takenId, r.altId]));
+  const base = !!opts.early === was ? plans : withEarly(plans, !!opts.early);
+  const next = mergePlan(base, result, current, REGULAR, (id) => swap.get(id) ?? id);
+  return opts.boost ? raiseCaps(next, result, REQ.baseCreditsPerSemester, REQ.maxCreditsPerSemester) : next;
+}
+
 const emptyPlans = (n = REGULAR): SemesterPlan[] => Array.from({ length: n }, emptyTerm);
 const stamp = () => new Date().toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const sum = (list: Course[]) => list.reduce((acc, c) => acc + c.credits, 0);
@@ -119,6 +130,14 @@ export function upcomingCalendar(today = new Date()): Calendar {
   return { year: today.getFullYear(), term: month > 6 || (month === 6 && late) ? 2 : 1 };
 }
 
+/** 자동 설계에서 저장된 계획과 다르게 해 보는 것 */
+export interface DesignOpts {
+  /** 7학기 조기졸업으로 설계한다 */
+  early?: boolean;
+  /** 성적우수로 늘린 한도까지 넣는다 */
+  boost?: boolean;
+}
+
 export interface App extends PlanView {
   saved: Saved;
   /** 고를 수 있는 모든 과목 */
@@ -128,7 +147,7 @@ export interface App extends PlanView {
   /** 시작 학기에 담아 둔 것 가운데 자동 설계가 그대로 둘 수 있는 과목 */
   keepable: (start: number) => Course[];
   /** 자동 설계에 넘길 입력 */
-  planInput: (start: number, opts: { light: boolean; keepStart: boolean }) => AutoPlanInput;
+  planInput: (start: number, opts: DesignOpts & { light: boolean; keepStart: boolean }) => AutoPlanInput;
   /** 트랙 비교에 넘길 값 */
   switchContext: (start: number, light: boolean) => SwitchContext;
 
@@ -157,11 +176,13 @@ export interface App extends PlanView {
   setCurrent: (semester: number) => void;
   /** 지금 학기가 실제로 열리는 연도와 학기를 고친다 (휴학했을 때) */
   setAnchor: (cal: Calendar) => void;
+  /** 조기졸업 계획. 넣으면 4-2부터 비운다 (담은 것이 있으면 비우기 전 설계를 버전으로 남긴다) */
+  setEarly: (on: boolean) => void;
   addSemester: () => void;
   removeLastSemester: () => void;
   clearFrom: (semester: number) => void;
-  /** 자동 설계 결과를 학업계획에 넣는다. 넣기 전 설계는 버전으로 남긴다 */
-  applyPlan: (result: AutoPlanResult) => void;
+  /** 자동 설계 결과를 학업계획에 넣는다. 설계할 때 고른 것(opts)도 계획에 적는다. 넣기 전 설계는 버전으로 남긴다 */
+  applyPlan: (result: AutoPlanResult, opts?: DesignOpts) => void;
   /** 제2트랙을 바꾸고 그 계획을 넣는다. 바꾸기 전 설계는 버전으로 남긴다 */
   applySwitch: (picked: TrackCase) => void;
   /** 계획은 그대로 두고 제2트랙만 바꾼다. 이전 제2트랙 과목은 인정되거나 일반선택으로 남는다 */
@@ -225,6 +246,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const dup = plans.some((p) => idsOf(p).some((id) => id !== ignore && normName(byId.get(id)?.name ?? "") === name));
       if (dup) return `${withTopic(course.name)} 이미 담은 과목입니다.`;
       // 계절학기에 무엇이 열리는지는 학기마다 달라서 학점만 본다.
+      if (view.early && semester > view.lastTerm) return `조기졸업 계획이라 ${labelOf(semester)}에는 담을 수 없습니다.`;
       if (season) return seasonLoad(semester) + course.credits > SEASON_MAX ? `계절학기에는 ${SEASON_MAX}학점까지 담을 수 있습니다.` : null;
       if (semester >= saved.current && isAbroad(plans[semester]) && !isOwn(course.id)) return `${withTopic(labelOf(semester))} 교환학생 학기입니다. 인정받을 과목은 직접 입력합니다.`;
       // 지난 학기는 실제로 들은 기록이고 휴학이 끼면 달력을 알 수 없어서 개설 학기를 따지지 않는다.
@@ -251,8 +273,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       season: p.season && { ...p.season, courseIds: p.season.courseIds.filter((x) => x !== id) },
     });
     /** 자동 설계가 채울 학기와 그 학기에 넣을 수 있는 학점. 학점교류로 잡아 둔 학점과 직접 적은 과목은 빼 둔다 */
-    const openFrom = (start: number) => Array.from({ length: Math.max(0, REGULAR - start) }, (_, k) => start + k).filter((i) => !isAbroad(plans[i]));
-    const roomOf = (light: boolean) => (i: number) => Math.max(0, (light ? Math.min(LIGHT_CAP, capOf(i)) : capOf(i)) - (plans[i]?.away?.credits ?? 0) - sum(ownOf(i)));
+    const openFrom = (start: number, v: PlanView = view) => Array.from({ length: Math.max(0, v.lastTerm + 1 - start) }, (_, k) => start + k).filter((i) => !isAbroad(plans[i]));
+    const roomOf = (light: boolean, boost = false) => (i: number) => {
+      const cap = light ? Math.min(LIGHT_CAP, capOf(i)) : boost ? boostCap(view, i) : capOf(i);
+      return Math.max(0, cap - (plans[i]?.away?.credits ?? 0) - sum(ownOf(i)));
+    };
     /** 시작 학기에 담아 둔 것 가운데 그대로 둘 과목. 휴학으로 달력이 밀려 그 학기에 열리지 않게 된 과목은 다시 배정한다 */
     const keepable = (start: number) => (isAbroad(plans[start]) ? [] : mainOf(start).filter((c) => !isOwn(c.id) && (!c.term || c.term === calOf(start).term)));
 
@@ -269,16 +294,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       byId,
 
       keepable,
-      planInput: (start, { light, keepStart }) => {
+      planInput: (start, { light, keepStart, early = view.early, boost }) => {
         const keep = keepStart ? keepable(start).map((c) => c.id) : [];
+        // 저장하지 않고 졸업 시기만 바꿔 설계해 볼 때는 바꾼 계획으로 센다
+        const v = early === view.early ? view : planView({ student, byId, plans: withEarly(plans, early), current: saved.current, anchor: saved.anchor });
         return {
           // 직접 적어 넣은 과목은 taken에 들어 있어 다시 고르지 않는다
           courses: courses.filter((c) => !isOwn(c.id)),
-          taken: settled(start),
-          semesters: openFrom(start),
-          regular: REGULAR,
+          taken: v.settled(start),
+          semesters: openFrom(start, v),
+          regular: v.lastTerm + 1,
           termOf: (i) => calOf(i).term,
-          capOf: roomOf(light),
+          capOf: roomOf(light, boost),
           req: REQ,
           hasTrack2: !!student.track2,
           interests: student.interests,
@@ -294,7 +321,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         start,
         semesters: openFrom(start),
         capOf: roomOf(light),
-        regular: REGULAR,
+        regular: view.lastTerm + 1,
         termOf: (i) => calOf(i).term,
       }),
 
@@ -385,7 +412,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }),
       setCurrent: (semester) => update((prev) => ({ ...prev, current: Math.max(0, Math.min(semester, REGULAR - 1)) })),
       setAnchor: (cal) => update((prev) => ({ ...prev, anchor: cal })),
-      addSemester: () => update((prev) => (prev.plans.length >= REGULAR + MAX_EXTRA ? prev : { ...prev, plans: [...prev.plans, emptyTerm()] })),
+      setEarly: (on) =>
+        update((prev) => {
+          if (!on) return { ...prev, plans: withEarly(prev.plans, false) };
+          const lost = prev.plans.some((p, i) => i > EARLY_AT && (isFilled(p) || p.rest || p.season));
+          const plansNext = withEarly(prev.plans, true);
+          return { ...prev, versions: lost ? [...prev.versions, version(prev, "조기졸업 계획 전")] : prev.versions, extraCourses: keepExtra(prev, [], plansNext), plans: plansNext };
+        }),
+      addSemester: () => update((prev) => (view.early || prev.plans.length >= REGULAR + MAX_EXTRA ? prev : { ...prev, plans: [...prev.plans, emptyTerm()] })),
       removeLastSemester: () => update((prev) => (prev.plans.length <= REGULAR ? prev : { ...prev, plans: prev.plans.slice(0, -1) })),
       clearFrom: (semester) =>
         update((prev) => ({
@@ -396,10 +430,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
             .slice(0, Math.max(REGULAR, semester))
             .map((p, i) => (i >= semester && !isAbroad(p) ? { ...p, courseIds: [], free: 0, season: p.season && { courseIds: [], free: 0 } } : p)),
         })),
-      applyPlan: (result) =>
+      applyPlan: (result, opts) =>
         update((prev) => {
-          const swap = new Map(result.reassigned.map((r) => [r.takenId, r.altId]));
-          return { ...prev, versions: [...prev.versions, version(prev, "자동 설계 전")], plans: withPlan(prev, result, (id) => swap.get(id) ?? id) };
+          const plansNext = designedPlans(prev.plans, result, prev.current, { early: view.early, ...opts }, view.early);
+          return { ...prev, versions: [...prev.versions, version(prev, "자동 설계 전")], extraCourses: keepExtra(prev, [], plansNext), plans: plansNext };
         }),
       applySwitch: (picked) =>
         update((prev) => {

@@ -59,7 +59,7 @@ export interface Road {
   split: CreditSplit;
   /** 계획까지 넣어도 못 채우는 요건 수 */
   lackCount: number;
-  /** 졸업 예정 달. 요건을 다 채웠고 계획이 지금 학기 뒤까지 있을 때만 있다 (다른 화면과 같은 조건) */
+  /** 졸업 예정 달. 요건을 다 채웠고 아직 졸업하지 않았을 때만 있다 (다른 화면과 같은 조건) */
   grad: string | null;
 }
 
@@ -152,6 +152,6 @@ export function roadData(app: PlanView): Road {
     marks,
     split: creditSplit(app),
     lackCount,
-    grad: lackCount === 0 && app.lastPlanned >= app.current ? app.gradOf(app.lastPlanned) : null,
+    grad: lackCount === 0 && app.gradAt >= app.current ? app.gradOf(app.gradAt) : null,
   };
 }

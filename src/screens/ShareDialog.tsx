@@ -152,7 +152,7 @@ function ShareDialog({ onClose }: { onClose: () => void }) {
                       </li>
                       <li>{tracks.join(" + ")}</li>
                       <li>학기별 과목</li>
-                      <li>휴학, 교환학생, 학점교류, 계절학기</li>
+                      <li>휴학, 교환학생, 학점교류, 계절학기, 조기졸업</li>
                       <li>별명과 한마디</li>
                     </ul>
                   </dd>

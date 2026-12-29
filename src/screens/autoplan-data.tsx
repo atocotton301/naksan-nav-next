@@ -5,25 +5,24 @@ import { normName } from "../data/hansung";
 import type { AutoPlanResult, GraduationPlan, Shortfall } from "../lib/autoPlan";
 import { requirementItems, termData, yearData, type RequirementItem, type TermDatum, type YearDatum } from "../lib/chartData";
 import { planView, REGULAR } from "../lib/planView";
-import { idsOf, isAbroad, mergePlan } from "../lib/termPlan";
-import { LIGHT_CAP, type App } from "../state/store";
+import { idsOf, isAbroad } from "../lib/termPlan";
+import { boostCap, designedPlans, LIGHT_CAP, type App, type DesignOpts } from "../state/store";
 
 /**
  * 설계 결과를 학업계획에 담았을 때의 앱 값.
- * 학기 계획은 스토어의 applyPlan과 같은 함수(lib/termPlan의 mergePlan)로 만든다.
+ * 학기 계획은 스토어의 applyPlan과 같은 함수(designedPlans)로 만든다.
  * 학점과 요건은 스토어와 같은 lib/planView로 다시 센다. 화면은 이 값을 lib/chartData의 함수에 그대로 넘긴다.
  */
-export function previewApp(app: App, result: AutoPlanResult): App {
+export function previewApp(app: App, result: AutoPlanResult, opts: DesignOpts): App {
   const { saved, student, byId } = app;
-  const swap = new Map(result.reassigned.map((r) => [r.takenId, r.altId]));
-  const plans = mergePlan(saved.plans, result, saved.current, REGULAR, (id) => swap.get(id) ?? id);
+  const plans = designedPlans(saved.plans, result, saved.current, opts, app.early);
   return { ...app, saved: { ...saved, plans }, ...planView({ student, byId, plans, current: saved.current, anchor: saved.anchor }) };
 }
 
 /** 설계할 학기의 한도. 학기마다 다르면 가장 작은 것과 큰 것을 적는다 */
-export function capText(app: App, start: number, light: boolean): string {
-  const open = app.plans.flatMap((p, i) => (i >= start && i < REGULAR && !isAbroad(p) ? [i] : []));
-  const caps = (open.length ? open : [start]).map((i) => (light ? Math.min(LIGHT_CAP, app.capOf(i)) : app.capOf(i)));
+export function capText(app: App, start: number, light: boolean, last = app.lastTerm, boost = false): string {
+  const open = app.plans.flatMap((p, i) => (i >= start && i <= last && !isAbroad(p) ? [i] : []));
+  const caps = (open.length ? open : [start]).map((i) => (light ? Math.min(LIGHT_CAP, app.capOf(i)) : boost ? boostCap(app, i) : app.capOf(i)));
   const [low, high] = [Math.min(...caps), Math.max(...caps)];
   return low === high ? `${low}학점` : `${low}~${high}학점`;
 }
@@ -49,10 +48,14 @@ export interface DesignView {
   /** 설계한 첫 학기와 마지막 학기 */
   first: number;
   last: number;
-  /** 졸업하는 학기. 설계한 학기 뒤에 교환학생처럼 정해진 학기가 남아 있으면 그 학기다 */
+  /** 졸업하는 학기. 요건을 일찍 채워도 8학기(조기졸업은 7학기)는 등록한다 */
   end: number;
+  /** 요건을 다 채우는 학기. 설계한 학기 뒤에 교환학생처럼 정해진 학기가 남아 있으면 그 학기다 */
+  until: number;
   /** 설계한 학기 번호 */
   designed: Set<number>;
+  /** 정한 학기(8학기, 조기졸업은 7학기)로 모자라 학기를 늘린 설계인지 */
+  longer: boolean;
   /** 더 다녀야 하는 초과학기 수. 정규 학기 안에 끝나면 0 */
   extra: number;
   /** 설계한 학기의 과목 수와 그 학점, 자유 선택 학점, 예시 과목 수 */
@@ -93,9 +96,9 @@ export function changeOf(app: App, semester: number, courseId: string): Change {
 }
 
 /** 풀이 결과를 화면이 그릴 값으로 바꾼다. 숫자는 풀이가 준 학기별 과목과 lib의 요건 계산에서만 나온다 */
-export function designView(app: App, plan: GraduationPlan): DesignView {
+export function designView(app: App, plan: GraduationPlan, opts: DesignOpts): DesignView {
   const final = plan.extended ?? plan.result;
-  const after = previewApp(app, final);
+  const after = previewApp(app, final, opts);
   const terms = termData(after);
   const nowItems = requirementItems(app);
   const afterItems = requirementItems(after);
@@ -113,9 +116,11 @@ export function designView(app: App, plan: GraduationPlan): DesignView {
     lacks: afterItems.filter((it) => it.verdict === "lack"),
     first,
     last,
-    end: Math.max(last, after.lastPlanned),
+    end: Math.max(last, after.gradAt),
+    until: Math.max(last, after.lastPlanned),
     designed: new Set(final.semesters.map((s) => s.semester)),
-    extra: plan.extended ? (plan.extraSemesters ?? 0) : 0,
+    longer: !!plan.extended,
+    extra: plan.extended ? Math.max(0, last - REGULAR + 1) : 0,
     placed: final.semesters.reduce((acc, s) => acc + s.courseIds.length, 0),
     placedCredits: final.semesters.reduce((acc, s) => acc + s.credits, 0),
     freeCredits: final.freeCredits,

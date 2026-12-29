@@ -54,7 +54,8 @@ export function PlanBoards({
   onlyDiff: boolean;
   onOnlyDiff: (on: boolean) => void;
 }) {
-  const { saved, plans, labelOf, calOf, capOf, ownOf } = useApp();
+  const app = useApp();
+  const { saved, plans, labelOf, calOf, capOf, ownOf } = app;
   const start = saved.current;
   /** 앞으로 갈 교환학생 학기. 어느 트랙이든 같아서 과목 없이 한 줄로 둔다 */
   const abroad = plans.flatMap((p, i) => (i >= start && isAbroad(p) ? [i] : []));
@@ -366,7 +367,7 @@ export function PlanBoards({
         <div className={`cp-boards cp-boards--${shown.length}`}>
           {boards.map(({ c, years }) => {
             const s = seriesById.get(c.ref.track.id);
-            const view = viewOf(c);
+            const view = viewOf(app, c);
             return (
               <section key={c.ref.track.id} className={`cp-plan cp-plan--${perLine} cp-s${s?.slot ?? 1}`} style={{ gridRow: `span ${1 + rows}` }} aria-label={`${s?.role ?? ""} ${c.ref.track.name} 학기별 계획`}>
                 <div className="cp-plan__hd">

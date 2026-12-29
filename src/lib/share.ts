@@ -1,5 +1,5 @@
 // 로드맵 공유. 서버가 없어서 로드맵 하나를 주소 하나에 모두 담는다. 주소를 받은 사람은 같은 계산으로 다시 그려 본다.
-// 주소에 담는 것은 입학년도 두 자리, 트랙, 학기별 과목과 일정(휴학, 교환학생, 학점교류, 계절학기), 별명, 한마디뿐이다. 학번 전체와 관심 분야, 신청 한도는 담지 않는다.
+// 주소에 담는 것은 입학년도 두 자리, 트랙, 학기별 과목과 일정(휴학, 교환학생, 학점교류, 계절학기, 조기졸업), 별명, 한마디뿐이다. 학번 전체와 관심 분야, 신청 한도는 담지 않는다.
 import { buildCatalog, sharedTrack2Courses } from "../data/curriculum";
 import { normName } from "../data/hansung";
 import { calIndex, trackOf, type App, type SemesterPlan } from "../state/store";
@@ -7,7 +7,7 @@ import type { Category, Course, Student } from "../types";
 import { planView, REGULAR, type PlanView } from "./planView";
 import { REQ, withRequirement } from "./requirements";
 import { roadData, type AreaKey, type Road } from "./roadmapData";
-import { AWAY_LABEL, RECORD_MAX, REST_LABEL, REST_MAX, type AwayKind, type Rest, type RestKind } from "./termPlan";
+import { AWAY_LABEL, EARLY_AT, RECORD_MAX, REST_LABEL, REST_MAX, withEarly, type AwayKind, type Rest, type RestKind } from "./termPlan";
 
 export interface SharedRoadmap {
   id: string;
@@ -76,6 +76,7 @@ export function shareOf(app: App, name: string, note: string): SharedRoadmap {
     rest: p.rest && openRest(p.rest),
     away: p.away && { kind: p.away.kind, credits: p.away.credits },
     season: p.season && { free: p.season.free, courseIds: idsOf(p.season.courseIds) },
+    early: (app.early && i === EARLY_AT) || undefined,
   }));
   const body = {
     entry: app.student.entryYear % 100,
@@ -120,10 +121,10 @@ const unpack = (text: string) => (text[0] === "_" ? text.slice(1) : (HEADS.find(
 
 export function encodeShare(s: SharedRoadmap): string {
   const terms = s.plans.map((p) => [p.free, ...p.courseIds.map(pack)].join(","));
-  // 한도, 휴학, 교환학생, 계절학기가 있는 학기만 맨 뒤에 따로 적는다. 없으면 예전 주소와 똑같다
+  // 한도, 휴학, 교환학생, 계절학기, 조기졸업이 있는 학기만 맨 뒤에 따로 적는다. 없으면 예전 주소와 똑같다
   const more = s.plans.flatMap((p, i) =>
-    p.cap || p.rest || p.away || p.season
-      ? [[i, p.cap ?? 0, p.rest ? [p.rest.n, RESTS.indexOf(p.rest.kind), ...(p.rest.then ? [p.rest.then.n, RESTS.indexOf(p.rest.then.kind)] : [])] : 0, p.away ? [AWAYS.indexOf(p.away.kind), p.away.credits] : 0, p.season ? [p.season.free, ...p.season.courseIds.map(pack)] : 0]]
+    p.cap || p.rest || p.away || p.season || p.early
+      ? [[i, p.cap ?? 0, p.rest ? [p.rest.n, RESTS.indexOf(p.rest.kind), ...(p.rest.then ? [p.rest.then.n, RESTS.indexOf(p.rest.then.kind)] : [])] : 0, p.away ? [AWAYS.indexOf(p.away.kind), p.away.credits] : 0, p.season ? [p.season.free, ...p.season.courseIds.map(pack)] : 0, ...(p.early ? [1] : [])]]
       : [],
   );
   const extra = s.extra.map((e) => (e.category ? [e.name, e.credits, CATEGORIES.indexOf(e.category), e.trackSlot ?? 0, e.group ?? ""] : [e.name, e.credits]));
@@ -150,7 +151,7 @@ export function decodeShare(code: string): SharedRoadmap | null {
     if (track2 !== null && (typeof track2 !== "string" || !trackOf(track2) || track2 === track1)) return null;
     if (!Array.isArray(terms) || terms.length < REGULAR || terms.length > REGULAR + 4) return null;
     if (!Array.isArray(extra) || extra.length > 120) return null;
-    const plans = terms.map((t): SemesterPlan => {
+    let plans = terms.map((t): SemesterPlan => {
       const [free, ...ids] = String(t).split(",");
       const n = Number(free);
       if (!int(n, 0, 24) || ids.length > 40) throw new Error("모양이 다름");
@@ -158,7 +159,7 @@ export function decodeShare(code: string): SharedRoadmap | null {
     });
     if (!Array.isArray(more) || more.length > plans.length) return null;
     for (const row of more as unknown[]) {
-      const [i, cap, rest, away, season] = row as [number, unknown, unknown, unknown, unknown];
+      const [i, cap, rest, away, season, early] = row as [number, unknown, unknown, unknown, unknown, unknown];
       const p = int(i, 0, plans.length - 1) ? plans[i] : undefined;
       if (!p || !int(cap, 0, RECORD_MAX)) return null;
       if (cap) p.cap = cap as number;
@@ -178,7 +179,12 @@ export function decodeShare(code: string): SharedRoadmap | null {
         if (!int(season[0], 0, RECORD_MAX) || season.length > 10) return null;
         p.season = { free: season[0], courseIds: [...new Set(season.slice(1).map((id) => unpack(String(id))))] };
       }
+      if (early !== undefined) {
+        if (early !== 1 || i !== EARLY_AT) return null;
+        p.early = true;
+      }
     }
+    if (plans[EARLY_AT]!.early) plans = withEarly(plans, true);
     const body = {
       entry: entry as number,
       track1,

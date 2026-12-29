@@ -208,6 +208,47 @@
   font-size: var(--fs-1);
   color: var(--ink-3);
 }
+.ts-early {
+  justify-self: start;
+  margin-top: 6px;
+  white-space: nowrap;
+}
+/* 조기졸업 조건 */
+.ts-checks {
+  display: grid;
+  border-radius: var(--r-ctl);
+  background: var(--fill);
+  padding: 4px 14px;
+  font-size: var(--fs-2);
+}
+.ts-checks li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+.ts-checks li + li {
+  border-top: 1px solid var(--line);
+}
+.ts-checks .i {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-3);
+}
+.ts-checks b {
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.ts-checks .is-ok :is(.i, b) {
+  color: var(--blue);
+}
+.ts-checks .is-lack :is(.i, b) {
+  color: var(--red);
+}
+.ts-checks :is(.is-ok, .is-lack) b {
+  font-weight: 700;
+}
 .ts-short.stats {
   grid-template-columns: 1fr 1fr;
 }
@@ -329,7 +370,7 @@
 }
 .ts-kinds {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
 }
 .ts-kinds label,
@@ -516,15 +557,10 @@
     gap: 16px;
   }
   .ts-kinds {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  /* 다섯을 셋과 둘로 놓는다 */
   .ts-kinds label {
-    grid-column: span 2;
     min-height: 84px;
-  }
-  .ts-kinds label:nth-of-type(n + 4) {
-    grid-column: span 3;
   }
   .ts-terms {
     grid-template-columns: repeat(2, minmax(0, 1fr));

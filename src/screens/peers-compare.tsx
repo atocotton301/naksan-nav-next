@@ -230,7 +230,7 @@ function Picks({ app, picks, others, added, onAdded }: { app: App; picks: Pick[]
   const listRef = useRef<HTMLUListElement>(null);
   const quick = useQuick();
   /** 지금 학기 뒤에 담을 학기가 있는지 */
-  const room = app.plans.length - 1 > app.current;
+  const room = app.termCount - 1 > app.current;
   // 「더 보기」는 누르면 사라지므로 새로 나온 첫 과목으로 초점을 옮긴다
   useEffect(() => {
     if (all) listRef.current?.children[FIRST_PICKS]?.querySelector<HTMLElement>(".btn")?.focus();
@@ -312,7 +312,7 @@ function Picks({ app, picks, others, added, onAdded }: { app: App; picks: Pick[]
       <p className="sr" role="status">
         {said}
       </p>
-      {picks.length > 0 && !room && <Note>지금 학기 뒤에 남은 학기가 없습니다. 학업계획에서 초과학기를 추가하면 담을 수 있습니다.</Note>}
+      {picks.length > 0 && !room && <Note>지금 학기 뒤에 남은 학기가 없습니다. {app.early ? "조기졸업 계획을 빼면" : "학업계획에서 초과학기를 추가하면"} 담을 수 있습니다.</Note>}
       {(picks.length > shown.length || added.size > 0 || (picks.length > 0 && !room)) && (
         <div className="pr-more">
           {picks.length > shown.length && (

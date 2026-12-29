@@ -1,12 +1,12 @@
-// 학기 일정. 입학에서 졸업까지를 달력 학기마다 한 칸으로 놓고 휴학, 교환학생, 학점교류, 계절학기, 초과학기를 넣고 고친다.
+// 학기 일정. 입학에서 졸업까지를 달력 학기마다 한 칸으로 놓고 휴학, 교환학생, 학점교류, 계절학기, 초과학기, 조기졸업을 넣고 고친다.
 // 휴학은 실제로 쉬는 칸을 차지한다. 그래서 뒤 학기가 밀린 만큼과 엇학기가 칸의 자리로 보인다.
 // 규정에 걸리는 일정도 막지 않고 알리기만 한다 (lib/termRules).
 import "./term-schedule.css";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { requirementItems, TERM_STATE_LABEL, verdictCounts } from "../lib/chartData";
 import { planView, REGULAR, type PlanView } from "../lib/planView";
-import { AWAY_LABEL, emptyTerm, isAbroad, isFilled, isOwn, PLACE_MAX, REST_KINDS, REST_LABEL, REST_MAX, restParts, SEASON_MAX, seasonName, type Away, type AwayKind, type Rest, type RestKind, type SemesterPlan } from "../lib/termPlan";
-import { AWAY_MAX, RULES, scheduleIssues, type Issue } from "../lib/termRules";
+import { AWAY_LABEL, EARLY_AT, emptyTerm, idsOf, isAbroad, isFilled, isOwn, looseOf, PLACE_MAX, REST_KINDS, REST_LABEL, REST_MAX, restParts, SEASON_MAX, seasonName, type Away, type AwayKind, type Rest, type RestKind, type SemesterPlan, withEarly } from "../lib/termPlan";
+import { AWAY_MAX, EARLY_SEASONS, RULES, scheduleIssues, seasonCount, type Issue } from "../lib/termRules";
 import { calFrom, calIndex, MAX_EXTRA, upcomingCalendar, type App } from "../state/store";
 import { TableView } from "../ui/charts";
 import { Icon, type IconName } from "../ui/icons";
@@ -15,13 +15,14 @@ import { Note, Panel, Stat, useNarrow, usePrinting } from "../ui/kit";
 /** 곧 열리는 달력 학기 */
 const soon = () => calIndex(upcomingCalendar());
 
-type Kind = "rest" | AwayKind | "season" | "extra";
+type Kind = "rest" | AwayKind | "season" | "extra" | "early";
 const KINDS: { kind: Kind; name: string; hint: string; icon: IconName }[] = [
   { kind: "rest", name: "휴학", hint: "쉬는 학기", icon: "pause" },
   { kind: "exchange", name: "교환학생", hint: "해외 대학", icon: "plane" },
   { kind: "domestic", name: "학점교류", hint: "국내 대학", icon: "school" },
   { kind: "season", name: "계절학기", hint: "여름·겨울 방학", icon: "sun" },
   { kind: "extra", name: "초과학기", hint: `${MAX_EXTRA}개까지`, icon: "add" },
+  { kind: "early", name: "조기졸업", hint: "7학기에 졸업", icon: "cap" },
 ];
 const kindOf = (kind: Kind) => KINDS.find((k) => k.kind === kind)!;
 
@@ -44,17 +45,18 @@ interface End {
   month: string;
   basis: string;
 }
-/** 요건을 다 채웠으면 과목을 담은 마지막 학기, 아니면 계획의 마지막 학기를 마치는 달 */
+/** 요건을 다 채웠으면 졸업하는 학기, 아니면 계획의 마지막 학기를 마치는 달 */
 function endOf(view: PlanView): End {
   const { lack } = verdictCounts(requirementItems(view));
-  const met = lack === 0 && view.lastPlanned >= view.current;
-  const at = met ? view.lastPlanned : view.plans.length - 1;
+  const met = lack === 0;
+  const at = met ? view.gradAt : view.termCount - 1;
   const name = view.labelOf(at);
+  const last = view.labelOf(view.lastPlanned);
   return {
     met,
     label: met ? "졸업 예정" : `${name}까지 마치면`,
     month: view.gradOf(at),
-    basis: met ? `과목을 담은 마지막 학기(${name}) 기준` : lack > 0 ? `졸업요건 미충족 ${lack}건` : "졸업요건 충족",
+    basis: !met ? `졸업요건 미충족 ${lack}건` : view.early ? `조기졸업 · ${name}까지 ${at + 1}학기` : view.lastPlanned < at ? `요건은 ${last}에 충족. 졸업은 ${at + 1}학기 등록 뒤` : `과목을 담은 마지막 학기(${name}) 기준`,
   };
 }
 
@@ -100,7 +102,7 @@ interface Cell {
 /** 해마다 한 묶음. 한 해에 1학기와 2학기 두 자리가 있다 */
 function flowOf(app: App): { year: number; cells: Cell[] }[] {
   const cells: Cell[] = [];
-  app.plans.forEach((p, at) => {
+  app.plans.slice(0, app.termCount).forEach((p, at) => {
     const slot = calIndex(app.calOf(at));
     let from = slot - (p.rest?.n ?? 0);
     for (const part of p.rest && at > 0 ? restParts(p.rest) : []) {
@@ -144,7 +146,7 @@ export function Schedule({ app }: { app: App }) {
   const issues = useMemo(() => scheduleIssues(app, soon()), [app]);
   const off = plans.findIndex((_, i) => app.offbeat(i));
   const offNow = plans.findIndex((_, i) => i >= current && app.offbeat(i));
-  const none = off < 0 && plans.length <= REGULAR && !plans.some((p, i) => (i > 0 && p.rest) || p.away || p.season);
+  const none = off < 0 && plans.length <= REGULAR && !app.early && !plans.some((p, i) => (i > 0 && p.rest) || p.away || p.season);
 
   // 핸드폰에서는 지난 해를 접어 둔다
   const nowYear = app.calOf(current).year;
@@ -233,6 +235,13 @@ export function Schedule({ app }: { app: App }) {
               <p>
                 <b>{end.month}</b>
                 <small>{end.basis}</small>
+                {app.early && (
+                  <button type="button" className="btn btn--sm ts-early noprint" aria-haspopup="dialog" onClick={(e) => open({ kind: "early", at: EARLY_AT, edit: true }, e.currentTarget)}>
+                    <Icon name="cap" />
+                    조기졸업 조건
+                    {issues.some((x) => x.semester === EARLY_AT) && <span className="sr"> 규정 확인</span>}
+                  </button>
+                )}
               </p>
             </li>
           </ol>
@@ -397,7 +406,7 @@ function restSpots(app: App, n: number, old?: { at: number; rest: Rest }): { pla
   const now = pinned ? was - (ahead ? old!.rest.n : 0) : calIndex(viewOf(app, plans).calOf(current));
   const base = viewOf(app, plans, now);
   const spots: Spot[] = [];
-  for (let at = 1; at < plans.length; at++) {
+  for (let at = 1; at < app.termCount; at++) {
     if (plans[at]?.rest) continue;
     const open = calIndex(base.calOf(at));
     if (pinned && at <= current) spots.push({ key: `p${at}`, at, start: open - n, now, past: true });
@@ -422,6 +431,31 @@ function runOf(plans: SemesterPlan[], at: number): number[] {
   while (same(from - 1)) from -= 1;
   while (same(to + 1)) to += 1;
   return upTo(from, to);
+}
+
+/** 조기졸업 조건. 계획에서 셀 수 있는 것은 세어 적고 성적처럼 앱이 모르는 것은 학생이 확인하게 둔다 */
+function EarlyChecks({ view }: { view: PlanView }) {
+  const { lack } = verdictCounts(requirementItems(view));
+  const seasons = seasonCount(view.plans);
+  const rows: { name: string; ok?: boolean; text: string }[] = [
+    { name: "교과 졸업요건", ok: lack === 0, text: lack === 0 ? `${view.labelOf(EARLY_AT)}까지 충족` : `미충족 ${lack}건` },
+    { name: `계절학기 ${EARLY_SEASONS}회 이내`, ok: seasons <= EARLY_SEASONS, text: `${seasons}회` },
+    { name: "신입학", text: "직접 확인" },
+    { name: "전체 평점 4.0 이상", text: "직접 확인" },
+    { name: "F와 Non-pass 없음", text: "직접 확인" },
+    { name: "비교과 포인트와 트랙 졸업요건", text: "직접 확인" },
+  ];
+  return (
+    <ul className="ts-checks" aria-label="조기졸업 조건">
+      {rows.map((r) => (
+        <li key={r.name} className={r.ok === undefined ? undefined : r.ok ? "is-ok" : "is-lack"}>
+          <Icon name={r.ok === undefined ? "help" : r.ok ? "check" : "alert"} />
+          <span>{r.name}</span>
+          <b>{r.text}</b>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** 고른 일정을 넣은 계획. 창의 미리 보기와 저장이 같은 값에서 나온다 */
@@ -463,7 +497,7 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
   const [terms, setTerms] = useState<number[]>(() => (form.edit ? old.terms : form.at !== undefined && !plans[form.at]?.away ? [form.at] : []));
   const [credits, setCredits] = useState<Record<AwayKind, number>>(() => ({ exchange: 15, domestic: 3, ...(old.away && { [old.away.kind]: old.away.credits }) }));
   const [place, setPlace] = useState(old.away?.place ?? "");
-  const seasonAts = plans.map((_, i) => i).filter((i) => !plans[i]?.season || (form.edit && i === form.at));
+  const seasonAts = plans.map((_, i) => i).filter((i) => i < app.termCount && (!plans[i]?.season || (form.edit && i === form.at)));
   const [seasonAt, setSeasonAt] = useState(() => (form.at !== undefined && seasonAts.includes(form.at) ? form.at : (seasonAts.find((i) => i >= current) ?? seasonAts[0] ?? -1)));
   const [free, setFree] = useState(old.season?.free ?? 0);
   const [error, setError] = useState("");
@@ -537,6 +571,12 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
         },
       };
     }
+    if (kind === "early") {
+      const all = withEarly(plans, true);
+      const cut = app.early ? [] : plans.slice(EARLY_AT + 1);
+      const lost = { courses: cut.reduce((acc, p) => acc + idsOf(p).length, 0), free: cut.reduce((acc, p) => acc + looseOf(p), 0) };
+      return { plans: all, touched: [EARLY_AT], rows: [{ label: "마지막 학기", value: `${calText(calIndex(app.calOf(EARLY_AT)))} ${labelOf(EARLY_AT)}` }], lost, save: () => app.setEarly(true) };
+    }
     if (kind === "extra" && !form.edit && extras < MAX_EXTRA) {
       const all = [...plans, emptyTerm()];
       const view = viewOf(app, all);
@@ -555,18 +595,18 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
         if (i >= current && view.loadOf(i) > view.capOf(i)) issues.push({ semester: i, text: `본교 과목과 합쳐 ${view.loadOf(i)}학점입니다. 신청 한도는 ${view.capOf(i)}학점입니다.` });
       }
     }
-    return { end: endOf(view), issues: groupIssues(view, issues), closed: Math.max(0, closedCount(view) - closedCount(app)) };
+    return { view, end: endOf(view), issues: groupIssues(view, issues), closed: Math.max(0, closedCount(view) - closedCount(app)) };
   }, [app, next, kind, current]);
   const before = useMemo(() => endOf(app), [app]);
 
   const name = !kind ? "일정" : kind === "extra" && form.edit ? labelOf(form.at!) : kindOf(kind).name;
-  const lostText = next && next.lost.courses + next.lost.free > 0 ? [next.lost.courses > 0 && `본교 과목 ${next.lost.courses}개`, next.lost.free > 0 && `자유 선택 ${next.lost.free}학점`].filter(Boolean).join(", ") : "";
+  const lostText = next && next.lost.courses + next.lost.free > 0 ? [next.lost.courses > 0 && `${kind === "early" ? `${labelOf(EARLY_AT + 1)}부터 담은` : "본교"} 과목 ${next.lost.courses}개`, next.lost.free > 0 && `${kind === "early" ? "과목 없이 잡아 둔" : "자유 선택"} ${next.lost.free}학점`].filter(Boolean).join(", ") : "";
 
   const save = () => {
     if (!next || !seen) return;
     const detail = [lostText && `빠진 것: ${lostText}`, seen.closed > 0 && `개설 학기가 다른 과목 ${seen.closed}개`].filter(Boolean).join(" · ");
     next.save();
-    onSaid({ text: `${name} ${form.edit ? "수정" : "추가"} 완료`, detail, auto: !!lostText || seen.closed > 0 || (kind === "exchange" && terms.some((i) => i >= current)), kept: !!lostText }, next.touched[0] ?? plans.length);
+    onSaid({ text: `${name} ${form.edit ? "수정" : "추가"} 완료`, detail, auto: !!lostText || seen.closed > 0 || (kind === "early" && !seen.end.met) || (kind === "exchange" && terms.some((i) => i >= current)), kept: !!lostText }, next.touched[0] ?? plans.length);
   };
 
   // 지우기. 계절학기에 담은 과목은 함께 빠지므로 설계를 먼저 저장한다
@@ -580,7 +620,8 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
     } else if (kind === "season") {
       if (seasonCourses) app.saveVersion("계절학기 삭제 전");
       app.setSeason(form.at!, false);
-    } else if (kind === "extra") app.removeLastSemester();
+    } else if (kind === "early") app.setEarly(false);
+    else if (kind === "extra") app.removeLastSemester();
     else app.setAway(old.terms, null);
     onSaid({ text: `${name} 삭제 완료`, detail: seasonCourses ? `빠진 것: 과목 ${seasonCourses}개` : undefined, kept: seasonCourses > 0 }, form.at!);
     box.current?.close();
@@ -595,7 +636,7 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
   );
   const rests = thenKind ? [restKind, thenKind] : [restKind];
   const rule = RULES.find((r) =>
-    kind === "rest" ? (rests.some((k) => k === "care" || k === "startup") ? r.topic.startsWith("출산") : rests.some((k) => k !== "army") && r.topic === "일반휴학") : kind !== null && r.topic === kindOf(kind).name,
+    kind === "rest" ? (rests.some((k) => k === "care" || k === "startup") ? r.topic.startsWith("출산") : rests.some((k) => k !== "army") && r.topic === "일반휴학") : kind === "early" ? r.topic === "조기졸업 신청" : kind !== null && r.topic === kindOf(kind).name,
   );
 
   return (
@@ -619,7 +660,7 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
         }}
       >
         <div className="dlg__hd">
-          <h2 id={`${id}-h`}>{form.edit ? (kind === "extra" ? name : `${name} 수정`) : "일정 추가"}</h2>
+          <h2 id={`${id}-h`}>{form.edit ? (kind === "extra" || kind === "early" ? name : `${name} 수정`) : "일정 추가"}</h2>
           <button type="button" className="dlg__x" aria-label="닫기" onClick={() => box.current?.close()}>
             <Icon name="close" />
           </button>
@@ -634,7 +675,7 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
                   type="radio"
                   name={`${id}-kind`}
                   checked={kind === k.kind}
-                  disabled={k.kind === "extra" && extras >= MAX_EXTRA}
+                  disabled={(k.kind === "extra" && (extras >= MAX_EXTRA || app.early)) || (k.kind === "early" && (app.early || current > EARLY_AT))}
                   onChange={() => {
                     setKind(k.kind);
                     setError("");
@@ -733,7 +774,7 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
           <div className="ts-form">
             <fieldset ref={chips} className="ts-terms ts-wide" aria-describedby={error ? `${id}-err` : undefined}>
               <legend>{kind === "exchange" ? "가는 학기" : "듣는 학기"}</legend>
-              {plans.map((p, i) => {
+              {plans.slice(0, app.termCount).map((p, i) => {
                 const taken = p.away && !old.terms.includes(i);
                 return (
                   <label key={i}>
@@ -812,6 +853,8 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
         )}
         {kind === "season" && seasonAt < 0 && <Note>모든 학기에 계절학기가 있습니다.</Note>}
 
+        {kind === "early" && seen && <EarlyChecks view={seen.view} />}
+
         {lastExtra && (
           <dl className="ts-sum">
             <div>
@@ -864,13 +907,14 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
               )}
             </dl>
             {(lostText || seen.closed > 0) && <Note>{lostText ? "이전 설계는 저장한 설계에 보관합니다. " : ""}저장한 뒤 자동 설계로 다시 배치할 수 있습니다.</Note>}
+            {kind === "early" && !seen.end.met && !lostText && <Note>저장한 뒤 자동 설계로 {labelOf(EARLY_AT)}까지 다시 배치할 수 있습니다.</Note>}
             {kind === "extra" && seen.end.met && <Note>초과학기에 과목을 담으면 졸업 예정 달이 바뀝니다.</Note>}
             {seen.issues.length > 0 && <Issues items={seen.issues} />}
           </div>
         )}
         {rule && (
           <Note>
-            {rule.topic} 규정: {rule.text}
+            {kind === "early" ? rule.topic : `${rule.topic} 규정`}: {rule.text}
           </Note>
         )}
         {form.edit && seasonCourses > 0 && <Note>삭제하면 담은 과목 {seasonCourses}개도 빠집니다.</Note>}
@@ -885,7 +929,7 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
               취소
             </button>
           )}
-          {lastExtra ? (
+          {lastExtra || (kind === "early" && form.edit) ? (
             <button type="button" className="btn" onClick={() => box.current?.close()}>
               닫기
             </button>

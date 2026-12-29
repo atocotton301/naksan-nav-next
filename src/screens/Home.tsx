@@ -74,7 +74,7 @@ const gradeNote = (c: Course) => (c.grade > 0 ? `${c.grade}학년` : "전 학년
 
 export function Home() {
   const app = useApp();
-  const { saved, student, courses, byId, labelOf, gradOf, capOf, statusPlan: plan, lastPlanned } = app;
+  const { saved, student, courses, byId, labelOf, gradOf, capOf, statusPlan: plan, lastPlanned, gradAt } = app;
   const [open, setOpen] = useState<string | null>(null);
   const narrow = useNarrow();
 
@@ -115,11 +115,12 @@ export function Home() {
   const track2 = student.track2;
 
   // 판정. 세는 것은 교과 요건뿐이라 이름에 「교과」를 적는다 (비교과 포인트와 졸업작품은 세지 않는다).
-  // 「졸업 예정」은 과목을 담은 마지막 학기를 마친 뒤의 학위수여 달이다. 계획이 지난 학기에서 끝나 있으면 적지 않는다 (이미 지난 달이 나온다).
+  // 「졸업 예정」은 졸업하는 학기(planView의 gradAt)를 마친 뒤의 학위수여 달이다.
   const allMet = counts.lack === 0;
   const extra = allMet ? Math.max(0, lastPlanned - REGULAR + 1) : 0;
   const facts = [
-    ...(allMet && lastPlanned >= current ? [{ label: "졸업 예정", value: gradOf(lastPlanned) }] : []),
+    ...(allMet ? [{ label: "졸업 예정", value: gradOf(gradAt) }] : []),
+    ...(app.early ? [{ label: "조기졸업", value: `${labelOf(app.lastTerm)}까지 ${app.lastTerm + 1}학기` }] : []),
     ...(extra > 0 ? [{ label: "초과학기", value: `정규 ${REGULAR}학기에 ${extra}학기 추가` }] : []),
     ...(!track2 ? [{ label: "제2트랙", value: "미선택" }] : []),
   ];

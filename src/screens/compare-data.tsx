@@ -11,7 +11,7 @@ export const sumCredits = (list: Course[]) => list.reduce((acc, c) => acc + c.cr
 /** 졸업 시기가 정해지는 판정인지 */
 export const graduates = (c: TrackCase) => c.verdict === "ok" || c.verdict === "extra";
 /** 졸업하는 학기. 설계가 넣지 않는 학점(교환학생, 계절학기, 직접 적은 과목)이 더 뒤에 있으면 그 학기다 */
-export const endAt = (app: App, c: TrackCase) => app.plans.reduce((acc, _, i) => (app.fixedOf(i) > 0 ? Math.max(acc, i) : acc), c.lastSemester);
+export const endAt = (app: App, c: TrackCase) => app.plans.reduce((acc, _, i) => (app.fixedOf(i) > 0 ? Math.max(acc, i) : acc), Math.max(c.lastSemester, app.lastTerm));
 /** 계산을 끝내지 못했는지 */
 export const broken = (c: TrackCase) => c.verdict === "error";
 
@@ -83,17 +83,20 @@ export interface View {
   detail?: string;
 }
 
-const LEAD = "정규 학기 내";
+/** 조기졸업 계획이면 4-1까지 7학기만 본다 */
+const leadOf = (app: App) => (app.early ? `${app.lastTerm + 1}학기 내` : "정규 학기 내");
 
 /** 두 트랙이 같은 과목을 요구해서 모자라는지. 한 과목은 한 트랙에만 센다 */
 export const overlaps = (c: TrackCase) => c.final.shortfalls.some((s) => s.cause === "shared");
 
 /** 비교표의 판정 줄에 적는 글. 색과 함께 글이 판정을 말한다 */
-export function viewOf(c: TrackCase): View {
-  if (c.verdict === "ok") return { tone: "ok", lead: LEAD, title: "졸업 가능" };
-  if (c.verdict === "extra") return { tone: "bad", lead: LEAD, title: "졸업 불가", detail: `초과학기 ${c.plan.extraSemesters ?? 0}학기 필요` };
+export function viewOf(app: App, c: TrackCase): View {
+  const lead = leadOf(app);
+  if (c.verdict === "ok") return { tone: "ok", lead, title: "졸업 가능" };
+  const over = c.lastSemester - REGULAR + 1;
+  if (c.verdict === "extra") return { tone: "bad", lead, title: "졸업 불가", detail: over > 0 ? `초과학기 ${over}학기 필요` : `${app.labelOf(c.lastSemester)}까지 다니면 충족` };
   if (c.verdict === "error") return { tone: "hold", title: "계산 실패" };
-  if (c.verdict === "short") return { tone: "bad", lead: LEAD, title: "졸업 불가", detail: "학기와 학점 한도 부족" };
+  if (c.verdict === "short") return { tone: "bad", lead, title: "졸업 불가", detail: "학기와 학점 한도 부족" };
   // 겹치는 과목을 어떻게 셀지는 학과가 정할 몫이라 졸업할 수 없다고 적지 않는다.
   // 개설 자료가 모자라 끝까지 계산하지 못한 것도 불가능하다는 뜻이 아니라서 판정을 미룬다.
   return overlaps(c) ? { tone: "bad", title: "요건 미충족", detail: "두 트랙 과목 중복, 학과 확인 필요" } : { tone: "hold", title: "판정 보류", detail: "개설 자료 부족" };
@@ -235,7 +238,7 @@ export function lineData(app: App, cases: TrackCase[], series: Series[], start: 
     const credits = caseCredits(app, c, start);
     let acc = 0;
     const values = credits.map((v) => (acc += v));
-    const tone = viewOf(c).tone;
+    const tone = viewOf(app, c).tone;
     const end = graduates(c) ? `${app.gradOf(endAt(app, c))} 졸업 예정` : tone === "hold" ? "판정 보류" : "요건 미충족";
     return [{ series: series[i]!, credits, values, last: credits.length - 1, total: acc, graduates: graduates(c), tone, end }];
   });
@@ -256,7 +259,7 @@ export interface TermName {
 
 /** 가로축의 학기 이름. 가장 긴 계획의 마지막 학기까지 */
 export function termNames(app: App, lines: LineData[]): TermName[] {
-  const count = Math.max(REGULAR, ...lines.map((l) => l.last + 1));
+  const count = Math.max(app.lastTerm + 1, ...lines.map((l) => l.last + 1));
   return Array.from({ length: count }, (_, index) => {
     const n = index - REGULAR + 1;
     const label = app.labelOf(index);

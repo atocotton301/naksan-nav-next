@@ -204,6 +204,8 @@ export interface TermDatum {
   rest?: Rest;
   /** 교환학생이나 학점교류 */
   away?: Away;
+  /** 이 학기를 마치고 조기졸업한다 */
+  early: boolean;
   /** 뒤 방학의 계절학기. name은 「여름학기」 */
   season?: { name: string; courses: number; free: number; credits: number };
   /** 엇학기 (1학기 순서의 학기가 달력으로는 2학기이거나 그 반대) */
@@ -213,7 +215,7 @@ export interface TermDatum {
 /** 학기마다 한 줄. 학기 수는 초과학기를 더한 만큼이다 (8~12) */
 export function termData(app: PlanView): TermDatum[] {
   let cumulative = 0;
-  return app.plans.map((p, index) => {
+  return app.plans.slice(0, app.termCount).map((p, index) => {
     const credits = zeroCats();
     const counts = zeroCats();
     const list = app.coursesOf(index);
@@ -249,6 +251,7 @@ export function termData(app: PlanView): TermDatum[] {
       free: p.free,
       rest: index > 0 ? p.rest : undefined,
       away: p.away,
+      early: app.early && index === app.lastTerm,
       season: p.season && {
         name: seasonName(cal.term),
         courses: p.season.courseIds.length,

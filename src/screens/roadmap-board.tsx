@@ -73,7 +73,7 @@ function Part({ app, t, season, editing, narrow, alert, onAlert, onMoved, onPick
   const limit = season ? SEASON_MAX : app.limitOf(t.index);
   const away = season ? undefined : t.away;
   const abroad = away?.kind === "exchange";
-  const targets = saved.plans.map((_, i) => i).filter((i) => i !== t.index);
+  const targets = saved.plans.map((_, i) => i).filter((i) => i !== t.index && i < app.termCount);
   const empty = list.length === 0 && free === 0 && !away;
   const over = season ? load > cap : isOver(t);
   const closed = season ? 0 : list.filter((c) => offTerm(app, t.index, c)).length;
@@ -113,6 +113,7 @@ function Part({ app, t, season, editing, narrow, alert, onAlert, onMoved, onPick
           <small className="rm-n">{abroad ? AWAY_LABEL.exchange : `${list.length}과목`}</small>
           {/* 따로 정한 한도만 적는다. 지난 학기의 t.cap은 들은 학점만큼 늘려 둔 값이라 보지 않는다 */}
           {!season && !abroad && saved.plans[t.index]?.cap && <small className="rm-capped">한도 {t.cap}</small>}
+          {!season && t.early && <small className="rm-capped">조기졸업</small>}
           {over && (
             <small className="rm-warn">
               <Icon name="alert" />

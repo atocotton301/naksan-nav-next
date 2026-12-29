@@ -53,6 +53,8 @@ export interface SemesterPlan {
   rest?: Rest;
   away?: Away;
   season?: Season;
+  /** 조기졸업을 신청하고 이 학기를 마지막으로 졸업한다. 7번째 학기에만 붙는다 */
+  early?: boolean;
 }
 
 /** 지난 학기는 실제로 들은 기록이라 한도 대신 이만큼까지 적을 수 있다 */
@@ -73,6 +75,19 @@ export const idsOf = (p: SemesterPlan | undefined): string[] => (p ? (p.season ?
 export const looseOf = (p: SemesterPlan | undefined): number => (p ? p.free + (p.away?.credits ?? 0) + (p.season?.free ?? 0) : 0);
 /** 담은 것이 하나라도 있는지. 계절학기 칸만 열어 둔 것은 빈 것으로 본다 */
 export const isFilled = (p: SemesterPlan | undefined) => !!p && (idsOf(p).length > 0 || looseOf(p) > 0 || !!p.away);
+/** 늘린 한도(max)로 설계한 결과를 담을 때, 전 한도를 넘게 넣은 학기만 한도를 늘려 적는다. 설계의 cap은 max에서 정해진 학점을 뺀 값이다. 첫 학기는 한도를 늘릴 수 없다 */
+export const raiseCaps = (plans: SemesterPlan[], result: AutoPlanResult, base: number, max: number): SemesterPlan[] =>
+  plans.map((p, i) => {
+    const s = result.semesters.find((x) => x.semester === i);
+    return s && i > 0 && s.credits + s.free + (max - s.cap) > (p.cap ?? base) ? { ...p, cap: max } : p;
+  });
+/** 조기졸업하는 학기 (0 = 1-1). 7학기를 마치고 졸업한다 */
+export const EARLY_AT = 6;
+/** 조기졸업 계획을 넣거나 뺀다. 넣으면 4-2부터는 다니지 않으므로 비운다 */
+export const withEarly = (plans: SemesterPlan[], on: boolean): SemesterPlan[] =>
+  on
+    ? plans.slice(0, EARLY_AT + 2).map((p, i) => (i === EARLY_AT ? { ...p, early: true } : i > EARLY_AT ? emptyTerm() : p))
+    : plans.map((p, i) => (i === EARLY_AT ? { ...p, early: undefined } : p));
 /** 자동 설계가 과목을 넣지 않는 학기 */
 export const isAbroad = (p: SemesterPlan | undefined) => p?.away?.kind === "exchange";
 
@@ -84,6 +99,8 @@ export function mergePlan(old: SemesterPlan[], result: AutoPlanResult, current: 
   const planned = new Map(result.semesters.map((s) => [s.semester, s]));
   const first = result.semesters[0]?.semester ?? current;
   const last = result.semesters[result.semesters.length - 1]?.semester ?? regular - 1;
+  // 7학기 안에 요건을 못 채워 4-2까지 늘린 설계를 담으면 조기졸업 계획은 없어진다
+  if (last > EARLY_AT) old = withEarly(old, false);
   const kept = old.reduce((acc, p, i) => (p.away || p.rest || p.season?.courseIds.length || p.season?.free || p.courseIds.some(isOwn) ? i : acc), -1);
   return Array.from({ length: Math.max(regular, last + 1, kept + 1) }, (_, i) => {
     const p = old[i] ?? emptyTerm();

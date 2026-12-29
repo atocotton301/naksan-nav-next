@@ -87,6 +87,9 @@
   width: 18px;
   height: 18px;
 }
+.au-judge__text > * {
+  text-wrap: balance;
+}
 .au-judge__text strong {
   font-size: var(--fs-6);
   font-weight: 800;
@@ -551,14 +554,36 @@ h3 + div > .au-row:first-child {
   }
 }
 
+/* 조기졸업을 고를 수 있으면 조건 칸이 다섯이다. 넓은 화면은 한 줄, 그보다 좁으면 셋과 둘 */
+@media (min-width: 1280px) {
+  .au-form--early {
+    gap: 16px 24px;
+  }
+  .au-form--early .au-form__start {
+    flex-basis: 230px;
+  }
+}
+@media (min-width: 900px) and (max-width: 1279px) {
+  .au-form--early {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  .au-form--early .au-form__go {
+    grid-column: 3;
+  }
+}
+
 @media (max-width: 899px) {
-  /* 조건 칸 둘씩 두 줄. 「설계」가 혼자 다음 줄로 내려가지 않게 한다 */
+  /* 조건 칸 둘씩. 「설계」가 혼자 다음 줄로 내려가지 않게 한다 */
   .au-form {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .au-form__start {
     max-width: none;
+  }
+  .au-form--early .au-form__start {
+    grid-column: 1 / -1;
   }
   .au-form .seg {
     display: flex;

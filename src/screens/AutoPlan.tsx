@@ -8,8 +8,9 @@ import { go } from "../App";
 import { planToGraduate, type GraduationPlan, type LpSolver, type Shortfall } from "../lib/autoPlan";
 import { catTotals, creditSplit, TERM_STATE_LABEL, type TermDatum } from "../lib/chartData";
 import { loadSolver, resetSolver } from "../lib/highsSolver";
-import { requirementVersion } from "../lib/requirements";
-import { AWAY_LABEL, isAbroad } from "../lib/termPlan";
+import { REQ, requirementVersion } from "../lib/requirements";
+import { AWAY_LABEL, EARLY_AT, isAbroad } from "../lib/termPlan";
+import { EARLY_SEASONS } from "../lib/termRules";
 import { calIndex, REGULAR, useApp, type App } from "../state/store";
 import { CatLegend, CumulativeLine, SemesterBars, SemesterTable, TableView, YearBar } from "../ui/charts";
 import { Icon } from "../ui/icons";
@@ -25,6 +26,10 @@ interface Cond {
   start: number;
   light: boolean;
   keepStart: boolean;
+  /** 7학기 조기졸업으로 설계할지 */
+  early: boolean;
+  /** 성적우수로 늘린 한도로 설계할지. 조기졸업에서만 고른다 */
+  boost: boolean;
 }
 
 const LOAD_ERROR = "계산 도구를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 계산하시기 바랍니다.";
@@ -50,9 +55,9 @@ const rest = () =>
  * 판정 한 줄. 요건은 설계를 담았을 때의 값을 lib의 요건 계산으로 센 것이고 까닭은 풀이가 적어 준 것이다.
  * 「졸업 가능」은 요건 계산에 모자란 줄이 없고 풀이가 못 채운 요건도 없을 때만 적는다.
  */
-function verdictOf(app: App, view: DesignView): { tone: "ok" | "bad"; title: string; sub: string; pickTrack?: boolean } {
+function verdictOf(app: App, view: DesignView, early: boolean): { tone: "ok" | "bad"; title: string; sub: string; pickTrack?: boolean } {
   const { lacks, end, extra, shorts, placed, freeCredits } = view;
-  const until = app.labelOf(end);
+  const until = app.labelOf(view.until);
   // 그린 계획에서 풀이가 못 채운 요건. 초과학기를 넣어 채운 계획에는 없다.
   const open = view.final.shortfalls;
   const causes = shorts.map((s) => s.cause);
@@ -67,6 +72,8 @@ function verdictOf(app: App, view: DesignView): { tone: "ok" | "bad"; title: str
   const more = (rest: number) => (rest > 0 ? `그 밖의 미충족 ${rest}건` : why);
 
   if (lacks.length === 0 && open.length === 0) {
+    if (early && view.longer) return { tone: "bad", title: "7학기 조기졸업 불가", sub: extra > 0 ? `초과학기 ${extra}학기 필요 · 졸업 예정 ${app.gradOf(end)}` : `${until}까지 다니면 ${app.gradOf(end)} 졸업 가능` };
+    if (early) return { tone: "ok", title: `${app.gradOf(end)} 조기졸업 가능`, sub: `7학기 안에 교과 졸업요건 충족 · 성적 조건은 직접 확인` };
     if (extra > 0) return { tone: "bad", title: `초과학기 ${extra}학기 필요`, sub: `졸업 예정 ${app.gradOf(end)}` };
     return { tone: "ok", title: `${app.gradOf(end)} 졸업 가능`, sub: placed === 0 && freeCredits === 0 ? "추가 배정 과목 없음" : `${until}까지 교과 졸업요건 충족` };
   }
@@ -306,14 +313,21 @@ function Designer() {
 
   // 고르는 중인 조건
   const [picked, setPicked] = useState(saved.current);
-  const [light, setLight] = useState(false);
+  const [load, setLoad] = useState<"base" | "boost" | "light">("base");
   const [keep, setKeep] = useState(true);
-  const starts = Array.from({ length: Math.max(0, REGULAR - saved.current) }, (_, k) => saved.current + k);
-  const start = Math.min(Math.max(picked, saved.current), REGULAR - 1);
+  /** 4-2에 다니고 있으면 조기졸업을 고를 수 없다 */
+  const canEarly = saved.current <= EARLY_AT;
+  const [wantEarly, setWantEarly] = useState(app.early);
+  const early = canEarly && wantEarly;
+  const lastTerm = early ? EARLY_AT : REGULAR - 1;
+  const light = load === "light";
+  const boost = early && load === "boost";
+  const starts = Array.from({ length: Math.max(0, lastTerm + 1 - saved.current) }, (_, k) => saved.current + k);
+  const start = Math.min(Math.max(picked, saved.current), lastTerm);
   const startCount = app.keepable(start).length;
   /** 휴학으로 달력이 밀려 시작 학기에 열리지 않게 된 과목 */
   const closed = isAbroad(plans[start]) ? 0 : app.mainOf(start).length - app.ownOf(start).length - startCount;
-  const draft: Cond = { start, light, keepStart: keep && startCount > 0 };
+  const draft: Cond = { start, light, keepStart: keep && startCount > 0, early, boost };
 
   // 설계에 쓴 조건. 처음 열 때 한 번 설계하고 그 뒤에는 「설계」를 눌러야 바뀐다.
   const [used, setUsed] = useState<Cond>(draft);
@@ -335,7 +349,7 @@ function Designer() {
   useEffect(() => {
     if (leaving.current) return;
     let alive = true;
-    const input = app.planInput(used.start, { light: used.light, keepStart: used.keepStart });
+    const input = app.planInput(used.start, { light: used.light, keepStart: used.keepStart, early: used.early, boost: used.boost });
     if (!input.semesters.length) {
       setPlan(null);
       setRun({ state: "none" });
@@ -378,8 +392,8 @@ function Designer() {
 
   const busy = run.state === "loading";
   // 풀이가 준 계획을 담았을 때의 값. 요건과 학기 값은 lib의 계산 함수로 다시 센다.
-  const view = useMemo(() => (plan ? designView(app, plan) : null), [app, plan]);
-  const dirty = draft.start !== used.start || draft.light !== used.light || draft.keepStart !== used.keepStart;
+  const view = useMemo(() => (plan ? designView(app, plan, used) : null), [app, plan, used]);
+  const dirty = draft.start !== used.start || draft.light !== used.light || draft.keepStart !== used.keepStart || draft.early !== used.early || draft.boost !== used.boost;
   // 다시 계산하는 동안 이전 결과는 흐리게 남겨 둔다.
   const stale = busy ? "au-stale" : "";
 
@@ -392,11 +406,12 @@ function Designer() {
     // 두 번 눌러도 한 번만 담는다. 두 번 담으면 되돌릴 설계가 이미 바뀐 계획으로 하나 더 쌓인다.
     if (!view || busy || leaving.current) return;
     leaving.current = true;
-    app.applyPlan(view.final);
+    app.applyPlan(view.final, { early: used.early, boost: used.boost });
     go("plan", "자동 설계한 과목을 담았습니다.");
   };
 
-  const usedText = [`${labelOf(used.start)}부터`, `학기당 ${capText(app, used.start, used.light)}`, ...(used.keepStart ? [`${labelOf(used.start)} 담은 과목 유지`] : [])].map((text, i, list) => (
+  const usedCap = capText(app, used.start, used.light, used.early ? EARLY_AT : REGULAR - 1, used.boost);
+  const usedText = [`${labelOf(used.start)}부터`, `학기당 ${usedCap}`, ...(used.early ? ["7학기 조기졸업"] : []), ...(used.keepStart ? [`${labelOf(used.start)} 담은 과목 유지`] : [])].map((text, i, list) => (
     <Fragment key={i}>
       {i > 0 && " "}
       <span>
@@ -405,7 +420,7 @@ function Designer() {
       </span>
     </Fragment>
   ));
-  const verdict = view ? verdictOf(app, view) : null;
+  const verdict = view ? verdictOf(app, view, used.early) : null;
   const split = view ? creditSplit(view.after) : null;
   // 설계한 학기가 든 학년만 보인다.
   const years = view ? view.years.filter((y) => y.terms.some((t) => view.designed.has(t.index))) : [];
@@ -414,8 +429,11 @@ function Designer() {
   // 그대로 둔 과목과 새로 넣은 과목이 섞여 있을 때만 「신규」로 가른다.
   const tagFresh = !!view && view.fresh > 0 && view.fresh < view.placed;
   // 못 채운 요건의 원인마다 한 줄. 초과학기를 넣어 채운 계획에는 적지 않는다 (표 머리에 적혀 있다).
-  const causeOf = (cause: Shortfall["cause"]) => !!view && view.extra === 0 && view.shorts.some((s) => s.cause === cause);
+  const causeOf = (cause: Shortfall["cause"]) => !!view && !view.longer && view.shorts.some((s) => s.cause === cause);
+  /** 7학기 안에 모자란 졸업학점 */
+  const shortTotal = used.early && view?.longer ? view.shorts.find((s) => s.key === "total")?.short : undefined;
   const causeNotes = [
+    ...(shortTotal ? [`7학기 안에 졸업학점 ${shortTotal}학점이 모자랍니다. ${used.boost ? "" : `학기당 ${REQ.maxCreditsPerSemester}학점으로 설계하거나 `}학기 일정에서 계절학기를 더하면 줄일 수 있습니다.`] : []),
     ...(causeOf("capacity") ? ["초과학기를 넣어도 모든 요건을 채우는 계획을 찾지 못했습니다."] : []),
     ...(causeOf("data") ? [`원인이 「${CAUSE.data}」인 요건은 2026학년도 개설 자료에 과목이 모자란 경우이며 졸업 불가를 뜻하지 않습니다.`] : []),
     ...(causeOf("shared") ? ["두 트랙 공통 과목 대신 들을 과목은 트랙 사무실에서 확인하시기 바랍니다."] : []),
@@ -441,7 +459,7 @@ function Designer() {
       >
         {/* 인쇄에는 고르는 칸 대신 설계에 쓴 조건 한 줄을 찍는다 */}
         <p className={`au-cond__used ${shut ? "" : "printonly"}`}>{usedText}</p>
-        <div id={formId} className="au-form" hidden={shut}>
+        <div id={formId} className={`au-form ${canEarly ? "au-form--early" : ""}`} hidden={shut}>
           <label className="field au-form__start">
             <span>시작 학기</span>
             <select value={start} onChange={(e) => setPicked(Number(e.target.value))}>
@@ -452,19 +470,35 @@ function Designer() {
                 </option>
               ))}
             </select>
-            <small>{start === REGULAR - 1 ? `배정 학기 ${labelOf(start)}` : `배정 학기 ${labelOf(start)} ~ ${labelOf(REGULAR - 1)}`}</small>
+            <small>{start === lastTerm ? `배정 학기 ${labelOf(start)}` : `배정 학기 ${labelOf(start)} ~ ${labelOf(lastTerm)}`}</small>
           </label>
+
+          {canEarly && (
+            <div className="field">
+              <span>졸업 시기</span>
+              <Seg
+                label="졸업 시기"
+                value={early}
+                options={[
+                  { value: false, label: "8학기" },
+                  { value: true, label: "7학기 조기졸업" },
+                ]}
+                onChange={setWantEarly}
+              />
+            </div>
+          )}
 
           <div className="field">
             <span>학기당 학점</span>
             <Seg
               label="학기당 학점"
-              value={light}
+              value={!early && load === "boost" ? "base" : load}
               options={[
-                { value: false, label: `한도 ${capText(app, start, false)}` },
-                { value: true, label: capText(app, start, true) },
+                { value: "base", label: `한도 ${capText(app, start, false, lastTerm)}` },
+                ...(early ? [{ value: "boost" as const, label: capText(app, start, false, lastTerm, true) }] : []),
+                { value: "light", label: capText(app, start, true, lastTerm) },
               ]}
-              onChange={setLight}
+              onChange={setLoad}
             />
           </div>
 
@@ -483,6 +517,7 @@ function Designer() {
             </Button>
           </div>
         </div>
+        {early && !shut && <Note>조기졸업은 전체 평점 4.0 이상, F와 Non-pass 없음, 계절학기 {EARLY_SEASONS}회 이내일 때 신청할 수 있습니다. 성적은 앱에서 확인하지 않습니다.{boost && ` 한도를 늘리려면 직전 학기도 15학점 이상, 평점 4.0 이상, F 없음이어야 합니다.`}</Note>}
         {closed > 0 && <Note>{labelOf(start)} 과목 가운데 이 학기에 열리지 않는 {closed}개는 다시 배정합니다.</Note>}
       </Panel>
 
@@ -558,14 +593,14 @@ function Designer() {
 
       {view && view.shorts.length > 0 && (
         <Panel
-          title={view.extra > 0 ? `정규 학기(${labelOf(REGULAR - 1)}까지) 미충족 요건` : "미충족 요건의 원인"}
-          meta={view.extra > 0 ? `초과학기 ${view.extra}학기를 넣으면 충족` : undefined}
+          title={!view.longer ? "미충족 요건의 원인" : used.early ? `7학기(${labelOf(EARLY_AT)}까지) 미충족 요건` : `정규 학기(${labelOf(REGULAR - 1)}까지) 미충족 요건`}
+          meta={!view.longer ? undefined : view.extra > 0 ? `초과학기 ${view.extra}학기를 넣으면 충족` : `${labelOf(view.last)}까지 다니면 충족`}
           className={`au-short ${stale}`}
         >
           {/* 좁은 화면에서는 원인이 요건 아래로 내려간다. 칸의 display가 바뀌어도 표로 읽히게 role을 적는다 */}
           <div className="table-wrap">
             <table className="tbl" role="table">
-              <caption className="sr">{view.extra > 0 ? "정규 학기 안에 못 채우는 요건의 부족 학점과 원인" : "설계 뒤에도 못 채우는 요건의 부족 학점과 원인"}</caption>
+              <caption className="sr">{view.longer ? "정한 학기 안에 못 채우는 요건의 부족 학점과 원인" : "설계 뒤에도 못 채우는 요건의 부족 학점과 원인"}</caption>
               <thead role="rowgroup">
                 <tr role="row">
                   <th scope="col" role="columnheader">
@@ -586,8 +621,8 @@ function Designer() {
                       {s.label}
                     </th>
                     {/* 초과학기를 넣어 채운 요건은 원인이 무엇으로 나왔든 남은 정규 학기가 모자랐던 것이다 */}
-                    <td role="cell">{view.extra > 0 ? CAUSE.capacity : CAUSE[s.cause]}</td>
-                    <td role="cell" className={`n ${view.extra > 0 ? "au-later" : "v-lack"}`}>
+                    <td role="cell">{view.longer ? CAUSE.capacity : CAUSE[s.cause]}</td>
+                    <td role="cell" className={`n ${view.longer ? "au-later" : "v-lack"}`}>
                       {s.short}
                       {s.unit}
                     </td>
@@ -612,7 +647,7 @@ function Designer() {
 
       {view && split && (
         <>
-          <Panel title="학기별 학점" meta={`졸업 기준 ${split.need}학점 · 학기당 한도 ${capText(app, used.start, used.light)}`} className={`au-chart ${stale}`}>
+          <Panel title="학기별 학점" meta={`졸업 기준 ${split.need}학점 · 학기당 한도 ${usedCap}`} className={`au-chart ${stale}`}>
             <div className="charts__grid">
               <SemesterBars terms={view.terms} caption="학기별 학점" />
               <CumulativeLine

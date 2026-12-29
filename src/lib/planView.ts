@@ -3,7 +3,7 @@ import type { Calendar } from "../state/store";
 import type { Course, Student } from "../types";
 import { STUDY_LABELS } from "./terms";
 import { evaluate, REQ, type RequirementStatus } from "./requirements";
-import { idsOf, isAbroad, isFilled, isOwn, looseOf, RECORD_MAX, type SemesterPlan } from "./termPlan";
+import { EARLY_AT, idsOf, isAbroad, isFilled, isOwn, looseOf, RECORD_MAX, type SemesterPlan } from "./termPlan";
 
 /** 정규 학기 수 (1-1 ~ 4-2) */
 export const REGULAR = STUDY_LABELS.length;
@@ -56,6 +56,14 @@ export interface PlanView {
   statusPlan: RequirementStatus;
   /** 과목이 하나라도 놓인 마지막 학기. 없으면 -1 */
   lastPlanned: number;
+  /** 조기졸업 계획이 있는지. 이미 4-2에 다니고 있으면 아니다 */
+  early: boolean;
+  /** 졸업에 필요한 만큼 등록하는 마지막 학기. 8학기라서 4-2, 조기졸업이면 4-1이다 */
+  lastTerm: number;
+  /** 계획에 있는 학기 수. 조기졸업이면 4-2에 다니지 않아서 하나 적다 */
+  termCount: number;
+  /** 졸업하는 학기. 과목을 일찍 다 들어도 8학기(조기졸업은 7학기)를 등록해야 졸업한다 */
+  gradAt: number;
 }
 
 /** firstCal은 1-1이 열린 달력 학기다. 공유받은 로드맵은 이것을 알고, 내 계획은 지금 학기의 달력(anchor)에서 거꾸로 센다 */
@@ -97,6 +105,9 @@ export function planView(input: { student: Student; byId: Map<string, Course>; p
     });
     return withFree(list, free);
   };
+  const early = !!plans[EARLY_AT]?.early && current !== EARLY_AT + 1;
+  const lastTerm = early ? EARLY_AT : REGULAR - 1;
+  const lastPlanned = plans.reduce((acc, p, i) => (isFilled(p) ? i : acc), -1);
   const status = (end: number) => evaluate(takenBefore(end), 0, !!student.track2);
   return {
     student,
@@ -123,6 +134,10 @@ export function planView(input: { student: Student; byId: Map<string, Course>; p
     statusDone: status(current),
     statusNow: status(current + 1),
     statusPlan: status(plans.length),
-    lastPlanned: plans.reduce((acc, p, i) => (isFilled(p) ? i : acc), -1),
+    lastPlanned,
+    early,
+    lastTerm,
+    termCount: early ? lastTerm + 1 : plans.length,
+    gradAt: Math.max(lastPlanned, lastTerm),
   };
 }

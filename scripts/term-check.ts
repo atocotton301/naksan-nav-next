@@ -1,4 +1,4 @@
-// 학기 한 칸에 더한 것(한도, 휴학, 교환학생, 학점교류, 계절학기)이 달력과 학점, 자동 설계, 공유 주소에서 맞게 도는지 본다. 실행: npm run check:terms
+// 학기 한 칸에 더한 것(한도, 휴학, 교환학생, 학점교류, 계절학기, 조기졸업)이 달력과 학점, 자동 설계, 공유 주소에서 맞게 도는지 본다. 실행: npm run check:terms
 import highsLoader from "highs";
 import { buildCatalog, sharedTrack2Courses } from "../src/data/curriculum";
 import { COLLEGES } from "../src/data/majors";
@@ -6,7 +6,8 @@ import { planToGraduate, type AutoPlanInput, type LpSolver } from "../src/lib/au
 import { planView, REGULAR } from "../src/lib/planView";
 import { applyRequirementVersion, REQ } from "../src/lib/requirements";
 import { decodeShare, encodeShare, shareOf, viewOfShare, type SharedRoadmap } from "../src/lib/share";
-import { emptyTerm, isAbroad, mergePlan, type SemesterPlan } from "../src/lib/termPlan";
+import { EARLY_AT, emptyTerm, isAbroad, mergePlan, raiseCaps, withEarly, type SemesterPlan } from "../src/lib/termPlan";
+import { capNote, scheduleIssues } from "../src/lib/termRules";
 import type { Course, Student, TrackRef } from "../src/types";
 
 let bad = 0;
@@ -69,21 +70,22 @@ async function main() {
   base[5] = { courseIds: [], free: 0, away: { kind: "exchange", credits: 15 } };
   base[4] = { courseIds: [], free: 0, cap: 21, season: { courseIds: [], free: 3 } };
   base[6] = { courseIds: [], free: 0, rest: { n: 1, kind: "leave" } };
-  const run = (plans: SemesterPlan[], from = 0) => {
+  const run = (plans: SemesterPlan[], from = 0, boost = 0) => {
     const v = view(plans, 0);
     const input: AutoPlanInput = {
       courses: catalog,
       taken: v.settled(from),
-      semesters: plans.map((_, i) => i).filter((i) => i >= from && i < REGULAR && !isAbroad(plans[i])),
-      regular: REGULAR,
+      semesters: plans.map((_, i) => i).filter((i) => i >= from && i <= v.lastTerm && !isAbroad(plans[i])),
+      regular: v.lastTerm + 1,
       termOf: (i) => v.calOf(i).term,
-      capOf: (i) => v.capOf(i) - (plans[i]?.away?.credits ?? 0) - v.ownOf(i).reduce((a, c) => a + c.credits, 0),
+      capOf: (i) => (i > 0 && boost ? boost : v.capOf(i)) - (plans[i]?.away?.credits ?? 0) - v.ownOf(i).reduce((a, c) => a + c.credits, 0),
       req: REQ,
       hasTrack2: true,
       interests: student.interests,
     };
     const plan = planToGraduate(input, solver);
-    const next = mergePlan(plans, plan.extended ?? plan.result, 0, REGULAR, (id) => id);
+    const merged = mergePlan(plans, plan.extended ?? plan.result, 0, REGULAR, (id) => id);
+    const next = boost ? raiseCaps(merged, plan.extended ?? plan.result, REQ.baseCreditsPerSemester, boost) : merged;
     return { plan, next, after: view(next, 0) };
   };
   const { plan, next, after } = run(base);
@@ -114,6 +116,29 @@ async function main() {
   const extra = tail.plan.extended?.semesters.map((s) => s.semester) ?? [];
   same("마지막 학기가 교환학생이면 초과학기는 그 뒤에 붙는다", extra.length === 0 || (extra.includes(8) && !extra.includes(6) && !extra.includes(7)), true);
 
+  console.log("조기졸업");
+  const filled = terms();
+  filled[6] = { ...emptyTerm(), free: 3 };
+  same("요건을 일찍 채워도 졸업은 8학기를 마친 뒤다", [view(filled, 0).gradAt, view(filled, 0).gradOf(view(filled, 0).gradAt)], [7, "2028년 2월"]);
+  filled[7] = { ...emptyTerm(), free: 5, rest: { n: 1, kind: "leave" } };
+  const early = withEarly([...filled, emptyTerm()], true);
+  const ev = view(early, 0);
+  same("조기졸업이면 4-1을 마치고 졸업한다", [ev.early, ev.gradAt, ev.gradOf(ev.gradAt), ev.termCount], [true, EARLY_AT, "2027년 8월", 7]);
+  same("4-2부터 담은 것과 초과학기는 빠지고 앞은 남는다", [early.length, early[7], early[6]!.free], [8, emptyTerm(), 3]);
+  same("빼면 다시 8학기로 센다", [view(withEarly(early, false), 0).early, view(withEarly(early, false), 0).gradAt], [false, 7]);
+  same("4-2에 다니고 있으면 조기졸업이 아니다", [view(early, 7).early, view(early, 7).gradAt], [false, 7]);
+  const e18 = run(withEarly(terms(), true));
+  same("한도 18학점으로는 7학기에 130학점을 못 채운다", [e18.plan.result.ok, e18.plan.result.shortfalls.find((x) => x.key === "total")?.short, e18.plan.extended?.ok, e18.plan.extraSemesters], [false, 4, true, 1]);
+  same("4-2까지 늘린 설계를 담으면 조기졸업 계획은 없어진다", [e18.after.early, e18.after.gradAt], [false, 7]);
+  const e21 = run(withEarly(terms(), true), 0, 21);
+  same("한도를 21학점으로 늘리면 7학기에 요건을 채운다", [e21.plan.result.ok, e21.after.early, e21.after.gradAt, e21.next[7]], [true, true, EARLY_AT, emptyTerm()]);
+  same("늘린 한도는 넘친 학기에만 적고 첫 학기는 늘리지 않는다", [e21.next.every((p, i) => (p.cap === 21) === e21.after.loadOf(i) > 18), e21.after.loadOf(0) <= 18, e21.next.every((_, i) => e21.after.loadOf(i) <= e21.after.capOf(i))], [true, true, true]);
+  const four = withEarly(terms().map((p, i) => (i < 4 ? { ...p, season: { courseIds: [], free: 3 } } : p)), true);
+  same("계절학기 네 번이면 알린다", scheduleIssues(view(four, 0)).map((x) => x.semester), [EARLY_AT]);
+  same("계절학기 세 번은 괜찮다", scheduleIssues(view(four.map((p, i) => (i === 3 ? { ...p, season: undefined } : p)), 0)), []);
+  same("마지막 학기 교환학생이면 알린다", scheduleIssues(view(four.map((p, i) => (i < 4 ? emptyTerm() : i === EARLY_AT ? { ...p, away: { kind: "exchange" as const, credits: 15 } } : p)), 0)).length, 1);
+  same("조기졸업 대상자에게 학점 이월을 권하지 않는다", capNote(view(four.map((p, i) => (i === 5 ? { ...p, cap: 21 } : p)), 0), 5)?.startsWith("조기졸업 대상자는 학점을 이월할 수 없습니다."), true);
+
   console.log("공유 주소");
   const plans = next.map((p, i) => (i === 1 ? { ...p, courseIds: ["x:0"] } : p));
   plans[5] = { ...plans[5]!, away: { kind: "exchange", credits: 15, place: "보내면 안 되는 이름" } };
@@ -137,6 +162,10 @@ async function main() {
   same("달력이 같다", [0, 5, 6, 7].map((i) => viewOfShare(back).calOf(i)), [0, 5, 6, 7].map((i) => after.calOf(i)));
   same("직접 적은 과목이 전공으로 남는다", viewOfShare(back).mainOf(1).map((c) => [c.name, c.trackSlot]), [["옛 과목", 1]]);
   same("다시 담아도 같은 주소다", encodeShare(back), code);
+  const eShared = { ...shared, plans: e21.next.map((p) => ({ ...p, courseIds: [] })) };
+  const eBack = decodeShare(encodeShare(eShared))!;
+  same("조기졸업도 그대로다", [eBack.plans[EARLY_AT]!.early, viewOfShare(eBack).gradAt, encodeShare(eBack) === encodeShare(eShared)], [true, EARLY_AT, true]);
+  same("조기졸업이 없으면 예전 주소와 같은 모양이다", [code.length, encodeShare({ ...shared, plans: plans.map((p) => ({ ...p, early: undefined })) }).length], [code.length, code.length]);
   const [, , , , , , , , , , more] = JSON.parse(Buffer.from(code.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
   same("일정이 있는 학기만 따로 적는다", more.length, plans.filter((p) => p.cap || p.rest || p.away || p.season).length);
   const chain = plans.map((p, i) => (i === 6 ? { ...p, rest: { n: 4, kind: "army" as const, then: { n: 1, kind: "leave" as const } } } : p));
@@ -162,7 +191,7 @@ async function main() {
     edit(v);
     return decodeShare(Buffer.from(JSON.stringify(v)).toString("base64url"));
   };
-  same("없는 학기나 어긋난 값은 열지 않는다", [broken((v) => ((v[10] as unknown[][])[0]![0] = 40)), broken((v) => ((v[10] as unknown[][])[0]![1] = 99)), broken((v) => (v[10] = "x"))], [null, null, null]);
+  same("없는 학기나 어긋난 값은 열지 않는다", [broken((v) => ((v[10] as unknown[][])[0]![0] = 40)), broken((v) => ((v[10] as unknown[][])[0]![1] = 99)), broken((v) => (v[10] = "x")), broken((v) => ((v[10] as unknown[][])[0]![5] = 1)), broken((v) => ((v[10] as unknown[][])[0]![5] = "1"))], [null, null, null, null, null]);
   console.log(bad ? `\n${bad}개 틀림` : "\n모두 맞음");
   process.exit(bad ? 1 : 0);
 }

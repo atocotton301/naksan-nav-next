@@ -7,7 +7,7 @@ import { go } from "../App";
 import { creditSplit } from "../lib/chartData";
 import { loadSolver, resetSolver } from "../lib/highsSolver";
 import { anchorOf, evaluateCase, type SwitchContext, type TakenMove, type TrackCase } from "../lib/trackSwitch";
-import { REGULAR, TRACK_GROUPS, useApp } from "../state/store";
+import { TRACK_GROUPS, useApp } from "../state/store";
 import type { TrackRef } from "../types";
 import { TableView } from "../ui/charts";
 import { Icon } from "../ui/icons";
@@ -213,7 +213,9 @@ export function Compare() {
           </div>
           <div>
             <dt>계획할 정규 학기</dt>
-            <dd>{Math.max(0, REGULAR - start)}개</dd>
+            <dd>
+              {Math.max(0, app.lastTerm + 1 - start)}개{app.early && " (조기졸업)"}
+            </dd>
           </div>
           <div>
             <dt>제1트랙</dt>
@@ -236,7 +238,7 @@ export function Compare() {
         >
           {/* 다시 계산해서 판정이 바뀌면 읽어 준다. 칸이 늘 있어야 바뀐 글을 읽는다 */}
           <p className="sr" role="status">
-            {loading ? "계산 중" : cases.map((c, i) => `${series[i]!.role} ${c.ref.track.name} ${fullTitle(viewOf(c))}`).join(", ")}
+            {loading ? "계산 중" : cases.map((c, i) => `${series[i]!.role} ${c.ref.track.name} ${fullTitle(viewOf(app, c))}`).join(", ")}
           </p>
           {loading && (
             <div className="cp-wait" aria-hidden="true">
@@ -380,7 +382,7 @@ function Result({
   };
   const base = cases.find((c) => c.current);
   const groups = barGroups(cases, series);
-  const cols = cases.map((c, i) => ({ c, s: series[i]!, view: viewOf(c), dead: broken(c), ...factsOf(app, c, base) }));
+  const cols = cases.map((c, i) => ({ c, s: series[i]!, view: viewOf(app, c), dead: broken(c), ...factsOf(app, c, base) }));
   const span = cols.length + 1;
   /** 계획을 다 들어도 못 채우는 요건 가운데 제2트랙 전공 요건이 아닌 것. 제2트랙 요건은 위의 줄에 부족한 학점과 까닭을 함께 적는다 */
   const shorts = [...new Map(cols.flatMap((x) => (x.dead ? [] : x.c.final.shortfalls.filter((s) => !s.key.startsWith("t2-")).map((s) => [s.key, s.label] as const)))).entries()];

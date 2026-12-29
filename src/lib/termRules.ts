@@ -3,12 +3,15 @@
 import { withTopic } from "./josa";
 import { REGULAR, type PlanView } from "./planView";
 import { REQ } from "./requirements";
-import { AWAY_LABEL, isAbroad, REST_LABEL, restParts, SEASON_MAX, type RestKind } from "./termPlan";
+import { AWAY_LABEL, EARLY_AT, isAbroad, REST_LABEL, restParts, SEASON_MAX, type RestKind, type SemesterPlan } from "./termPlan";
 
 /** 통틀어 쉴 수 있는 학기 수. 군휴학은 의무복무기간이라 세지 않고, 질병휴학은 일반휴학에 든다 */
 const REST_TOTAL: Partial<Record<RestKind, number>> = { leave: 6, care: 4, startup: 4 };
 /** 교환학생 한 학기, 학점교류 한 학기에 인정받는 학점 */
 export const AWAY_MAX = { exchange: 18, domestic: 6 } as const;
+
+/** 조기졸업하려면 계절학기를 이만큼까지만 듣는다 */
+export const EARLY_SEASONS = 3;
 
 export interface Rule {
   topic: string;
@@ -25,6 +28,9 @@ export const RULES: Rule[] = [
   { topic: "학사경고", text: "직전 학기 평점이 1.75 미만이면 15학점까지", ...GUIDE },
   { topic: "학사경고 예외", text: "평생지도교수 상담 뒤 「한성 점프업」을 이수하면 15학점 제한에서 제외", url: `${LAW}?SEQ=112&SEQ_HISTORY=1610`, source: "수강신청에 관한 세칙 제5조" },
   { topic: "계절학기", text: `여름과 겨울 각각 ${SEASON_MAX}학점까지. 학기 한도와 따로 계산`, url: `${LAW}?SEQ=105&SEQ_HISTORY=1611`, source: "계절학기제에 관한 세칙 제6조" },
+  { topic: "졸업 등록", text: `${REGULAR}학기 이상 등록(편입생은 4학기). 요건을 일찍 채워도 조기졸업을 신청하지 않으면 ${REGULAR}학기까지 등록`, url: `${LAW}?SEQ=104&SEQ_HISTORY=1711`, source: "학사운영규정 제30조의2" },
+  { topic: "조기졸업", text: `신입학한 학생이 7학기 안에 졸업요건을 채우고 전체 평점 4.0 이상, F와 Non-pass 없음(재수강한 F 포함), 계절학기 ${EARLY_SEASONS}회 이내`, url: "https://www.hansung.ac.kr/hansung/6236/subview.do", source: "학교 홈페이지 조기졸업 안내" },
+  { topic: "조기졸업 신청", text: "7학기 중간고사 전 신청 기간에 학부(과)장이나 트랙주임교수 승인을 받아 제출. 졸업유예와 함께 신청할 수 없음", url: `${LAW}?SEQ=20&SEQ_HISTORY=1717`, source: "한성대학교 학칙 제40조" },
   { topic: "일반휴학", text: "한 번에 2학기, 통틀어 6학기까지. 입학한 해에는 질병일 때만 가능", url: "https://www.hansung.ac.kr/hansung/6248/subview.do", source: "학교 홈페이지 휴학 안내" },
   { topic: "출산·육아휴학과 창업휴학", text: "각각 한 번에 2학기, 통틀어 4학기까지. 일반휴학과 따로 계산", url: `${LAW}?SEQ=119&SEQ_HISTORY=1441`, source: "학적변동에 관한 세칙 제4조" },
   { topic: "교환학생", text: "4학기를 마친 뒤(편입생은 2학기) 평점 3.0 이상. 영어권 일부는 3.5 이상. 마친 뒤 본교 한 학기 이상 필요", url: "https://www.hansung.ac.kr/bbs/international/1691/226503/artclView.do", source: "2027학년도 2학기 파견 교환학생 선발안내" },
@@ -67,12 +73,18 @@ export function scheduleIssues(app: PlanView, soon = Infinity): Issue[] {
     if (p.away.kind === "exchange") {
       if (i < 4) say("교환학생은 4학기를 마친 뒤에 갈 수 있습니다.");
       if (abroad > 4) say("교환학생은 한 번에 2학기까지 두 번 갈 수 있습니다.");
-      if (!plans.some((x, k) => k > i && !isAbroad(x))) say("교환학생을 마친 뒤 본교에서 한 학기 이상 다녀야 합니다. 초과학기가 필요합니다.");
+      if (app.early && i === EARLY_AT) say("교환학생을 마친 뒤 본교에서 한 학기 이상 다녀야 해서 조기졸업과 함께 할 수 없습니다.");
+      else if (!plans.some((x, k) => k > i && !isAbroad(x))) say("교환학생을 마친 뒤 본교에서 한 학기 이상 다녀야 합니다. 초과학기가 필요합니다.");
     } else if (i < 2 || i > 6) say(`학점교류는 3학기부터 7학기까지 신청합니다. ${withTopic(labelOf(i))} 따로 상담이 필요합니다.`);
     if (outside > REQ.totalCredits / 2) say(`다른 학교에서 받은 학점은 ${Math.floor(REQ.totalCredits / 2)}학점까지 인정됩니다. 지금 ${outside}학점입니다.`);
   });
+  const seasons = seasonCount(plans);
+  if (app.early && seasons > EARLY_SEASONS) out.push({ semester: EARLY_AT, text: `조기졸업하려면 계절학기를 ${EARLY_SEASONS}회까지만 들어야 합니다. 지금 ${seasons}회입니다.` });
   return out;
 }
+
+/** 계획에 있는 계절학기 수 */
+export const seasonCount = (plans: SemesterPlan[]) => plans.filter((p) => p.season).length;
 
 /** 그 학기에 고를 수 있는 한도. 학사경고 15부터 규정의 위 끝까지 */
 export function capChoices(): { value: number; label: string }[] {
@@ -92,6 +104,7 @@ export function capNote(app: PlanView, semester: number): string | null {
   const known = semester < REGULAR && before > 0 && !isAbroad(app.plans[semester - 1]);
   const carry = Math.max(0, Math.min(3, base - before));
   const good = "직전 학기 15학점 이상, 평점 4.0 이상, F 없음";
+  if (app.early) return `조기졸업 대상자는 학점을 이월할 수 없습니다. ${good}일 때 신청할 수 있습니다.`;
   if (known && before < 15 && more > carry) return `직전 학기가 ${before}학점이라 이월 ${carry}학점까지 늘릴 수 있습니다.`;
   if (known && more <= carry) return `직전 학기에 남긴 ${carry}학점 이월로 신청할 수 있습니다. 학사경고를 받았으면 이월할 수 없습니다.`;
   return `${good}일 때 신청할 수 있습니다.`;

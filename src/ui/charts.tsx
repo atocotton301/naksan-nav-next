@@ -361,13 +361,21 @@ function BarsSvg({ terms, width }: { terms: TermDatum[]; width: number }) {
   const most = Math.max(cap, ...terms.map((t) => Math.max(t.total, t.cap)));
   const g = geo(width, 214, 76, most);
   const { slot, cx } = axisOf(terms, g);
-  // 기본 한도선이 그림의 맨 위다. 한도를 늘린 학기나 계절학기가 있을 때만 그 위로 자리를 낸다.
+  // 보통은 기본 한도선이 그림의 맨 위다. 한도를 늘린 학기나 계절학기가 있을 때만 그 위로 자리를 낸다.
   const yMax = most > cap ? Math.ceil(most / 3) * 3 : cap;
   const y = (v: number) => g.base - (v / yMax) * (g.base - g.top);
   const step = cap <= 12 ? 3 : 6;
   const ticks = Array.from({ length: Math.floor((cap - 1) / step) }, (_, k) => (k + 1) * step);
   const bw = Math.max(10, Math.min(24, Math.round(slot * 0.56)));
   const label = `학기별 학점. ${terms.map((t) => `${t.label} ${t.total}학점 ${TERM_STATE_LABEL[t.state]}`).join(", ")}. 학기당 기본 한도 ${cap}학점.`;
+  // 한도선은 한도가 같은 학기끼리 한 줄로 긋고 줄마다 그 한도를 적는다. 지난 학기의 t.cap은 들은 학점만큼 늘려 둔 값이라 기본 한도로 본다
+  const caps: { cap: number; from: number; to: number }[] = [];
+  terms.forEach((t, i) => {
+    const c = t.state === "done" ? cap : t.cap;
+    const last = caps[caps.length - 1];
+    if (last && last.cap === c) last.to = i;
+    else caps.push({ cap: c, from: i, to: i });
+  });
   return (
     <svg viewBox={`0 0 ${g.w} ${g.h}`} role="img" aria-label={label}>
       <PlanZone terms={terms} g={g} />
@@ -382,6 +390,7 @@ function BarsSvg({ terms, width }: { terms: TermDatum[]; width: number }) {
           </text>
         </g>
       ))}
+      <line x1={g.left} y1={r1(y(cap))} x2={g.right} y2={r1(y(cap))} className="c-grid" />
       <text x={g.left - 7} y={r1(y(cap) + 4.5)} textAnchor="end" className="c-t c-num c-b">
         {cap}
       </text>
@@ -412,18 +421,24 @@ function BarsSvg({ terms, width }: { terms: TermDatum[]; width: number }) {
         });
       })}
       <TermAxis terms={terms} g={g} />
-      <line x1={g.left} y1={r1(y(cap))} x2={g.right} y2={r1(y(cap))} className="c-refline" />
-      <text x={g.right - 2} y={r1(y(cap) - 7)} textAnchor="end" className="c-ref c-num c-halo">
-        {`한도 ${cap}학점`}
-      </text>
-      {/* 한도를 따로 정한 학기에는 그 학기의 한도를 짧은 줄로 긋는다 */}
-      {terms.map((t, i) =>
-        t.cap !== cap && t.state !== "done" ? (
-          <line key={t.index} x1={r1(cx(i) - slot / 2 + 2)} x2={r1(cx(i) + slot / 2 - 2)} y1={r1(y(t.cap))} y2={r1(y(t.cap))} className="c-refline">
-            <title>{`${t.label} 한도 ${t.cap}학점`}</title>
-          </line>
-        ) : null,
-      )}
+      {caps.map((c) => {
+        const x1 = c.from === 0 ? g.left : cx(c.from) - slot / 2 + 2;
+        const x2 = c.to === terms.length - 1 ? g.right : cx(c.to) + slot / 2 - 2;
+        // 기본 한도는 세로축에도 적혀 있어서 줄이 짧으면 글을 뺀다
+        const text = x2 - x1 >= 72 ? `한도 ${c.cap}학점` : c.cap === cap ? "" : `${c.cap}`;
+        return (
+          <g key={c.from}>
+            <line x1={r1(x1)} x2={r1(x2)} y1={r1(y(c.cap))} y2={r1(y(c.cap))} className="c-refline">
+              <title>{`${terms[c.from]?.label}${c.to > c.from ? ` ~ ${terms[c.to]?.label}` : ""} 한도 ${c.cap}학점`}</title>
+            </line>
+            {text && (
+              <text x={r1(x2 - 2)} y={r1(y(c.cap) - 7)} textAnchor="end" className="c-ref c-num c-halo">
+                {text}
+              </text>
+            )}
+          </g>
+        );
+      })}
       {/* 학기 합계는 막대 위가 아니라 학기 이름 아래에 적는다. 막대 위에 적으면 한도선 위에 놓여 한도를 넘은 것처럼 읽힌다. */}
       {terms.map((t, i) => (
         <text key={t.index} x={r1(cx(i))} y={g.base + 36} textAnchor="middle" className={`c-num ${t.load > t.cap ? "c-bad" : t.total === 0 ? "c-z" : t.state === "now" ? "c-v c-b" : "c-v"}`}>

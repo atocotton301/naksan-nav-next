@@ -83,16 +83,17 @@ export function whenText(s: SharedRoadmap): string {
 /* ───────── 학기 일정: 휴학, 교환학생, 학점교류, 계절학기 ───────── */
 
 export interface TermEvent {
-  kind: "rest" | AwayKind | "season";
+  kind: "rest" | AwayKind | "season" | "early";
   text: string;
 }
-const EVENT_ICON: Record<TermEvent["kind"], IconName> = { rest: "pause", exchange: "plane", domestic: "school", season: "sun" };
+const EVENT_ICON: Record<TermEvent["kind"], IconName> = { rest: "pause", exchange: "plane", domestic: "school", season: "sun", early: "cap" };
 
 /** 그 학기의 일정. 휴학은 이 학기 바로 앞에, 계절학기는 바로 뒤에 붙는다 */
 export const eventsOf = (s: RoadStop | undefined): TermEvent[] => [
   ...(s?.rest ? [{ kind: "rest" as const, text: `${restText(s.rest)} 뒤 복학` }] : []),
   ...(s?.away ? [{ kind: s.away.kind, text: `${AWAY_LABEL[s.away.kind]} ${s.away.credits}학점` }] : []),
   ...(s?.season?.credits ? [{ kind: "season" as const, text: `${s.season.name} ${s.season.credits}학점` }] : []),
+  ...(s?.early ? [{ kind: "early" as const, text: "조기졸업" }] : []),
 ];
 
 /** 로드맵 하나의 일정. 어느 학기인지 함께 적는다 */
@@ -101,6 +102,7 @@ export const scheduleOf = (road: Road): TermEvent[] =>
     ...(s.rest ? [{ kind: "rest" as const, text: `${s.short} 앞 ${restText(s.rest)}` }] : []),
     ...(s.away ? [{ kind: s.away.kind, text: `${s.short} ${AWAY_LABEL[s.away.kind]}` }] : []),
     ...(s.season?.credits ? [{ kind: "season" as const, text: `${s.short} 뒤 ${s.season.name}` }] : []),
+    ...(s.early ? [{ kind: "early" as const, text: `${s.short} 조기졸업` }] : []),
   ]);
 
 export function Events({ list }: { list: TermEvent[] }) {
@@ -282,7 +284,7 @@ export function picksOf(app: App, pair: RoadPair, kept: ReadonlySet<string>): Pi
 
 /** 지금 학기 뒤의 학기에 담는다. 상대가 듣는 학기를 먼저 보고 안 되면 앞에서부터 찾는다 */
 export function addAfterNow(app: App, pick: Pick): { semester: number } | { why: string } {
-  const after = app.plans.map((_, i) => i).filter((i) => i > app.current);
+  const after = app.plans.map((_, i) => i).filter((i) => i > app.current && i < app.termCount);
   const order = [...after.filter((i) => i === pick.theirs), ...after.filter((i) => i !== pick.theirs)];
   let first = "";
   let full = "";
