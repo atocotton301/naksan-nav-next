@@ -47,22 +47,38 @@ export const BUILT_IN: SchoolCalendar = {
  * ICS 글을 읽는다. 학교 파일은 끝나는 날을 그대로 적고(2일이면 2일) 표준의 종일 일정은 그다음 날을 적는다.
  * 그래서 날짜만 적힌 끝(VALUE=DATE)은 하루 앞으로 당기고, 학교 파일처럼 시각이 붙은 끝은 그대로 둔다.
  */
-export function parseIcs(text: string): CalEvent[] {
+export const parseIcs = (text: string): CalEvent[] => cleanEvents(rawIcs(text));
+
+/** 학부 학사일정의 일정 번호 앞에 학교가 붙이는 글자. 대학원이나 개인 캘린더의 파일과 가른다 */
+const UID = /^schedule-39-(\d+)(?:@hansung\.ac\.kr)?$/;
+/**
+ * 학교 홈페이지에서 받은(또는 이 앱이 내보낸) 학부 학사일정 파일만 읽는다. 다른 일정이 하나라도 섞이면 받지 않는다.
+ * made는 파일을 만든 날이다. 학교는 받는 순간의 시각을 모든 일정의 DTSTAMP에 적는다.
+ */
+export function readSchoolIcs(text: string): { events: CalEvent[]; made?: string } | { why: string } {
+  const raw = rawIcs(text);
+  const events = cleanEvents(raw);
+  if (events.length < 5 || raw.some((e) => !UID.test(e.uid))) return { why: "학부 학사일정 파일이 아닙니다. 학교 홈페이지의 「학부학사일정」에서 받은 schedule.ics를 고릅니다." };
+  if (events.length !== new Set(raw.map((e) => e.id)).size) return { why: "파일의 일정 가운데 읽지 못한 것이 있어 맞추지 않았습니다. 파일을 다시 받습니다." };
+  const stamps = raw.map((e) => e.stamp).filter(isDay).sort();
+  return { events, made: stamps[0] };
+}
+
+function rawIcs(text: string): (CalEvent & { uid: string; stamp: string })[] {
   // 긴 줄은 다음 줄 첫 칸을 비워 접어 둔다
   const lines = text.slice(0, 2_000_000).replace(/\r\n?/g, "\n").replace(/\n[ \t]/g, "").split("\n");
-  const out: CalEvent[] = [];
+  const out: (CalEvent & { uid: string; stamp: string })[] = [];
   let now: Record<string, { value: string; date: boolean }> | null = null;
   for (const l of lines) {
     if (l.startsWith("BEGIN:VEVENT")) now = {};
     else if (l.startsWith("END:VEVENT") && now) {
-      const from = now.DTSTART?.value.slice(0, 8) ?? "";
-      const end = now.DTEND ?? now.DTSTART;
-      if (/^\d{8}$/.test(from) && end && /^\d{8}/.test(end.value)) {
-        const last = iso(end.value);
-        const to = end.date && now.DTEND && last > iso(from) ? addDays(last, -1) : last;
-        const title = (now.SUMMARY?.value ?? "").replace(/\\n/gi, " ").replace(/\\([,;\\])/g, "$1");
-        out.push({ id: (now.UID?.value ?? `${from}-${title}`).trim().replace(/^schedule-39-/, ""), from: iso(from), to, title });
-      }
+      // 날짜가 망가진 일정도 넘겨서 부르는 쪽이 몇 건을 못 읽었는지 알게 한다
+      const from = iso(now.DTSTART?.value ?? "");
+      const last = iso((now.DTEND ?? now.DTSTART)?.value ?? "");
+      const to = now.DTEND?.date && isDay(last) && last > from ? addDays(last, -1) : last;
+      const title = (now.SUMMARY?.value ?? "").replace(/\\n/gi, " ").replace(/\\([,;\\])/g, "$1");
+      const uid = (now.UID?.value ?? `${from}-${title}`).trim();
+      out.push({ uid, id: UID.exec(uid)?.[1] ?? uid, from, to, title, stamp: iso(now.DTSTAMP?.value ?? "") });
       now = null;
     } else if (now) {
       const cut = l.indexOf(":");
@@ -71,7 +87,7 @@ export function parseIcs(text: string): CalEvent[] {
       now[name!.toUpperCase()] = { value: l.slice(cut + 1).trim(), date: rest.some((r) => /^VALUE=DATE$/i.test(r)) };
     }
   }
-  return cleanEvents(out);
+  return out;
 }
 
 /** 캘린더 앱에 담거나 구독하는 ICS. 종일 일정으로 적어서 시간대가 달라도 날짜가 밀리지 않는다 */
@@ -99,13 +115,24 @@ export function toIcs({ events, checked }: SchoolCalendar): string {
   ].join("\r\n");
 }
 
-/** 새로 받은 일정이 지금 것과 무엇이 다른지. 새 파일에 담긴 기간 안에서만 견준다 (한 해치 파일로 다른 해를 지우지 않는다) */
+const monthNo = (e: CalEvent) => Number(e.from.slice(0, 4)) * 12 + Number(e.from.slice(5, 7));
+const perMonth = (list: CalEvent[]) => list.reduce((acc, e) => acc.set(monthNo(e), (acc.get(monthNo(e)) ?? 0) + 1), new Map<number, number>());
+/**
+ * 새 파일이 다루는 달인지. 한 해치 파일로 다른 해를 지우지 않으려고 본다. 지금 자료의 절반 이상이 담긴 달과 그 사이의 달만 다룬 것으로 친다.
+ * 다른 해의 일정이 하나 섞여 있어도 그 달을 비우지 않는다.
+ */
+function coveredBy(old: CalEvent[], fresh: CalEvent[]): (e: CalEvent) => boolean {
+  const was = perMonth(old);
+  const full = [...perMonth(fresh)].filter(([m, n]) => n * 2 >= (was.get(m) ?? 0)).map(([m]) => m).sort((a, b) => a - b);
+  return (e) => full.some((m, i) => monthNo(e) === m || (monthNo(e) > m && monthNo(e) < (full[i + 1] ?? m) && full[i + 1]! - m <= 3));
+}
+
+/** 새로 받은 일정이 지금 것과 무엇이 다른지. 새 파일이 다루는 기간 안에서만 견준다 */
 export function mergeEvents(old: CalEvent[], fresh: CalEvent[]): { events: CalEvent[]; added: CalEvent[]; changed: CalEvent[]; gone: CalEvent[] } {
-  const first = fresh[0]?.from ?? "";
-  const last = fresh.reduce((acc, e) => (e.from > acc ? e.from : acc), "");
+  const covered = coveredBy(old, fresh);
   const have = new Map(old.map((e) => [e.id, e]));
   const next = new Map(fresh.map((e) => [e.id, e]));
-  const gone = old.filter((e) => !next.has(e.id) && e.from >= first && e.from <= last);
+  const gone = old.filter((e) => !next.has(e.id) && covered(e));
   const out = new Set(gone.map((e) => e.id));
   return {
     events: [...old.filter((e) => !next.has(e.id) && !out.has(e.id)), ...fresh].sort(byDate),
@@ -159,6 +186,8 @@ export function reachOf(view: PlanView, entryYear: number, hasTrack2: boolean, e
   if (/신입생, 편입생 수강신청|^입학식/.test(t)) return at === 0 ? mine("입학 학기") : other;
   const grade = /(\d)학년 수강신청/.exec(t);
   if (grade) return Number(grade[1]) === Math.min(4, Math.floor(at / 2) + 1) && !(at === 0 && term % 2 === 0) ? mine(`${view.labelOf(at)} 신청`) : other;
+  // 입학하는 학기에는 1차 정정이 끝난 뒤에 처음 신청한다
+  if (/수강신청\(1차\) 정정/.test(t) && at === 0) return other;
   if (/트랙선택/.test(t)) return hasTrack2 ? other : mine("제2트랙 미선택");
   if (/다전공|트랙변경|졸업/.test(t)) return other;
   return { reach: "all" };

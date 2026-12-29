@@ -94,12 +94,12 @@ const ownCourse = (input: OwnCourse): Course => ({
 export const boostCap = (v: PlanView, i: number, boost?: boolean) => (boost === undefined ? v.capOf(i) : boost ? (i > 0 ? Math.max(v.capOf(i), REQ.maxCreditsPerSemester) : v.capOf(i)) : Math.min(v.capOf(i), REQ.baseCreditsPerSemester));
 
 /** 자동 설계 결과를 담은 학기 계획. 화면의 미리 보기와 저장이 같은 값에서 나온다 */
-export function designedPlans(plans: SemesterPlan[], result: AutoPlanResult, current: number, opts: DesignOpts, was: boolean): SemesterPlan[] {
+export function designedPlans(plans: SemesterPlan[], result: AutoPlanResult, current: number, opts: DesignOpts, was: boolean, ownOf: PlanView["ownOf"]): SemesterPlan[] {
   const swap = new Map(result.reassigned.map((r) => [r.takenId, r.altId]));
   const base = !!opts.early === was ? plans : withEarly(plans, !!opts.early);
   const next = mergePlan(base, result, current, REGULAR, (id) => swap.get(id) ?? id);
   if (opts.boost === undefined) return next;
-  return opts.boost ? raiseCaps(next, result, REQ.baseCreditsPerSemester, REQ.maxCreditsPerSemester) : lowerCaps(next, result, REQ.baseCreditsPerSemester);
+  return opts.boost ? raiseCaps(next, result, REQ.baseCreditsPerSemester, REQ.maxCreditsPerSemester) : lowerCaps(next, result, REQ.baseCreditsPerSemester, (i) => sum(ownOf(i)));
 }
 
 const emptyPlans = (n = REGULAR): SemesterPlan[] => Array.from({ length: n }, emptyTerm);
@@ -447,7 +447,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         })),
       applyPlan: (result, opts) =>
         update((prev) => {
-          const plansNext = designedPlans(prev.plans, result, prev.current, { early: view.early, ...opts }, view.early);
+          const plansNext = designedPlans(prev.plans, result, prev.current, { early: view.early, ...opts }, view.early, view.ownOf);
           return { ...prev, versions: [...prev.versions, version(prev, "자동 설계 전")], extraCourses: keepExtra(prev, [], plansNext), plans: plansNext };
         }),
       applySwitch: (picked) =>

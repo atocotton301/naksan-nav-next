@@ -173,9 +173,9 @@ const orderOf = (t: PasteTerm | null) => (!t ? Infinity : t.cal ? (t.cal.year * 
 
 // 과목코드: 영문자로 시작하는 일곱 자 (V020024, CTH0025, P01A146 꼴)
 const RE_CODE = /^[A-Z][A-Z0-9]{6}$/;
-const GRADES = new Set(["A+", "A0", "A", "B+", "B0", "B", "C+", "C0", "C", "D+", "D0", "D", "F", "FA", "P", "NP", "S", "U", "W"]);
+export const GRADES = new Set(["A+", "A0", "A", "B+", "B0", "B", "C+", "C0", "C", "D+", "D0", "D", "F", "FA", "P", "NP", "S", "U", "W"]);
 /** FA는 출석이 모자란 낙제, W는 철회다 */
-const FAILS = new Set(["F", "FA", "NP", "U"]);
+export const FAILS = new Set(["F", "FA", "NP", "U"]);
 /** 분반이나 이름의 끝 글자이기도 한 성적. 학점 뒤에 올 때만 성적으로 본다 */
 const WEAK = /^[ABCDPSW]$/;
 /** 낱말 뒤에 붙은 재수강 표시와 풀이를 뗀다: F*, F(재), NP(불합격) */
@@ -187,9 +187,9 @@ const bareOf = (token: string) =>
 /** 성적 글자. 소문자 한 글자는 이름에도 나오므로 낙제인 f와 u만 읽는다 */
 function gradeOf(token: string): string | undefined {
   const bare = bareOf(token.trim());
-  if (bare === "불합격") return "NP";
+  if (bare === "불합격" || /^non-?pass$/i.test(bare)) return "NP";
   if (bare === "낙제") return "F";
-  if (bare === "합격") return "P";
+  if (bare === "합격" || /^pass$/i.test(bare)) return "P";
   const grade = bare.toUpperCase();
   return GRADES.has(grade) && (bare === grade || grade.length > 1 || FAILS.has(grade)) ? grade : undefined;
 }

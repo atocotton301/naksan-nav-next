@@ -15,7 +15,7 @@ import { boostCap, designedPlans, LIGHT_CAP, type App, type DesignOpts } from ".
  */
 export function previewApp(app: App, result: AutoPlanResult, opts: DesignOpts): App {
   const { saved, student, byId } = app;
-  const plans = designedPlans(saved.plans, result, saved.current, opts, app.early);
+  const plans = designedPlans(saved.plans, result, saved.current, opts, app.early, app.ownOf);
   return { ...app, saved: { ...saved, plans }, ...planView({ student, byId, plans, current: saved.current, anchor: saved.anchor }) };
 }
 

@@ -2,8 +2,8 @@
 import { readFileSync } from "node:fs";
 import { buildCatalog, sharedTrack2Courses } from "../src/data/curriculum";
 import { COLLEGES } from "../src/data/majors";
-import { BUILT_IN, eventIn, mergeEvents, parseIcs, rangeText, reachOf, termOfEvent, toIcs, whenText } from "../src/lib/calendar";
-import { addDays, weekday } from "../src/lib/days";
+import { BUILT_IN, eventIn, mergeEvents, parseIcs, rangeText, reachOf, readSchoolIcs, termOfEvent, toIcs, whenText } from "../src/lib/calendar";
+import { addDays, isDay, weekday } from "../src/lib/days";
 import { parsePaste, termName } from "../src/lib/pasteImport";
 import { planView } from "../src/lib/planView";
 import { applyRequirementVersion } from "../src/lib/requirements";
@@ -38,6 +38,21 @@ const moved = y27.filter((e) => e.id !== "2263").map((e) => (e.id === "2221" ? {
 const merged = mergeEvents(events, [...moved, { id: "9", from: "2027-05-05", to: "2027-05-05", title: "새 일정" }].sort((a, b) => a.from.localeCompare(b.from)));
 same("한 해치 파일로 맞추면 그해만 바뀐다", [merged.added.length, merged.changed.map((e) => e.id), merged.gone.map((e) => e.id), merged.events.length], [1, ["2221"], ["2263"], 161]);
 
+const why = (t: string) => ("why" in readSchoolIcs(t) ? "안 받음" : "받음");
+const rows = (list: typeof events) => list.map((e): [string, string, string, string] => [e.id, e.from.replace(/-/g, ""), e.to.replace(/-/g, ""), e.title]);
+const all = school(rows(events));
+const file39 = readSchoolIcs(all);
+same("학교 파일의 받은 날을 읽는다", "why" in file39 ? file39.why : [file39.events.length, file39.made], [161, "2026-12-29"]);
+const back = readSchoolIcs(toIcs(BUILT_IN));
+const again = "why" in back ? null : mergeEvents(events, back.events);
+same("앱이 내보낸 파일로 맞추면 바뀐 것이 없다", again && [again.added.length, again.changed.length, again.gone.length, "made" in back && back.made], [0, 0, 0, BUILT_IN.checked]);
+same("학부 학사일정이 아닌 파일은 받지 않는다", [why(all.replace(/schedule-39-/g, "schedule-40-")), why(all.replace("schedule-39-1215", "me@example.com")), why(all.replace("DTSTART:20260102", "DTSTART:2026")), why("<html></html>"), why(all)], ["안 받음", "안 받음", "안 받음", "안 받음", "받음"]);
+const edge = mergeEvents(events, [...events.slice(0, -1), { id: "8", from: "2028-02-28", to: "2028-02-28", title: "겨울방학 종료" }]);
+same("가장자리의 옛 일정도 빠진다", [edge.gone.map((e) => e.id), edge.events.length], [[events[events.length - 1]!.id], 161]);
+const stray = mergeEvents(events, [byId("1145"), ...y27].filter((e, i, l) => l.indexOf(e) === i).concat({ id: "7", from: "2026-02-20", to: "2026-02-20", title: "섞인 일정" }));
+same("다른 해의 일정이 하나 섞여도 그 해를 지우지 않는다", [stray.gone.length, stray.events.length], [0, 162]);
+same("없는 날은 날짜가 아니다", [isDay("2027-02-30"), isDay("2028-02-29"), isDay("2027-02-29")], [false, true, false]);
+
 console.log("내 일정");
 const refs: TrackRef[] = COLLEGES.flatMap((c) => c.units.flatMap((u) => u.tracks.filter((t) => !t.disabled).map((track) => ({ college: c.name, unit: u.name, track }))));
 const ref = (id: string) => refs.find((r) => r.track.id === id)!;
@@ -65,6 +80,7 @@ same("계절학기는 넣은 방학에만", [reach(season, "2241"), reach(season
 same("겨울 계절학기의 종강은 앞 해 2학기 것이다", reach(terms().map((p, i) => (i === 7 ? { ...p, season: { courseIds: [], free: 3 } } : p)), "2279"), "계절학기 계획");
 same("졸업한 뒤의 일정은 내 일정이 아니다", [reach(withEarly(terms(), true), "2265"), reach(withEarly(terms(), true), "2230")], ["other", "all"]);
 same("제2트랙이 없으면 트랙선택을 알린다", [reach(terms(), "2233", 5, false), reach(terms(), "2233")], ["제2트랙 미선택", "other"]);
+same("입학하는 학기에는 1차 정정이 내 일정이 아니다", [reachOf(planView({ student, byId: ids, plans: terms(), current: 0, anchor: { year: 2027, term: 1 } }), 2027, true, byId("1204")).reach, reach(terms(), "1204")], ["other", "all"]);
 same("그 학기의 신청 기간을 찾는다", [eventIn(events, { year: 2027, term: 1 }, /조기졸업/)?.id, eventIn(events, { year: 2027, term: 2 }, /휴·복학/)?.id, eventIn(events, { year: 2031, term: 1 }, /조기졸업/)], ["2226", "2246", undefined]);
 
 console.log("종합정보시스템");
@@ -80,6 +96,16 @@ else {
 }
 same("한 과목이라도 못 읽으면 알린다", readRecords(JSON.stringify({ version: 1, courses: [{ year: 2024, term: 1, name: "글쓰기", credits: 3 }, { year: 2024, term: 9, name: "모름", credits: 3 }] })), { why: "이수 내역 2개 가운데 1개를 읽지 못했습니다. 학교 자료의 모양을 확인해야 합니다." });
 same("F가 있으면 조기졸업 확인에 쓴다", (readRecords(JSON.stringify({ version: 1, courses: [{ year: 2024, term: 1, name: "글쓰기", credits: 3, grade: "NP" }] })) as { failed?: boolean }).failed, true);
+const one = (over: object, top: object = {}) => readRecords(JSON.stringify({ version: 1, courses: [{ year: 2024, term: 1, name: "글쓰기", credits: 3, ...over }], ...top }));
+const got = (r: ReturnType<typeof readRecords>) => ("why" in r ? r.why.slice(0, 12) : [r.courses[0]!.term, r.courses[0]!.grade ?? "", r.failed ?? ""]);
+const some = readRecords(JSON.stringify({ version: 1, courses: ["1", "2", "winter", "summer"].map((term, i) => ({ year: 2024, term, name: `과목${i}`, credits: 3 })) }));
+same("글자로 온 학기도 나눈다", "why" in some ? some.why : recordsTable(some).split("\n").filter((l) => /년/.test(l)), ["2024년 1학기", "2024년 여름학기", "2024년 2학기", "2024년 겨울학기"]);
+same("모르는 학기와 성적, 글자로 온 학점은 읽지 못한 것이다", [one({ term: "toString" }), one({ term: "1학기" }), one({ grade: "Z9" }), one({ credits: "3" })].map((r) => "why" in r && /1개 가운데 1개를 읽지 못/.test(r.why)), [true, true, true, true]);
+same("통과하지 못한 성적을 한 가지로 맞춘다", ["N", "Non-pass", "np", "F", "Pass", "A+"].map((grade) => got(one({ grade }))), [[1, "NP", true], [1, "NP", true], [1, "NP", true], [1, "F", true], [1, "P", ""], [1, "A+", ""]]);
+const kept = (grade: string) => { const r = one({ grade, category: "일반선택" }); return "why" in r ? r.why : parsePaste(recordsTable(r), catalog).groups.flatMap((g) => g.rows).map((x) => x.off ?? "담음"); };
+same("통과하지 못한 과목은 담지 않는다", ["N", "Non-pass", "F", "P"].map(kept), [["fail"], ["fail"], ["fail"], ["담음"]]);
+same("내역에 F가 있으면 없다고 하지 않는다", [got(one({ grade: "F" }, { failed: false })), got(one({ grade: "A0" }, { failed: false })), got(one({ grade: "A0" }, { failed: true }))], [[1, "F", true], [1, "A0", false], [1, "A0", true]]);
+same("빈 내역과 못 읽은 내역을 가른다", readRecords('{"version":1,"courses":[]}'), { why: "가져올 이수 내역이 없습니다." });
 same("모양이 다르면 받지 않는다", ["", "[]", "{}", "<html>", '{"version":2,"courses":[]}'].every((t) => "why" in readRecords(t) && "why" in readActivities(t)), true);
 
 console.log("비교과");
@@ -89,6 +115,9 @@ const front = "310점\n\n이번학기 취득\n비교과 포인트\n\n25점\n\n�
 same("첫 화면을 복사한 글", readPointsText(front), { recognized: 810, total: 1205, term: 310 });
 same("이름이 앞에 오는 글", readPointsText("이번 학기 취득 310점 전체 누적 1,205점 졸업 인정 비교과 포인트: 810점"), { recognized: 810, total: 1205, term: 310 });
 same("한 줄만 복사한 글", [readPointsText("810점 졸업 인정 비교과 포인트"), readPointsText("졸업 인정 810")].map((p) => p?.recognized), [810, 810]);
+const pt = (t: string) => readPointsText(t)?.recognized ?? null;
+same("앞에 날짜나 메뉴의 숫자가 있어도 짝이 밀리지 않는다", [pt("2026-12-29\n이번 학기 취득 310점\n전체 누적 1,205점\n졸업 인정 비교과 포인트 810점"), pt(`공지 3\n2026년 12월 29일 19:51\n알림 12\n${front}\n1\n2\n3`), pt(`졸업 인정 비교과 안내\n${front}`)], [810, 810, 810]);
+same("짝이 뚜렷하지 않으면 읽지 않는다", ["이번학기 취득\t지난학기 이월\t다음학기 이월\t소멸\t전체 누적\t졸업 인정\n310\t25\t100\t45\t1,205\t810", "540 / 1,000점 졸업 인정 비교과 포인트", "졸업 인정 비교과 포인트 1,000점 이상이어야 합니다. 현재 540점", "졸업 인정 540 / 800", "최소 800점 졸업 인정", "졸업 인정 비교과 포인트 310점 이번학기 취득", "졸업 인정 810점 … 졸업 인정 540점", "졸업 인정 1학기", "졸업 인정 81.5점"].map(pt), [null, null, null, null, null, null, null, null, null]);
 same("포인트가 없는 글", [readPointsText(""), readPointsText("졸업 인정 비교과 포인트"), readPointsText("비교과 810점")], [null, null, null]);
 
 console.log(bad ? `\n${bad}개 틀림` : "\n모두 맞음");

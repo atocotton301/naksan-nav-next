@@ -89,8 +89,8 @@
 
 - 학부 학사일정 161건(2026-01 ~ 2028-02)을 학교 홈페이지의 [학부학사일정](https://www.hansung.ac.kr/hansung/6096/subview.do)에서 옮겼다 (2026-12-29, `src/data/calendar.ts`). 이름과 날짜를 고치지 않았다.
 - 학교 서버는 다른 사이트나 프로그램이 일정을 읽는 것을 막아 두었다. 그래서 앱이 스스로 읽어 오지 못하고 아래 세 가지로 맞춘다.
-  - 운영자: 홈페이지의 「ICS 다운로드」로 받은 파일을 `npm run build:calendar -- 파일`에 넣고 다시 배포한다. 파일에 담긴 기간만 바뀌고 추가, 변경, 삭제를 적어 준다.
-  - 학생: 학사일정 화면에서 같은 파일을 고르면 이 기기의 일정만 바뀐다.
+  - 운영자: 홈페이지의 「ICS 다운로드」로 받은 파일을 `npm run build:calendar -- 파일`에 넣고 다시 배포한다. 파일에 담긴 기간만 바뀌고 추가, 변경, 삭제를 적어 준다. 지금 자료보다 먼저 받은 파일은 넣지 않는다.
+  - 학생: 학사일정 화면에서 같은 파일을 고르면 이 기기의 일정만 바뀐다. 확인한 날은 파일을 받은 날로 적는다. 학부 학사일정이 아닌 파일과 지금 일정보다 옛 파일은 받지 않는다.
   - 학교: ICS 주소를 열어 주면 하루에 한 번 스스로 맞춘다 (「학교 시스템과 잇기」).
 - 빌드할 때 `calendar.ics`를 함께 만든다. 휴대폰 캘린더가 이 파일을 구독하면 다시 배포할 때마다 따라 바뀐다.
 - 학교 파일은 끝나는 날을 그대로 적는다. 표준은 종일 일정의 끝을 다음 날로 적으므로 내보낼 때 고쳐 적는다.
@@ -105,7 +105,7 @@
 | `activities` (`VITE_SCHOOL_ACTIVITIES`) | 스마트자기관리시스템 | JSON. [예시](server/school/activities.json) | 비교과 포인트, 포트폴리오에 담을 활동 |
 | `calendar` (`VITE_SCHOOL_CALENDAR`) | 학교 홈페이지 학사일정 | ICS | 학사일정 |
 
-- `records`: `version`은 1. `courses`의 한 줄은 `year`, `term`(1, 2, `"summer"`, `"winter"`), `name`, `credits`가 꼭 있어야 하고 `code`, `category`(이수구분), `grade`는 있으면 쓴다. `gpa`(4.5 만점), `failed`(F나 Non-pass를 받은 적이 있는지, 재수강한 F 포함), `admission`(입학 구분)은 조기졸업 조건에만 쓴다. 한 과목이라도 읽지 못하면 담지 않고 알린다.
+- `records`: `version`은 1. `courses`의 한 줄은 `year`, `term`(1, 2, `"summer"`, `"winter"`), `name`, `credits`가 꼭 있어야 하고 `code`, `category`(이수구분), `grade`는 있으면 쓴다. `grade`는 A+부터 F까지와 P, NP(N이나 Non-pass도 된다)를 읽고 모르는 글자는 읽지 못한 과목으로 센다. `gpa`(4.5 만점), `failed`(F나 Non-pass를 받은 적이 있는지, 재수강한 F 포함), `admission`(입학 구분)은 조기졸업 조건에만 쓴다. 한 과목이라도 읽지 못하면 담지 않고 알린다.
 - `activities`: `version`은 1. `points.recognized`(졸업 인정 비교과 포인트)가 꼭 있어야 한다. `points.total`, `points.term`, `items`(`title`, `org`, `date`, `points`, `skill`)는 있으면 쓴다.
 - 학교 서버가 지킬 것
   - 로그인한 학생 본인의 자료만 준다. 로그인하지 않았으면 401을 돌려준다. 앱은 학교 쿠키를 함께 보낼 뿐 아이디와 비밀번호를 받지 않는다.

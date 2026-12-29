@@ -95,9 +95,12 @@ export const cutByEarly = (plans: SemesterPlan[]): string[] =>
     ...(p.away ? [`${AWAY_LABEL[p.away.kind]} ${p.away.credits}학점`] : []),
     ...(p.season ? [p.season.free ? `계절학기 ${p.season.free}학점` : "계절학기"] : []),
   ]);
-/** 기본 한도로 설계한 결과를 담을 때, 늘려 두었던 한도를 되돌린다 */
-export const lowerCaps = (plans: SemesterPlan[], result: AutoPlanResult, base: number): SemesterPlan[] =>
-  plans.map((p, i) => ((p.cap ?? 0) > base && result.semesters.some((x) => x.semester === i) ? { ...p, cap: undefined } : p));
+/** 기본 한도로 설계한 결과를 담을 때, 늘려 두었던 한도를 되돌린다. 직접 적은 과목(own은 그 학점)만으로 기본 한도를 넘는 학기는 그대로 둔다 */
+export const lowerCaps = (plans: SemesterPlan[], result: AutoPlanResult, base: number, own: (semester: number) => number): SemesterPlan[] =>
+  plans.map((p, i) => {
+    const s = result.semesters.find((x) => x.semester === i);
+    return s && (p.cap ?? 0) > base && s.credits + s.free + own(i) + (p.away?.credits ?? 0) <= base ? { ...p, cap: undefined } : p;
+  });
 /** 자동 설계가 과목을 넣지 않는 학기 */
 export const isAbroad = (p: SemesterPlan | undefined) => p?.away?.kind === "exchange";
 

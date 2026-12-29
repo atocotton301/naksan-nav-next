@@ -3,6 +3,7 @@
 //
 // 받은 자료는 이 기기에서만 쓴다. 다른 곳으로 보내지 않고 공유 주소와 커뮤니티 글에도 담지 않는다.
 import { isDay } from "./days";
+import { FAILS, GRADES } from "./pasteImport";
 import { clean, isObj, line } from "./text";
 
 /** 학교가 여는 주소. calendar는 ICS, records와 activities는 JSON이다. 앱을 학교 서버에 두면 /api/records처럼 적어도 된다 */
@@ -72,8 +73,21 @@ export interface SchoolRecords {
   admission?: string;
 }
 
-const TERM_NAME: Record<string, string> = { 1: "1학기", 2: "2학기", summer: "여름학기", winter: "겨울학기" };
-const FAIL = /^(F|FA|NP|N|U)$/i;
+/** 한 해 안의 순서대로. 숫자를 글자로 준 "1"과 "2"도 받는다 */
+const TERMS = new Map<string, { term: RecordTerm; name: string; order: number }>([
+  ["1", { term: 1, name: "1학기", order: 1 }],
+  ["summer", { term: "summer", name: "여름학기", order: 2 }],
+  ["2", { term: 2, name: "2학기", order: 3 }],
+  ["winter", { term: "winter", name: "겨울학기", order: 4 }],
+]);
+/** 성적 글자를 표에서 읽는 글자로 맞춘다. 모르는 글자면 null이고 그 과목은 읽지 못한 것으로 센다 */
+function gradeOf(v: unknown): string | undefined | null {
+  if (v === undefined || v === null || v === "") return undefined;
+  const g = typeof v === "string" ? v.trim().toUpperCase() : "";
+  if (/^(N|NON-?PASS)$/.test(g)) return "NP";
+  if (g === "PASS") return "P";
+  return GRADES.has(g) ? g : null;
+}
 
 export function readRecords(raw: string): SchoolRecords | { why: string } {
   const v = json(raw);
@@ -84,27 +98,30 @@ export function readRecords(raw: string): SchoolRecords | { why: string } {
     const name = text(c.name, 60);
     const credits = num(c.credits, 18);
     const year = num(c.year, 2099);
-    if (!name || credits === undefined || !year || year < 2000 || !(String(c.term) in TERM_NAME)) return [];
-    return [{ year, term: c.term as RecordTerm, name, credits, code: text(c.code, 12), category: text(c.category, 20), grade: text(c.grade, 4) }];
+    const term = TERMS.get(String(c.term))?.term;
+    const grade = gradeOf(c.grade);
+    if (!name || credits === undefined || !year || year < 2000 || !Number.isInteger(year) || !term || grade === null) return [];
+    return [{ year, term, name, credits, code: text(c.code, 12), category: text(c.category, 20), grade }];
   });
-  if (courses.length === 0) return { why: "가져올 이수 내역이 없습니다." };
+  if (v.courses.length === 0) return { why: "가져올 이수 내역이 없습니다." };
   // 한 과목이라도 버려지면 학점이 모자라게 보인다. 조용히 넘기지 않는다
   if (courses.length !== v.courses.length) return { why: `이수 내역 ${v.courses.length}개 가운데 ${v.courses.length - courses.length}개를 읽지 못했습니다. 학교 자료의 모양을 확인해야 합니다.` };
   return {
     courses,
     gpa: num(v.gpa, 4.5),
-    failed: typeof v.failed === "boolean" ? v.failed : courses.some((c) => FAIL.test(c.grade ?? "")) || undefined,
+    // 내역에 F가 있으면 학교가 준 값이 달라도 있는 것으로 본다
+    failed: courses.some((c) => FAILS.has(c.grade ?? "")) || (typeof v.failed === "boolean" ? v.failed : undefined),
     admission: text(v.admission, 20),
   };
 }
 
 /** 이수 내역을 「지난 학기 담기」가 읽는 표로 바꾼다. 과목 맞추기와 재수강, F 빼기, 학기 고르기를 붙여 넣은 표와 똑같이 거친다 */
 export function recordsTable({ courses }: SchoolRecords): string {
-  const order = (c: RecordCourse) => c.year * 10 + (c.term === 1 ? 1 : c.term === "summer" ? 2 : c.term === 2 ? 3 : 4);
+  const order = (c: RecordCourse) => c.year * 10 + TERMS.get(String(c.term))!.order;
   const terms = new Map<number, RecordCourse[]>();
   for (const c of [...courses].sort((a, b) => order(a) - order(b))) terms.set(order(c), [...(terms.get(order(c)) ?? []), c]);
   return [...terms.values()]
-    .flatMap((list) => [`${list[0]!.year}년 ${TERM_NAME[String(list[0]!.term)]}`, "과목코드\t교과목명\t이수구분\t학점\t성적", ...list.map((c) => [c.code ?? "", c.name, c.category ?? "", c.credits, c.grade ?? ""].join("\t")), ""])
+    .flatMap((list) => [`${list[0]!.year}년 ${TERMS.get(String(list[0]!.term))!.name}`, "과목코드\t교과목명\t이수구분\t학점\t성적", ...list.map((c) => [c.code ?? "", c.name, c.category ?? "", c.credits, c.grade ?? ""].join("\t")), ""])
     .join("\n")
     .trim();
 }
@@ -173,22 +190,46 @@ export function cleanRecord(v: unknown): SchoolKept | undefined {
 
 /* ───────── 복사한 글에서 비교과 포인트 읽기 ───────── */
 
-/** 첫 화면에 나란히 있는 여섯 이름. 숫자가 이름의 앞에 오는지 뒤에 오는지 가리는 데 쓴다 */
+/** 첫 화면에 나란히 있는 여섯 이름 */
 const LABELS = { term: "이번 ?학기 ?취득", carried: "지난 ?학기 ?이월", next: "다음 ?학기 ?이월", expired: "소멸", total: "전체 ?누적", recognized: "졸업 ?인정" };
+type Label = keyof typeof LABELS;
+/** 날짜와 시각의 숫자는 포인트가 아니다 */
+const RE_DATE = /20\d\d ?[-./년] ?\d{1,2} ?[-./월] ?\d{1,2} ?일?|\d{1,2}:\d\d(?::\d\d)?/g;
+const RE_TOKEN = new RegExp(`${Object.entries(LABELS).map(([key, re]) => `(?<${key}>${re})`).join("|")}|비교과|포인트|(?<num>\\d+(?:[,.]\\d+)*)(?<unit> ?점)?|[: ]|(?<other>.)`, "g");
 
 /**
  * 스마트자기관리시스템 첫 화면을 복사한 글에서 포인트를 읽는다. 화면에는 「760점 / 졸업 인정 / 비교과 포인트」처럼 숫자가 이름 앞에 온다.
- * 이름과 숫자가 번갈아 나와서 어느 숫자가 어느 이름의 것인지는 맨 처음 나온 이름 앞에 숫자가 있는지로 정한다.
+ * 이름과 숫자가 하나씩 번갈아 이어진 곳만 믿는다. 숫자로 시작해 이름으로 끝나면 숫자가 앞이고 그 반대면 뒤다.
+ * 짝이 뚜렷하지 않으면(이름끼리 이어진 표, 「540 / 1,000점」, 「1,000점 이상」) null이고 학생이 직접 적는다.
  */
 export function readPointsText(raw: string): Points | null {
-  const s = clean(raw.slice(0, 50000)).replace(/\s+/g, " ");
-  const any = new RegExp(Object.values(LABELS).join("|")).exec(s);
-  if (!any) return null;
-  const lead = /\d ?점? ?$/.test(s.slice(0, any.index));
-  const find = (label: string) => {
-    const hit = new RegExp(lead ? `(\\d[\\d,]*) ?점? ?(?:${label})` : `(?:${label}) ?(?:비교과 ?)?(?:포인트)? ?:? ?(\\d[\\d,]*)`).exec(s);
-    return hit ? num(Number(hit[1]!.replace(/,/g, "")), POINTS_MAX) : undefined;
-  };
-  const recognized = find(LABELS.recognized);
-  return recognized === undefined ? null : { recognized, total: find(LABELS.total), term: find(LABELS.term) };
+  const s = clean(raw.slice(0, 50000)).replace(/\s+/g, " ").replace(RE_DATE, "·");
+  const runs: (Label | number)[][] = [[]];
+  // 학교 화면의 포인트에는 모두 「점」이 붙는다. 붙은 숫자가 있으면 붙지 않은 숫자(메뉴의 건수 따위)는 끊는 자리로 본다
+  const marked = /\d ?점/.test(s);
+  for (const m of s.matchAll(RE_TOKEN)) {
+    const g = m.groups!;
+    const key = (Object.keys(LABELS) as Label[]).find((k) => g[k]);
+    const before = s.slice(Math.max(0, m.index! - 6), m.index);
+    const after = s.slice(m.index! + m[0].length, m.index! + m[0].length + 6);
+    if (key) runs[runs.length - 1]!.push(key);
+    else if (g.num) {
+      const n = /^(\d{1,3}(,\d{3})+|\d+)$/.test(g.num) ? num(Number(g.num.replace(/,/g, "")), POINTS_MAX) : undefined;
+      // 「1학기」의 1, 「800점 이상」의 800, 「540 / 800」은 가진 포인트가 아니다
+      if (n === undefined || (marked && !g.unit) || /^[가-힣A-Za-z%]/.test(after) || /^ ?(\/|이상|이하|미만|초과|필요|부족|기준|만점|남)/.test(after) || /(\/|기준|최소|최대|목표|필요)[ :]*$/.test(before)) runs.push([]);
+      else runs[runs.length - 1]!.push(n);
+    } else if (g.other) runs.push([]);
+  }
+  const found = runs.flatMap((run): Points[] => {
+    const at = run.indexOf("recognized");
+    const front = typeof run[0] === "number";
+    if (at < 0 || run.length % 2 || run.some((x, i) => (typeof x === "number") !== (i % 2 === 0) === front)) return [];
+    const of = (key: Label) => {
+      const i = run.indexOf(key);
+      return i < 0 ? undefined : (run[front ? i - 1 : i + 1] as number);
+    };
+    return [{ recognized: of("recognized")!, total: of("total"), term: of("term") }];
+  });
+  // 두 곳에서 다른 값을 읽었으면 어느 쪽이 맞는지 알 수 없다
+  return found.length > 0 && found.every((p) => p.recognized === found[0]!.recognized) ? found[0]! : null;
 }

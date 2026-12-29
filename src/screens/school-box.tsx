@@ -77,7 +77,7 @@ export function PointsDialog({ onClose }: { onClose: () => void }) {
     const got = readPointsText(t);
     setRead(got);
     if (got) setValue(String(got.recognized));
-    setError(t.trim() && !got ? { text: "「졸업 인정 비교과 포인트」를 찾지 못했습니다. 숫자까지 함께 복사합니다." } : null);
+    setError(t.trim() && !got ? { text: "「졸업 인정 비교과 포인트」의 숫자를 읽지 못했습니다. 위 칸에 직접 적습니다." } : null);
   };
   const fetchNow = async () => {
     setBusy(true);

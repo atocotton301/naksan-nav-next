@@ -6,7 +6,7 @@ import { planToGraduate, type AutoPlanInput, type LpSolver } from "../src/lib/au
 import { planView, REGULAR } from "../src/lib/planView";
 import { applyRequirementVersion, REQ } from "../src/lib/requirements";
 import { decodeShare, encodeShare, shareOf, viewOfShare, type SharedRoadmap } from "../src/lib/share";
-import { cutByEarly, EARLY_AT, emptyTerm, isAbroad, mergePlan, raiseCaps, withEarly, type SemesterPlan } from "../src/lib/termPlan";
+import { cutByEarly, EARLY_AT, emptyTerm, isAbroad, lowerCaps, mergePlan, raiseCaps, withEarly, type SemesterPlan } from "../src/lib/termPlan";
 import { capNote, scheduleIssues } from "../src/lib/termRules";
 import type { Course, Student, TrackRef } from "../src/types";
 
@@ -129,6 +129,9 @@ async function main() {
   same("4-2에 다니고 있으면 조기졸업이 아니다", [view(early, 7).early, view(early, 7).gradAt], [false, 7]);
   const busyEnd = terms();
   busyEnd[7] = { courseIds: [], free: 0, rest: { n: 2, kind: "army" }, away: { kind: "exchange", credits: 15 }, season: { courseIds: [], free: 6 } };
+  const wide = terms().map((p, i) => (i === 3 || i === 5 ? { ...p, cap: 21 } : p));
+  const made = { semesters: [3, 5].map((semester) => ({ semester, term: 1, cap: 18, courseIds: [], credits: semester === 3 ? 15 : 0, free: 0 })) } as unknown as Parameters<typeof lowerCaps>[1];
+  same("기본 한도로 되돌려도 직접 적은 과목이 넘는 학기는 남긴다", lowerCaps(wide, made, 18, (i) => (i === 5 ? 21 : 3)).map((p) => p.cap ?? 0), [0, 0, 0, 0, 0, 21, 0, 0]);
   same("조기졸업을 넣으면 빠지는 일정을 모두 말한다", [cutByEarly(busyEnd), cutByEarly(terms())], [["휴학 2개 학기", "교환학생 15학점", "계절학기 6학점"], []]);
   const e18 = run(withEarly(terms(), true));
   same("한도 18학점으로는 7학기에 130학점을 못 채운다", [e18.plan.result.ok, e18.plan.result.shortfalls.find((x) => x.key === "total")?.short, e18.plan.extended?.ok, e18.plan.extraSemesters], [false, 4, true, 1]);
