@@ -1,16 +1,17 @@
-// 트랙 커뮤니티의 글과 저장. 글은 서버에 두고 (lib/talkServer), 이 기기에는 별명과 기기 열쇠만 남긴다.
+// 커뮤니티의 글과 저장. 트랙 창구에는 후기와 질문을, 모두 함께 쓰는 창구에는 팀원 모집과 포트폴리오를 올린다. 글은 서버에 두고 (lib/talkServer), 이 기기에는 별명과 기기 열쇠만 남긴다.
 // 서버 주소가 없으면 글도 이 기기의 localStorage에 둔다. 화면은 어느 쪽이든 아래의 동작과 useTalk만 쓴다.
 import { useEffect, useSyncExternalStore } from "react";
 import { majorCourses } from "../data/curriculum";
 import { normName } from "../data/hansung";
 import { trackOf } from "../state/store";
 import type { Course, TrackRef } from "../types";
+import { readCard, type FolioCard } from "./folio";
 import { decodeShare } from "./share";
 import { call, HAS_SERVER } from "./talkServer";
-import { clean, isObj, line, para } from "./text";
+import { clean, isObj, line, para, safeLink } from "./text";
 
-export type Kind = "review" | "ask";
-export const KIND_LABEL: Record<Kind, string> = { review: "후기", ask: "질문" };
+export type Kind = "review" | "ask" | "team" | "work";
+export const KIND_LABEL: Record<Kind, string> = { review: "후기", ask: "질문", team: "팀원 모집", work: "포트폴리오" };
 
 /** 글쓴이. 이름과 학번 전체는 받지 않는다 */
 export interface Writer {
@@ -30,6 +31,21 @@ export interface Reply extends Writer {
   /** 서버를 붙이기 전에 써서 이 기기에만 있는 것 */
   local?: boolean;
 }
+/** 팀원 모집에 붙는 것 */
+export interface Team {
+  /** 대회나 공모전의 이름 */
+  contest: string;
+  /** 안내 링크. https 주소 */
+  link?: string;
+  /** 마감일. 2027-01-05 */
+  due?: string;
+  /** 더 구하는 인원 */
+  need: number;
+  /** 구하는 역할 */
+  roles: string[];
+  /** 글쓴이가 마감했다 */
+  closed?: boolean;
+}
 export interface Post extends Reply {
   room: string;
   kind: Kind;
@@ -38,12 +54,15 @@ export interface Post extends Reply {
   title: string;
   /** 붙인 로드맵의 공유 코드 (lib/share) */
   road?: string;
+  team?: Team;
+  /** 붙인 포트폴리오 한 건 (lib/folio) */
+  work?: FolioCard;
   replies: Reply[];
   /** 예시 글 (data/talkSamples) */
   sample?: boolean;
 }
 
-export const LIMIT = { nick: 12, title: 40, body: 600, reply: 300 };
+export const LIMIT = { nick: 12, title: 40, body: 600, reply: 300, word: 200, contest: 40, role: 12, roles: 5, need: 9 };
 const MAX_POSTS = 200;
 const MAX_REPLIES = 600;
 
@@ -57,7 +76,9 @@ export interface Room {
   refs: TrackRef[];
 }
 
-/** 창구의 열쇠. 트랙 id로 정하고 두 트랙이면 순서를 맞춰서 제1트랙과 제2트랙이 바뀐 학생도 같은 창구로 온다 */
+/** 모두 함께 쓰는 창구의 열쇠. 팀원 모집과 포트폴리오는 트랙과 상관없이 여기에 올린다 */
+export const ALL = "all";
+/** 트랙 창구의 열쇠. 트랙 id로 정하고 두 트랙이면 순서를 맞춰서 제1트랙과 제2트랙이 바뀐 학생도 같은 창구로 온다 */
 export const roomKey = (ids: string[]) => [...ids].sort().join("+");
 
 /** 내 트랙으로 들어가는 창구. 트랙이 하나면 하나다 */
@@ -92,12 +113,30 @@ export function courseGroups(room: Room): { name: string; courses: { name: strin
   return [...room.refs.map((ref, i) => ({ name: ref.track.name, courses: pick(lists[i]!, false) })), { name: "두 트랙에 모두 있는 과목", courses: pick(lists[0]!, true) }].filter((g) => g.courses.length);
 }
 
+/* ───────── 모집 마감 ───────── */
+
+const DAY = 864e5;
+/** 오늘에서 n일 뒤의 한국 날짜. 다른 시간대에서 열어도 마감이 하루 어긋나지 않는다 */
+export const dayAfter = (n: number) => new Date(Date.now() + 9 * 36e5 + n * DAY).toISOString().slice(0, 10);
+/** 마감까지 남은 날. 오늘이면 0이고 지났으면 음수다 */
+export const daysLeft = (due: string) => (Date.parse(due) - Date.parse(dayAfter(0))) / DAY;
+/** 2027-01-05 꼴이고 달력에 있는 날인지 */
+const isDay = (v: unknown): v is string => {
+  if (typeof v !== "string" || !/^20\d\d-\d\d-\d\d$/.test(v)) return false;
+  const at = Date.parse(v);
+  return !Number.isNaN(at) && new Date(at).toISOString().startsWith(v);
+};
+/** 마감일이 지났는지 */
+export const isOver = (team: Team) => team.due !== undefined && daysLeft(team.due) < 0;
+export const isOpen = (team: Team) => !team.closed && !isOver(team);
+
 /* ───────── 올리기 전에 보는 것 ───────── */
 
+const MAIL = /[\w.+-]+\s*@\s*[\w-]+/;
 /** 연락처나 학번처럼 보이는 글자. 있으면 무엇인지 돌려준다. 옛 사파리가 읽지 못하는 뒤돌아보기는 쓰지 않는다 */
 export function privateText(text: string): string | null {
   const t = clean(text.normalize("NFKC"));
-  if (/[\w.+-]+\s*@\s*[\w-]+/.test(t)) return "이메일";
+  if (MAIL.test(t)) return "이메일";
   if (/(^|\D)(0\d{1,2}|\+82[\s.()-]*\d{1,2})[\s./_)-]*\d{3,4}[\s./_-]*\d{4}(?!\d)/.test(t)) return "전화번호";
   // 2025 1234 꼴. 2026-2027 같은 연도는 뺀다
   if (/(^|\D)20\d\d[\s./_-]+(?!(19|20)\d\d)\d{4}(?!\d)/.test(t)) return "학번";
@@ -107,12 +146,21 @@ export function privateText(text: string): string | null {
   return null;
 }
 
-/** 한 칸을 올려도 되는지. 안 되면 이유 */
-export function problemOf(name: string, text: string): string | null {
-  if (!line(text, 1)) return `${name}을 입력해야 올릴 수 있습니다.`;
-  const found = privateText(text);
-  return found && `${found}처럼 보이는 글자가 있어 올릴 수 없습니다.`;
+/** 링크에 든 연락처. 안내 쪽의 주소에는 긴 번호와 날짜가 흔해서 이메일과 휴대전화 번호만 본다 */
+export const privateLink = (link: string): string | null => (MAIL.test(link) ? "이메일" : /(^|\D)01[016789][-.]?\d{3,4}[-.]?\d{4}(?!\d)/.test(link) ? "전화번호" : null);
+
+const stop = (found: string | null) => found && `${found}처럼 보이는 글자가 있어 올릴 수 없습니다.`;
+/** 한 칸을 올려도 되는지. 안 되면 이유. what은 조사까지 적는다 (「제목을」) */
+export const problemOf = (what: string, text: string): string | null => (line(text, 1) ? stop(privateText(text)) : `${what} 입력해야 올릴 수 있습니다.`);
+/** 비워도 되는 링크 칸 */
+export function linkProblem(text: string): string | null {
+  if (!clean(text).trim()) return null;
+  const link = safeLink(text);
+  return link ? stop(privateLink(link)) : "https로 열리는 주소만 붙일 수 있습니다.";
 }
+/** 붙인 포트폴리오. 칸 하나하나를 본다 */
+export const cardProblem = (card: FolioCard): string | null =>
+  stop([card.title, card.award, card.org, card.role, card.body, ...card.tags].reduce<string | null>((found, text) => found ?? privateText(text ?? ""), null) ?? privateLink(card.link ?? ""));
 
 /* ───────── 저장 ───────── */
 
@@ -147,20 +195,42 @@ function readReply(v: unknown, max: number): Reply | null {
   const body = para(v.body, max);
   return nick && body ? { id: v.id, nick, entry, tracks: [one, two], body, at } : null;
 }
+function readTeam(v: unknown): Team | null {
+  if (!isObj(v) || typeof v.contest !== "string") return null;
+  const contest = line(v.contest, LIMIT.contest);
+  const { need } = v;
+  if (!contest || typeof need !== "number" || !Number.isInteger(need) || need < 1 || need > LIMIT.need) return null;
+  return {
+    contest,
+    link: (typeof v.link === "string" && safeLink(v.link)) || undefined,
+    due: isDay(v.due) ? v.due : undefined,
+    need,
+    roles: [...new Set(list(v.roles).flatMap((r) => (typeof r === "string" && line(r, LIMIT.role)) || []))].slice(0, LIMIT.roles),
+    closed: v.closed === true || undefined,
+  };
+}
 function readPost(v: unknown): Post | null {
-  const base = readReply(v, LIMIT.body);
-  if (!base || !isObj(v)) return null;
+  if (!isObj(v)) return null;
+  const base = readReply(v, v.kind === "work" ? LIMIT.word : LIMIT.body);
+  if (!base) return null;
   const { room, kind, title, course, road } = v;
-  if (typeof room !== "string" || (kind !== "review" && kind !== "ask") || typeof title !== "string") return null;
-  const ids = room.split("+");
-  if (ids.length > 2 || !ids.every(trackOf) || roomKey(ids) !== room || !line(title, LIMIT.title)) return null;
+  if (typeof room !== "string" || typeof kind !== "string" || !(kind in KIND_LABEL) || typeof title !== "string" || !line(title, LIMIT.title)) return null;
+  // 후기와 질문은 글쓴이의 트랙 창구에, 나머지는 함께 쓰는 창구에만 둔다. 서버의 talk_post도 같은 규칙이다
+  const shared = kind === "team" || kind === "work";
+  const [one, two] = base.tracks;
+  if (!(shared ? [ALL] : two ? [one, two, roomKey([one, two])] : [one]).includes(room)) return null;
+  const team = kind === "team" ? readTeam(v.team) : undefined;
+  const work = kind === "work" ? readCard(v.work) : undefined;
+  if (team === null || work === null) return null;
   return {
     ...base,
     room,
-    kind,
+    kind: kind as Kind,
     title: line(title, LIMIT.title),
     course: kind === "review" && typeof course === "string" && course ? line(course, 60) : undefined,
     road: typeof road === "string" && /^[\w-]+$/.test(road) && decodeShare(road) ? road : undefined,
+    team,
+    work,
     replies: [],
   };
 }
@@ -298,7 +368,7 @@ export function reloadTalk() {
 
 /* ───────── 동작 ───────── */
 
-export type PostInput = Writer & Pick<Post, "room" | "kind" | "course" | "title" | "body" | "road">;
+export type PostInput = Writer & Pick<Post, "room" | "kind" | "course" | "title" | "body" | "road" | "team" | "work">;
 type Done = { id: string } | { why: string };
 
 const writerArgs = (w: Writer) => ({ p_nick: w.nick, p_entry: w.entry, p_track1: w.tracks[0], p_track2: w.tracks[1] });
@@ -338,6 +408,7 @@ async function sendPost(post: Post): Promise<Done> {
     p_body: post.body,
     p_course: post.course ?? null,
     p_road: post.road ?? null,
+    p_extra: post.team ?? post.work ?? null,
     ...writerArgs(post),
   });
   if ("why" in got) return got;
@@ -397,6 +468,18 @@ export async function toggleLike(postId: string): Promise<string | null> {
   return null;
 }
 
+/** 내 모집을 마감하거나 다시 연다 */
+export async function closePost(postId: string, closed: boolean): Promise<string | null> {
+  const mark = (p: Post): Post => (p.id === postId && p.team ? { ...p, team: { ...p.team, closed: closed || undefined } } : p);
+  const now = read();
+  if (!HAS_SERVER) return commit({ ...now, posts: now.posts.map(mark) });
+  const got = await call("talk_close", { p_me: now.me, p_id: postId, p_closed: closed });
+  if ("why" in got) return got.why;
+  putFeed({ posts: feed.posts.map(mark) });
+  reloadTalk();
+  return null;
+}
+
 /* 답을 받지 못한 글은 이 기기와 서버 양쪽에 있을 수 있다. 서버의 것부터 지우고, 지우지 못하면 기기의 것도 남긴다 */
 
 /** 내 글과 거기 달린 답글, 공감을 함께 지운다 */
@@ -439,14 +522,59 @@ export function dropTalk() {
   } catch {
     // 막혀 있으면 지울 것도 없다.
   }
+  drafts = {};
+  replyDrafts.clear();
   watchers.forEach((fn) => fn());
   putFeed({ key: "", state: "wait", why: "", posts: [], replies: [], likes: {} });
 }
 
+/* ───────── 쓰던 글 ───────── */
+
+/** 글쓰기 창의 칸. 종류에 맞는 칸만 보이고 올린다 */
+export interface WriteDraft {
+  /** 올릴 글의 id. 답을 받지 못해 다시 올려도 두 번 올라가지 않는다 */
+  id: string;
+  kind: Kind;
+  course: string;
+  title: string;
+  body: string;
+  /** 아직 고치지 않았으면 null. 마지막에 쓴 별명이나 「25학번」이 들어간다 */
+  nick: string | null;
+  road: boolean;
+  contest: string;
+  link: string;
+  due: string;
+  need: number;
+  roles: string[];
+  /** 적고 아직 더하지 않은 역할 */
+  role: string;
+  /** 붙일 포트폴리오의 id (lib/folio) */
+  work: string;
+}
+const blankDraft = (kind: Kind): WriteDraft => ({ id: newId(), kind, course: "", title: "", body: "", nick: null, road: false, contest: "", link: "", due: "", need: 1, roles: [], role: "", work: "" });
+
+/** 글을 쓰는 곳. 트랙 창구 셋은 쓰던 글 하나를 같이 쓴다 */
+export type Place = "track" | "team" | "work";
+let drafts: Partial<Record<Place, WriteDraft>> = {};
+const draftOf = (place: Place) => (drafts[place] ??= blankDraft(place === "track" ? "review" : place));
+/** 쓰던 글. 창을 닫거나 다른 화면에 다녀와도 남는다. null을 넣으면 비운다 */
+export function useDraft(place: Place): [WriteDraft, (next: Partial<WriteDraft> | null) => void] {
+  const draft = useSyncExternalStore(watch, () => draftOf(place));
+  return [
+    draft,
+    (next) => {
+      drafts = { ...drafts, [place]: next ? { ...draftOf(place), ...next } : undefined };
+      watchers.forEach((fn) => fn());
+    },
+  ];
+}
+/** 쓰던 답글과 그 id. 글마다 하나다 */
+export const replyDrafts = new Map<string, { id: string; body: string }>();
+
 /** 마지막에 쓴 별명 */
 export const useNick = () => useSyncExternalStore(watch, read).nick;
 
-/** 서버가 창구마다 주는 글의 수 (server/talk.sql의 talk_list) */
+/** 서버가 트랙 창구마다, 함께 쓰는 창구는 종류마다 주는 글의 수 (server/talk.sql의 talk_list) */
 export const FEED_MAX = 100;
 
 export interface TalkView {

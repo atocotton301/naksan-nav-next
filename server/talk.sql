@@ -1,6 +1,6 @@
 -- 낙산 네비 커뮤니티의 저장 구조. Supabase의 SQL Editor에 통째로 붙여 넣고 Run을 누른다. 여러 번 실행해도 글은 그대로다.
 --
--- 표는 talk 안에 두고 바깥에 열지 않는다. 브라우저는 맨 아래의 함수 여섯 개로만 읽고 쓴다.
+-- 표는 talk 안에 두고 바깥에 열지 않는다. 브라우저는 맨 아래의 함수 일곱 개로만 읽고 쓴다.
 -- 로그인이 없다. 기기마다 만든 무작위 열쇠의 해시를 글에 적어 두고, 같은 열쇠를 가진 기기만 그 글을 지울 수 있다.
 -- 운영자가 글을 지울 때는 SQL Editor에서  delete from talk.posts where id = '글의 id';  를 실행한다. 답글과 공감도 함께 지워진다.
 
@@ -18,13 +18,16 @@ create table if not exists talk.posts (
   title text not null,
   body text not null,
   road text,
+  extra jsonb,
   nick text not null,
   entry smallint not null,
   track1 text not null,
   track2 text,
   at timestamptz not null default now()
 );
-create index if not exists posts_room on talk.posts (room, at desc);
+-- extra가 생기기 전의 파일을 실행해 둔 서버에도 칸을 더한다
+alter table talk.posts add column if not exists extra jsonb;
+create index if not exists posts_room on talk.posts (room, kind, at desc);
 create index if not exists posts_owner on talk.posts (owner);
 
 -- 앱에 들어 있는 예시 글(id가 ex:로 시작)에도 답글과 공감을 달 수 있어서 외래 키를 두지 않는다
@@ -119,35 +122,89 @@ begin
   then raise exception 'TALK_PRIVATE'; end if;
 end $$;
 
-/** 글쓴이로 적는 것. 별명, 입학년도 두 자리, 트랙 (트랙의 id는 「빅데이터트랙」처럼 이름 그대로다) */
+/** 링크. 앱이 다듬은 https 주소만 받는다. 안내 쪽의 주소에는 긴 번호와 날짜가 흔해서 이메일과 휴대전화 번호만 본다 (앱의 privateLink) */
+create or replace function talk.check_link(p_link text) returns void language plpgsql set search_path = '' as $$
+begin
+  if p_link is null or char_length(p_link) > 200
+    or p_link !~ '^https://[a-z0-9_-]+(\.[a-z0-9_-]+)*\.[a-z0-9-]{2,}(:[0-9]{1,5})?/[!-~]*$' or p_link ~ '["<>]'
+  then raise exception 'TALK_BAD'; end if;
+  if p_link ~ '[A-Za-z0-9_.+-]+@[A-Za-z0-9_-]+' or p_link ~ '(^|[^0-9])01[016789][-.]?[0-9]{3,4}[-.]?[0-9]{4}(?![0-9])' then raise exception 'TALK_PRIVATE'; end if;
+end $$;
+
+/** 종류마다 붙는 것. 팀원 모집은 앱의 lib/talk Team, 포트폴리오는 lib/folio FolioCard의 모양이다. 모르는 칸이 하나라도 있으면 거절한다 */
+create or replace function talk.check_extra(p_kind text, p_extra jsonb) returns void language plpgsql set search_path = '' as $$
+declare
+  -- 한 줄이나 여러 줄로 적는 칸과 그 길이
+  v_text jsonb := case p_kind when 'team' then '{"contest": 40}'::jsonb else '{"title": 40, "award": 30, "org": 30, "role": 30, "body": 500}'::jsonb end;
+  v_list text := case p_kind when 'team' then 'roles' else 'tags' end;
+  v_need text[] := case p_kind when 'team' then array['contest', 'need', 'roles'] else array['kind', 'title', 'tags'] end;
+  v_key text;
+  v jsonb;
+  t text;
+  v_item jsonb;
+begin
+  if p_kind not in ('team', 'work') then
+    if p_extra is not null then raise exception 'TALK_BAD'; end if;
+    return;
+  end if;
+  if p_extra is null or jsonb_typeof(p_extra) <> 'object' or char_length(p_extra::text) > 3000 or not p_extra ?& v_need then raise exception 'TALK_BAD'; end if;
+  for v_key, v in select * from jsonb_each(p_extra) loop
+    t := v #>> '{}';
+    if v_text ? v_key and jsonb_typeof(v) = 'string' then
+      perform talk.check_text(t, (v_text ->> v_key)::int);
+    elsif v_key = 'link' and jsonb_typeof(v) = 'string' then
+      perform talk.check_link(t);
+    elsif v_key = v_list and jsonb_typeof(v) = 'array' and jsonb_array_length(v) <= 5 then
+      for v_item in select * from jsonb_array_elements(v) loop
+        if jsonb_typeof(v_item) <> 'string' then raise exception 'TALK_BAD'; end if;
+        perform talk.check_text(v_item #>> '{}', 12);
+      end loop;
+    elsif p_kind = 'team' and v_key = 'due' and jsonb_typeof(v) = 'string' and t ~ '^20[0-9]{2}-[0-9]{2}-[0-9]{2}$' then
+      -- 달력에 없는 날이면 오류가 난다
+      begin
+        perform t::date;
+      exception when others then raise exception 'TALK_BAD';
+      end;
+    elsif p_kind = 'team' and v_key = 'need' and jsonb_typeof(v) = 'number' and t ~ '^[1-9]$' then null;
+    elsif p_kind = 'team' and v_key = 'closed' and jsonb_typeof(v) = 'boolean' then null;
+    elsif p_kind = 'work' and v_key = 'kind' and v in ('"award"', '"project"', '"cert"', '"activity"') then null;
+    elsif p_kind = 'work' and v_key = 'when' and jsonb_typeof(v) = 'string' and t ~ '^20[0-9]{2}-(0[1-9]|1[0-2])$' then null;
+    else raise exception 'TALK_BAD';
+    end if;
+  end loop;
+end $$;
+
+/** 글쓴이로 적는 것. 별명, 입학년도 두 자리, 트랙 (트랙의 id는 「빅데이터트랙」처럼 이름 그대로다. all은 함께 쓰는 창구의 이름이다) */
 create or replace function talk.check_writer(p_nick text, p_entry int, p_track1 text, p_track2 text) returns void language plpgsql set search_path = '' as $$
 begin
   perform talk.check_text(p_nick, 12);
   if p_entry is null or p_entry not between 0 and 99
     or p_track1 is null or p_track1 !~ '^[^+:<>"\s]{1,40}$'
     or (p_track2 is not null and (p_track2 !~ '^[^+:<>"\s]{1,40}$' or p_track2 = p_track1))
+    or 'all' in (p_track1, p_track2)
   then raise exception 'TALK_BAD'; end if;
 end $$;
 
-/** 답글과 공감을 달 수 있는 글인지. 예시 글은 서버에 없어서 id의 모양만 본다 (src/data/talkSamples.ts가 붙이는 r0, q3, rx1 꼴) */
+/** 답글과 공감을 달 수 있는 글인지. 예시 글은 서버에 없어서 id의 모양만 본다 (src/data/talkSamples.ts가 붙이는 r0, q3, rx1 꼴이고, 함께 쓰는 창구는 t0과 w0 꼴) */
 create or replace function talk.check_target(p_post text) returns void language plpgsql set search_path = '' as $$
 begin
-  if p_post ~ '^ex:[^:<>"\s]{1,81}:[rq]x?[0-9]$' then return; end if;
+  if p_post ~ '^ex:([^:<>"\s]{1,81}:[rq]x?|all:[tw])[0-9]$' then return; end if;
   if p_post is null or not exists (select 1 from talk.posts where id = p_post) then raise exception 'TALK_GONE'; end if;
 end $$;
 
-/* ───────── 브라우저가 부르는 함수 여섯 개 ───────── */
+/* ───────── 브라우저가 부르는 함수 일곱 개 ───────── */
 
-/** 창구의 글. 창구마다 새것부터 100개, 답글은 글마다 200개이고 모두 2,000개까지 준다. 누가 썼는지는 내 것인지만 알려 준다 */
+/** 창구의 글. 트랙 창구마다 새것부터 100개, 함께 쓰는 창구(all)는 종류마다 100개, 답글은 글마다 200개이고 모두 2,000개까지 준다. 누가 썼는지는 내 것인지만 알려 준다 */
 create or replace function public.talk_list(p_rooms text[], p_me text default null) returns json language plpgsql stable security definer set search_path = '' as $$
 declare
   v_me text := case when p_me is null then '' else talk.owner_of(p_me) end;
 begin
-  if p_rooms is null or cardinality(p_rooms) not between 1 and 3 then raise exception 'TALK_BAD'; end if;
+  if p_rooms is null or cardinality(p_rooms) not between 1 and 4 then raise exception 'TALK_BAD'; end if;
   return (
     with shown as (
       select p.* from (select distinct unnest(p_rooms) as room) r
-      cross join lateral (select * from talk.posts x where x.room = r.room order by x.at desc limit 100) p
+      cross join (values (array['review', 'ask']), (array['team']), (array['work'])) k (kinds)
+      cross join lateral (select * from talk.posts x where x.room = r.room and x.kind = any (k.kinds) order by x.at desc limit 100) p
     ), answers as (
       select * from (
         select x.*, row_number() over (partition by x.post order by x.at) as nth from talk.replies x
@@ -160,7 +217,8 @@ begin
     )
     select json_build_object(
       'posts', coalesce((select json_agg(json_build_object(
-        'id', id, 'room', room, 'kind', kind, 'course', course, 'title', title, 'body', body, 'road', road, 'nick', nick, 'entry', entry,
+        'id', id, 'room', room, 'kind', kind, 'course', course, 'title', title, 'body', body, 'road', road,
+        'team', case kind when 'team' then extra end, 'work', case kind when 'work' then extra end, 'nick', nick, 'entry', entry,
         'tracks', json_build_array(track1, track2), 'at', floor(extract(epoch from at) * 1000), 'mine', owner = v_me) order by at desc) from shown), '[]'::json),
       'replies', coalesce((select json_agg(json_build_object(
         'id', id, 'post', post, 'body', body, 'nick', nick, 'entry', entry,
@@ -170,32 +228,39 @@ begin
   );
 end $$;
 
+-- 인수가 열둘이던 옛 함수가 남으면 같은 이름이 둘이 되어 부를 때 가리지 못한다
+drop function if exists public.talk_post(text, text, text, text, text, text, text, int, text, text, text, text);
+
 /** 글 올리기. 같은 id로 다시 보내면 새로 만들지 않는다 (답을 받지 못해 다시 눌러도 두 번 올라가지 않는다). 올린 때를 돌려준다 */
 create or replace function public.talk_post(
   p_me text, p_id text, p_room text, p_kind text, p_title text, p_body text, p_nick text, p_entry int, p_track1 text,
-  p_track2 text default null, p_course text default null, p_road text default null
+  p_track2 text default null, p_course text default null, p_road text default null, p_extra jsonb default null
 ) returns json language plpgsql security definer set search_path = '' as $$
 declare
   v_me text := talk.owner_of(p_me);
   v_at timestamptz;
+  -- 올릴 수 있는 창구. 후기와 질문은 글쓴이의 트랙 창구 셋, 팀원 모집과 포트폴리오는 함께 쓰는 창구 하나다 (앱의 lib/talk readPost와 같은 규칙)
+  v_rooms text[] := case
+    when p_kind in ('team', 'work') then array['all']
+    when p_kind in ('review', 'ask') then array[p_track1, p_track2, case when p_track1 collate "C" < p_track2 collate "C" then p_track1 || '+' || p_track2 else p_track2 || '+' || p_track1 end]
+  end;
 begin
   select at into v_at from talk.posts where id = p_id and owner = v_me;
   if not found then
     perform talk.check_writer(p_nick, p_entry, p_track1, p_track2);
     perform talk.check_text(p_title, 40);
-    perform talk.check_text(p_body, 600);
+    perform talk.check_text(p_body, case p_kind when 'work' then 200 else 600 end);
     if p_course is not null then perform talk.check_text(p_course, 60); end if;
-    if p_id is null or p_id !~ '^t[a-z0-9]{8,40}$' or p_kind is null or p_kind not in ('review', 'ask')
-      or p_room is null or p_room !~ '^[^+:<>"\s]{1,40}(\+[^+:<>"\s]{1,40})?$'
-      or (p_room like '%+%' and split_part(p_room, '+', 1) collate "C" >= split_part(p_room, '+', 2) collate "C")
+    if p_id is null or p_id !~ '^t[a-z0-9]{8,40}$' or (p_room = any (v_rooms)) is not true
       or (p_course is not null and p_kind <> 'review')
       or (p_road is not null and (p_road !~ '^[A-Za-z0-9_-]+$' or char_length(p_road) > 6000))
     then raise exception 'TALK_BAD'; end if;
+    perform talk.check_extra(p_kind, p_extra);
     perform talk.count_hit(v_me, 'post');
     if (select count(*) from talk.posts) >= 20000 then raise exception 'TALK_FULL'; end if;
     begin
-      insert into talk.posts (id, owner, room, kind, course, title, body, road, nick, entry, track1, track2)
-      values (p_id, v_me, p_room, p_kind, p_course, p_title, p_body, p_road, p_nick, p_entry, p_track1, p_track2) returning at into v_at;
+      insert into talk.posts (id, owner, room, kind, course, title, body, road, extra, nick, entry, track1, track2)
+      values (p_id, v_me, p_room, p_kind, p_course, p_title, p_body, p_road, p_extra, p_nick, p_entry, p_track1, p_track2) returning at into v_at;
     exception when unique_violation then
       select at into v_at from talk.posts where id = p_id and owner = v_me;
       if not found then raise exception 'TALK_BAD'; end if;
@@ -246,6 +311,18 @@ begin
   return json_build_object('n', (select count(*) from talk.likes where post = p_post), 'mine', p_on);
 end $$;
 
+/** 내 팀원 모집을 마감하거나 다시 연다. 남의 것이면 거절한다 */
+create or replace function public.talk_close(p_me text, p_id text, p_closed boolean) returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_me text := talk.owner_of(p_me);
+begin
+  if p_closed is null then raise exception 'TALK_BAD'; end if;
+  if not exists (select 1 from talk.posts where id = p_id) then raise exception 'TALK_GONE'; end if;
+  if not exists (select 1 from talk.posts where id = p_id and owner = v_me and kind = 'team') then raise exception 'TALK_BAD'; end if;
+  perform talk.count_hit(v_me, 'close');
+  update talk.posts set extra = extra || jsonb_build_object('closed', p_closed) where id = p_id and owner = v_me and kind = 'team';
+end $$;
+
 /** 내 글이나 답글 지우기. 이미 없으면 지운 것과 같다. 남의 것이면 거절한다 */
 create or replace function public.talk_remove(p_me text, p_id text) returns void language plpgsql security definer set search_path = '' as $$
 declare
@@ -270,9 +347,9 @@ begin
   delete from talk.hits where who = 'd:' || v_me;
 end $$;
 
-/* ───────── 권한: 위의 여섯 개만 연다 ───────── */
+/* ───────── 권한: 위의 일곱 개만 연다 ───────── */
 
 revoke all on all functions in schema talk from public, anon, authenticated;
-revoke all on function public.talk_list, public.talk_post, public.talk_reply, public.talk_like, public.talk_remove, public.talk_wipe from public, anon, authenticated;
-grant execute on function public.talk_list, public.talk_post, public.talk_reply, public.talk_like, public.talk_remove, public.talk_wipe to anon;
+revoke all on function public.talk_list, public.talk_post, public.talk_reply, public.talk_like, public.talk_close, public.talk_remove, public.talk_wipe from public, anon, authenticated;
+grant execute on function public.talk_list, public.talk_post, public.talk_reply, public.talk_like, public.talk_close, public.talk_remove, public.talk_wipe to anon;
 notify pgrst, 'reload schema';

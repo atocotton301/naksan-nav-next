@@ -1,7 +1,8 @@
-// 트랙 커뮤니티의 예시 글. 실제 학생이 쓴 글이 아니며 화면에 「예시 글」로 적는다.
-// 글의 틀에 그 트랙의 실제 과목 이름과 학년, 학기를 넣어 만든다 (2026학년도 개설 자료). 틀에 맞는 과목이 없으면 그 틀은 쓰지 않는다.
+// 커뮤니티의 예시 글. 실제 학생이 쓴 글이 아니며 화면에 「예시 글」로 적는다.
+// 트랙 창구의 글은 틀에 그 트랙의 실제 과목 이름과 학년, 학기를 넣어 만든다 (2026학년도 개설 자료). 틀에 맞는 과목이 없으면 그 틀은 쓰지 않는다.
 // 과목과 교수의 평가, 학점과 취업 결과, 학교 규정은 적지 않는다. 순서, 시간표, 준비한 것, 물어볼 것만 적는다.
-import { realCourses, roomKey, type Kind, type Post, type Reply, type Room } from "../lib/talk";
+import { ALL, dayAfter, realCourses, roomKey, type Kind, type Post, type Reply, type Room, type Team, type Writer } from "../lib/talk";
+import type { FolioCard } from "../lib/folio";
 import { TRACKS } from "../state/store";
 import type { Course, Family, TrackRef } from "../types";
 import { normName } from "./hansung";
@@ -515,5 +516,83 @@ export function samplesOf(room: Pick<Room, "refs">): Post[] {
     };
   });
   cache.set(key, posts);
+  return posts;
+}
+
+/* ───────── 함께 쓰는 창구: 팀원 모집과 포트폴리오 ───────── */
+
+/** 예시 글쓴이. 별명은 학번 두 자리로 둔다 */
+const by = (entry: number, one: string, two: string | null = null): Writer & { at: null } => ({ nick: `${entry}학번`, entry, tracks: [one, two], at: null });
+
+/** due는 보는 날에서 며칠 뒤인지. 언제 열어도 마감이 지나 있지 않다. 대회의 이름은 지어낸 것이라 「예시」를 붙인다 */
+const TEAMS: { by: Writer & { at: null }; title: string; body: string; team: Omit<Team, "due"> & { due: number }; reply?: { by: Writer & { at: null }; body: string } }[] = [
+  {
+    by: by(24, "웹공학트랙", "빅데이터트랙"),
+    title: "발표 자료 만드실 분 한 명 구해요",
+    body: "웹앱은 거의 다 만들었고 발표 자료가 남았어요. 일주일에 한 번 학교에서 만나고 나머지는 글로 이야기해요.",
+    team: { contest: "교내 공모전 (예시)", due: 3, need: 1, roles: ["디자인", "발표"] },
+    reply: { by: by(25, "시각디자인트랙"), body: "디자인 역할로 같이 하고 싶습니다. 수업에서 발표 자료를 만들어 본 적이 있어요." },
+  },
+  {
+    by: by(25, "빅데이터트랙"),
+    title: "처음 나가는 사람끼리 해 봐요",
+    body: "저도 대회는 처음이에요. 방학 동안 연습 문제부터 같이 풀어 보려고 해요.",
+    team: { contest: "데이터 분석 대회 (예시)", due: 12, need: 3, roles: ["데이터 분석", "개발"] },
+  },
+  {
+    by: by(23, "기업경영트랙", "모바일소프트웨어트랙"),
+    title: "기획부터 같이 할 두 분 찾아요",
+    body: "아이디어는 아직 정하지 않았어요. 하나씩 가져와서 첫 모임에서 고르면 좋겠어요.",
+    team: { contest: "앱 개발 대회 (예시)", due: 24, need: 2, roles: ["기획", "개발", "디자인"] },
+  },
+  {
+    by: by(24, "영상·애니메이션디자인트랙"),
+    title: "촬영하실 분 구했어요",
+    body: "답글 주신 분과 같이 하기로 했어요. 다음에 또 올릴게요.",
+    team: { contest: "영상 공모전 (예시)", due: 8, need: 1, roles: ["영상"], closed: true },
+  },
+];
+/** ago는 보는 달에서 몇 달 전인지 */
+const WORKS: { by: Writer & { at: null }; body: string; ago: number; card: FolioCard; reply?: { by: Writer & { at: null }; body: string } }[] = [
+  {
+    by: by(24, "웹공학트랙", "UX/UI디자인트랙"),
+    body: "처음으로 끝까지 만들어 본 웹앱이에요. 써 보고 불편한 곳을 알려 주세요.",
+    ago: 1,
+    card: { kind: "project", title: "빈 강의실 찾기 웹앱 (예시)", org: "수업 팀 프로젝트", role: "화면 개발", body: "시간표를 요일과 시간으로 나눠 지금 비어 있는 강의실을 보여 줍니다.", tags: ["React", "TypeScript"] },
+    reply: { by: by(25, "웹공학트랙"), body: "층으로도 고를 수 있으면 좋겠어요." },
+  },
+  {
+    by: by(23, "기업경영트랙", "빅데이터트랙"),
+    body: "발표 순서를 세 번 바꾸고 나서야 말이 이어졌어요.",
+    ago: 2,
+    card: { kind: "award", title: "교내 공모전 (예시)", award: "우수상", org: "교내", body: "설문 응답을 모아 학교 앞 가게의 붐비는 시간을 정리했습니다.", tags: ["기획", "데이터 분석"] },
+  },
+  {
+    by: by(25, "모바일소프트웨어트랙"),
+    body: "한 학기 동안 일주일에 한 번씩 만났어요. 다음 학기에 같이 하실 분은 답글 남겨 주세요.",
+    ago: 1,
+    card: { kind: "activity", title: "코딩 스터디 (예시)", org: "학과 스터디", role: "모임 진행", tags: ["파이썬"] },
+  },
+];
+
+let shared: { day: string; posts: Post[] } = { day: "", posts: [] };
+/** 함께 쓰는 창구의 예시 글. 날이 바뀌면 마감일을 다시 센다. 순번이 글의 id가 되어 순서를 바꾸지 않는 한 답글이 제자리에 남는다 */
+export function sharedSamples(): Post[] {
+  const day = dayAfter(0);
+  if (shared.day === day) return shared.posts;
+  const post = (id: string, d: { by: Writer & { at: null }; body: string; reply?: { by: Writer & { at: null }; body: string } }) => ({
+    ...d.by,
+    id: `ex:${ALL}:${id}`,
+    room: ALL,
+    body: d.body,
+    replies: d.reply ? [{ ...d.reply.by, id: `ex:${ALL}:${id}:r`, body: d.reply.body }] : [],
+    sample: true,
+  });
+  const monthAgo = (n: number) => new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1 - n)).toISOString().slice(0, 7);
+  const posts: Post[] = [
+    ...TEAMS.map((d, i): Post => ({ ...post(`t${i}`, d), kind: "team", title: d.title, team: { ...d.team, due: dayAfter(d.team.due) } })),
+    ...WORKS.map((d, i): Post => ({ ...post(`w${i}`, d), kind: "work", title: d.card.title, work: { ...d.card, when: monthAgo(d.ago) } })),
+  ];
+  shared = { day, posts };
   return posts;
 }
