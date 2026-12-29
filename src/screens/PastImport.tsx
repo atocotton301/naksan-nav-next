@@ -20,6 +20,7 @@ import {
   type PasteResult,
   type PasteRow,
 } from "../lib/pasteImport";
+import { getSchool, readRecords, recordsTable, SCHOOL, SYSTEMS, type StudyRecord } from "../lib/schoolLink";
 import { AWAY_LABEL, idsOf, isFilled, isOwn, seasonName } from "../lib/termPlan";
 import { useApp, type App } from "../state/store";
 import type { Course } from "../types";
@@ -29,7 +30,7 @@ import { pastIsExample, SWAPPED } from "../ui/PastHint";
 import { CourseName } from "../ui/words";
 
 /** 다른 화면(학기 일정)에 다녀와도 붙여 넣은 글이 남게 한다. 저장하지 않으므로 새로 고치면 사라진다 */
-let kept = { who: "", text: "" };
+let kept: { who: string; text: string; record?: StudyRecord } = { who: "", text: "" };
 
 /** 과목 줄 하나를 어떻게 담을지. 첫 값은 읽은 그대로이고 학생이 고친다 */
 interface Pick {
@@ -113,7 +114,8 @@ export function PastImport() {
   const uid = useId();
 
   const write = (next: string) => {
-    kept = { who: saved.studentId, text: next };
+    // 받은 표를 고쳐도 함께 받은 평점은 그대로 둔다. 글을 비우면 버린다
+    kept = { who: saved.studentId, text: next, record: next.trim() ? kept.record : undefined };
     setText(next);
     setError("");
   };
@@ -131,8 +133,8 @@ export function PastImport() {
   /** 담겨 있는 과목이 어느 학기에 있는지 */
   const placed = useMemo(() => new Map(plans.flatMap((p, i) => idsOf(p).map((id): [string, number] => [normName(byId.get(id)?.name ?? id), i]))), [plans, byId]);
 
-  const find = () => {
-    const next = parsePaste(text, courses);
+  const find = (source = text) => {
+    const next = parsePaste(source, courses);
     const rows = next.groups.flatMap((g) => g.rows);
     if (rows.length === 0) {
       setError("과목을 찾지 못했습니다. 줄마다 과목코드나 과목 이름이 있어야 합니다.");
@@ -144,6 +146,26 @@ export function PastImport() {
     setTargets(defaultTargets(next.groups, current, calOf));
     setTried(false);
     setSay(`과목 ${rows.length}개를 읽었습니다.`);
+  };
+  /** 학교와 이어져 있으면 이수 내역을 받아 붙여 넣은 표와 똑같이 읽는다 */
+  const [busy, setBusy] = useState(false);
+  const [login, setLogin] = useState(false);
+  const fetchNow = async () => {
+    setBusy(true);
+    setLogin(false);
+    setError("");
+    const got = await getSchool("records");
+    setBusy(false);
+    const data = "why" in got ? got : readRecords(got.text);
+    if ("why" in data) {
+      setLogin("login" in data && !!data.login);
+      return setError(data.why);
+    }
+    if (!("courses" in data)) return;
+    const table = recordsTable(data);
+    write(table);
+    kept.record = { gpa: data.gpa, failed: data.failed, admission: data.admission };
+    find(table);
   };
   const paste = async () => {
     try {
@@ -244,6 +266,7 @@ export function PastImport() {
     setJob(null);
     setDone({ added, skipped: job.want - added });
     setSay(`과목 ${added}개를 담았습니다.`);
+    if (kept.record) app.setRecord(kept.record);
     setResult(null);
     kept = { who: "", text: "" };
     setText("");
@@ -291,7 +314,12 @@ export function PastImport() {
         {status}
         {current === 0 && <Notice warn>지금 학기가 {labelOf(0)}이라 지난 학기가 없습니다. 다르면 위의 학기 변경에서 고칩니다.</Notice>}
         <div className="cols cols--7-5 pi-step" ref={box}>
-          <Panel title="성적표 붙여 넣기" meta="이 기기 안에서만 읽습니다">
+          <Panel title={SCHOOL.records ? "이수 내역 가져오기" : "성적표 붙여 넣기"} meta="이 기기 안에서만 읽습니다">
+            {SCHOOL.records && (
+              <Button variant="pri" icon="school" disabled={busy} onClick={() => void fetchNow()}>
+                {busy ? "가져오는 중" : `${SYSTEMS.records.name}에서 가져오기`}
+              </Button>
+            )}
             <form
               className="pi-form"
               onSubmit={(e) => {
@@ -318,6 +346,14 @@ export function PastImport() {
               {error && (
                 <p className="error" role="alert" id={`${uid}-error`}>
                   {error}
+                  {login && (
+                    <>
+                      {" "}
+                      <a href={SYSTEMS.records.url} target="_blank" rel="noreferrer">
+                        로그인
+                      </a>
+                    </>
+                  )}
                 </p>
               )}
               <div className="pi-acts">

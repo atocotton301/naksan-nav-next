@@ -12,6 +12,8 @@ import { CatLegend, CumulativeLine, Gauge, LoadBar, Meters, SemesterBars, Semest
 import { Icon } from "../ui/icons";
 import { Button, CatTag, countsAs, Empty, Judge, Note, Notes, OfficeNote, Panel, reqRows, ReqTable, useNarrow } from "../ui/kit";
 import { PastHint, pastIsExample } from "../ui/PastHint";
+import { NextEvents } from "./Calendar";
+import { PointsLine } from "./school-box";
 
 /** 채울 과목은 이만큼까지만 보인다 */
 const MAX_FILL = 6;
@@ -179,6 +181,7 @@ export function Home() {
         <Panel title="졸업요건 충족 현황" className="hm-req">
           {/* 핸드폰에서는 위의 요건 막대와 같은 숫자가 되풀이되어 쪽이 길어진다. 접어 두고 인쇄에서는 펼쳐 찍는다 */}
           {narrow ? <TableView>{reqTable}</TableView> : reqTable}
+          <PointsLine />
         </Panel>
 
         <div className="stack hm-side">
@@ -291,6 +294,8 @@ export function Home() {
             )}
           </Panel>
 
+          <NextEvents app={app} />
+
           <Panel title="이번 학기 수강 과목" level="sub" meta={now ? `${now.label} · ${now.calText}` : undefined} className="hm-now">
             {nowCourses.length === 0 && nowFree === 0 && !now?.away ? (
               <Empty title="수강 과목 없음">
@@ -400,7 +405,7 @@ export function Home() {
           <Notes
             items={[
               ...(pastIsExample(saved) ? ["예시 학생 자료이며 지난 학기 과목은 자동 설계로 채웠습니다."] : []),
-              "비교과 포인트와 트랙별 졸업요건(졸업작품 등)은 계산에 포함하지 않습니다.",
+              "비교과 포인트와 트랙별 졸업요건(졸업작품 등)은 교과 판정에 포함하지 않습니다.",
               <OfficeNote key="office" />,
               ...(REQ.note ? [REQ.note] : []),
             ]}

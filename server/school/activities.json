@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "points": {
+    "recognized": 540,
+    "total": 610,
+    "term": 120
+  },
+  "items": [
+    { "title": "독서클럽", "org": "학술정보관", "date": "2026-12-07", "points": 50, "skill": "창의융합역량" },
+    { "title": "집단상담 프로그램", "org": "학생진로취업처", "date": "2026-11-25", "points": 65, "skill": "공동체역량" },
+    { "title": "Conversation Partner", "org": "글로컬협력처", "date": "2026-12-31", "points": 75, "skill": "글로벌역량" }
+  ]
+}

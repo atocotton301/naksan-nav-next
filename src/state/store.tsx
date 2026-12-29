@@ -6,9 +6,11 @@ import { normName } from "../data/hansung";
 import { COLLEGES } from "../data/majors";
 import type { AutoPlanInput, AutoPlanResult } from "../lib/autoPlan";
 import { withTopic } from "../lib/josa";
+import { todayOf } from "../lib/days";
 import { FREE_ID, planView, REGULAR, type PlanView } from "../lib/planView";
 import { applyRequirementVersion, entryYearOf, REQ } from "../lib/requirements";
-import { EARLY_AT, emptyTerm, idsOf, isAbroad, isFilled, isOwn, mergePlan, raiseCaps, OWN, RECORD_MAX, SEASON_MAX, type Away, type Rest, type SemesterPlan, withEarly } from "../lib/termPlan";
+import { cleanRecord, type SchoolKept, type StudyRecord, type Points } from "../lib/schoolLink";
+import { EARLY_AT, emptyTerm, idsOf, isAbroad, isFilled, isOwn, lowerCaps, mergePlan, raiseCaps, OWN, RECORD_MAX, SEASON_MAX, type Away, type Rest, type SemesterPlan, withEarly } from "../lib/termPlan";
 import { relabelTaken, type SwitchContext, type TrackCase } from "../lib/trackSwitch";
 import type { Category, Course, Student, TrackRef } from "../types";
 
@@ -53,6 +55,8 @@ export interface Saved extends Core {
   /** 지금 학기가 실제로 열리는 연도와 학기. 휴학을 했으면 학번만으로는 알 수 없어서 따로 둔다. 없으면 휴학 없이 다닌 것으로 본다 */
   anchor?: Calendar;
   versions: Version[];
+  /** 학교 시스템에서 옮긴 비교과 포인트와 성적. 이 기기에만 두고 공유 주소에 담지 않는다 */
+  school?: SchoolKept;
   /** 예시 학생으로 채운 데이터인지 */
   demo?: boolean;
 }
@@ -86,15 +90,16 @@ const ownCourse = (input: OwnCourse): Course => ({
   source: "own",
 });
 
-/** 성적우수(직전 학기 15학점 이상, 평점 4.0 이상, F 없음)로 늘린 한도. 직전 학기가 없는 첫 학기는 늘리지 않는다 */
-export const boostCap = (v: PlanView, i: number) => (i > 0 ? Math.max(v.capOf(i), REQ.maxCreditsPerSemester) : v.capOf(i));
+/** 설계에 쓰는 그 학기의 한도 (DesignOpts의 boost). 성적우수는 직전 학기 15학점 이상, 평점 4.0 이상, F 없음이라 직전 학기가 없는 첫 학기는 늘리지 않는다 */
+export const boostCap = (v: PlanView, i: number, boost?: boolean) => (boost === undefined ? v.capOf(i) : boost ? (i > 0 ? Math.max(v.capOf(i), REQ.maxCreditsPerSemester) : v.capOf(i)) : Math.min(v.capOf(i), REQ.baseCreditsPerSemester));
 
 /** 자동 설계 결과를 담은 학기 계획. 화면의 미리 보기와 저장이 같은 값에서 나온다 */
 export function designedPlans(plans: SemesterPlan[], result: AutoPlanResult, current: number, opts: DesignOpts, was: boolean): SemesterPlan[] {
   const swap = new Map(result.reassigned.map((r) => [r.takenId, r.altId]));
   const base = !!opts.early === was ? plans : withEarly(plans, !!opts.early);
   const next = mergePlan(base, result, current, REGULAR, (id) => swap.get(id) ?? id);
-  return opts.boost ? raiseCaps(next, result, REQ.baseCreditsPerSemester, REQ.maxCreditsPerSemester) : next;
+  if (opts.boost === undefined) return next;
+  return opts.boost ? raiseCaps(next, result, REQ.baseCreditsPerSemester, REQ.maxCreditsPerSemester) : lowerCaps(next, result, REQ.baseCreditsPerSemester);
 }
 
 const emptyPlans = (n = REGULAR): SemesterPlan[] => Array.from({ length: n }, emptyTerm);
@@ -108,6 +113,7 @@ function load(): Saved | null {
     const data = JSON.parse(raw) as Saved;
     if (data.v !== 1 || !trackOf(data.track1) || !Array.isArray(data.plans)) return null;
     if (data.track2 && !trackOf(data.track2)) data.track2 = null;
+    data.school = cleanRecord(data.school);
     return data;
   } catch {
     return null;
@@ -134,7 +140,7 @@ export function upcomingCalendar(today = new Date()): Calendar {
 export interface DesignOpts {
   /** 7학기 조기졸업으로 설계한다 */
   early?: boolean;
-  /** 성적우수로 늘린 한도까지 넣는다 */
+  /** 참이면 성적우수로 늘린 한도까지, 거짓이면 늘려 둔 한도가 있어도 기본 한도까지 넣는다. 없으면 학기마다 정해 둔 한도를 따른다 */
   boost?: boolean;
 }
 
@@ -188,6 +194,10 @@ export interface App extends PlanView {
   /** 계획은 그대로 두고 제2트랙만 바꾼다. 이전 제2트랙 과목은 인정되거나 일반선택으로 남는다 */
   changeTrack2: (trackId: string | null) => void;
   setInterests: (interests: string[]) => void;
+  /** 비교과 포인트. null이면 지운다 */
+  setPoints: (points: Points | null) => void;
+  /** 종합정보시스템에서 받은 평점과 F 여부, 입학 구분. null이면 지운다 */
+  setRecord: (record: StudyRecord | null) => void;
   saveVersion: (name: string) => void;
   restoreVersion: (id: string) => void;
   deleteVersion: (id: string) => void;
@@ -274,8 +284,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     /** 자동 설계가 채울 학기와 그 학기에 넣을 수 있는 학점. 학점교류로 잡아 둔 학점과 직접 적은 과목은 빼 둔다 */
     const openFrom = (start: number, v: PlanView = view) => Array.from({ length: Math.max(0, v.lastTerm + 1 - start) }, (_, k) => start + k).filter((i) => !isAbroad(plans[i]));
-    const roomOf = (light: boolean, boost = false) => (i: number) => {
-      const cap = light ? Math.min(LIGHT_CAP, capOf(i)) : boost ? boostCap(view, i) : capOf(i);
+    const roomOf = (light: boolean, boost?: boolean) => (i: number) => {
+      const cap = light ? Math.min(LIGHT_CAP, capOf(i)) : boostCap(view, i, boost);
       return Math.max(0, cap - (plans[i]?.away?.credits ?? 0) - sum(ownOf(i)));
     };
     /** 시작 학기에 담아 둔 것 가운데 그대로 둘 과목. 휴학으로 달력이 밀려 그 학기에 열리지 않게 된 과목은 다시 배정한다 */
@@ -410,7 +420,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
             plans: prev.plans.map((p, i) => (i === semester ? { ...p, season: on ? (p.season ?? { courseIds: [], free: 0 }) : undefined } : p)),
           };
         }),
-      setCurrent: (semester) => update((prev) => ({ ...prev, current: Math.max(0, Math.min(semester, REGULAR - 1)) })),
+      setCurrent: (semester) =>
+        update((prev) => {
+          const current = Math.max(0, Math.min(semester, REGULAR - 1));
+          // 4-2에 다니면 조기졸업이 아니다. 표시를 남겨 두면 4-1로 되돌렸을 때 4-2에 담은 것이 숨는다
+          return { ...prev, current, plans: Math.max(prev.current, current) > EARLY_AT ? withEarly(prev.plans, false) : prev.plans };
+        }),
       setAnchor: (cal) => update((prev) => ({ ...prev, anchor: cal })),
       setEarly: (on) =>
         update((prev) => {
@@ -469,6 +484,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           };
         }),
       setInterests: (interests) => update((prev) => ({ ...prev, interests })),
+      setPoints: (points) => update((prev) => ({ ...prev, school: { ...prev.school, points: points ? { ...points, at: todayOf() } : undefined } })),
+      setRecord: (record) => update((prev) => ({ ...prev, school: { ...prev.school, record: record ? { ...record, at: todayOf() } : undefined } })),
       saveVersion: (name) => update((prev) => ({ ...prev, versions: [...prev.versions, version(prev, name)] })),
       restoreVersion: (id) =>
         update((prev) => {

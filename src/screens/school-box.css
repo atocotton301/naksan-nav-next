@@ -1,0 +1,118 @@
+/* 학교 시스템 자료 (screens/school-box.tsx). 이름은 sc-로 시작한다 */
+.sc-rows li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 0;
+}
+.sc-rows li:first-child {
+  padding-top: 0;
+}
+.sc-rows li:last-child {
+  padding-bottom: 0;
+}
+.sc-rows li + li {
+  border-top: 1px solid var(--line);
+}
+.sc-rows span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  font-size: var(--fs-2);
+}
+.sc-rows small {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+  word-break: keep-all;
+}
+.sc-rows .btn {
+  flex: none;
+}
+
+/* 학업 현황의 비교과 한 줄 */
+.sc-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: var(--r-box);
+  background: var(--bg);
+  font-size: var(--fs-2);
+}
+.sc-line__name {
+  flex: 1;
+  font-weight: 700;
+}
+.sc-line__none {
+  color: var(--ink-3);
+}
+.sc-line__num {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.sc-line__num b {
+  color: var(--ink);
+}
+.sc-line__num em {
+  margin-left: 10px;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--blue);
+}
+.sc-line__num .is-lack {
+  color: var(--red);
+}
+
+/* 비교과 포인트 창 */
+.sc-dlg .field a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--blue);
+}
+.sc-items {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sc-items legend {
+  padding: 0 0 6px;
+  font-size: var(--fs-1);
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.sc-items label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 0;
+  font-size: var(--fs-2);
+}
+.sc-items label + label {
+  border-top: 1px solid var(--line);
+}
+.sc-items input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+.sc-items small {
+  display: block;
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+@media (max-width: 420px) {
+  .sc-line__name {
+    flex: 1 0 100%;
+  }
+  .sc-line__num,
+  .sc-line__none {
+    flex: 1;
+  }
+}

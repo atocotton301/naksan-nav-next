@@ -88,6 +88,16 @@ export const withEarly = (plans: SemesterPlan[], on: boolean): SemesterPlan[] =>
   on
     ? plans.slice(0, EARLY_AT + 2).map((p, i) => (i === EARLY_AT ? { ...p, early: true } : i > EARLY_AT ? emptyTerm() : p))
     : plans.map((p, i) => (i === EARLY_AT ? { ...p, early: undefined } : p));
+/** 조기졸업을 넣으면 빠지는 4-2부터의 일정 */
+export const cutByEarly = (plans: SemesterPlan[]): string[] =>
+  plans.slice(EARLY_AT + 1).flatMap((p) => [
+    ...(p.rest ? [`휴학 ${p.rest.n}개 학기`] : []),
+    ...(p.away ? [`${AWAY_LABEL[p.away.kind]} ${p.away.credits}학점`] : []),
+    ...(p.season ? [p.season.free ? `계절학기 ${p.season.free}학점` : "계절학기"] : []),
+  ]);
+/** 기본 한도로 설계한 결과를 담을 때, 늘려 두었던 한도를 되돌린다 */
+export const lowerCaps = (plans: SemesterPlan[], result: AutoPlanResult, base: number): SemesterPlan[] =>
+  plans.map((p, i) => ((p.cap ?? 0) > base && result.semesters.some((x) => x.semester === i) ? { ...p, cap: undefined } : p));
 /** 자동 설계가 과목을 넣지 않는 학기 */
 export const isAbroad = (p: SemesterPlan | undefined) => p?.away?.kind === "exchange";
 

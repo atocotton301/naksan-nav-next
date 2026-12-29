@@ -1,0 +1,169 @@
+/* 학사일정 (screens/Calendar.tsx). 이름은 cal-로 시작한다. 일정 줄은 학업 현황에서도 쓴다 */
+.cal-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.cal-month + .cal-month {
+  margin-top: 8px;
+}
+.cal-month h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--fs-4);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.cal-month h3 small {
+  font-size: var(--fs-1);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ink-3);
+}
+
+/* 일정 한 줄: 날짜, 이름과 까닭, 남은 날 */
+.cal-list li {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 13px 0;
+  font-size: var(--fs-2);
+}
+.cal-list li + li {
+  border-top: 1px solid var(--line);
+}
+.cal-date {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.cal-date small {
+  margin-left: 6px;
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+.cal-title {
+  font-weight: 700;
+  word-break: keep-all;
+}
+.cal-title small {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: var(--r-tag);
+  background: var(--soft);
+  font-size: var(--fs-1);
+  font-weight: 400;
+  color: var(--blue);
+}
+.cal-when {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+}
+.is-now > .cal-when {
+  color: var(--blue);
+}
+
+.cal-facts {
+  display: grid;
+  gap: 10px;
+  font-size: var(--fs-2);
+}
+.cal-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.cal-facts dt {
+  flex: none;
+  color: var(--ink-3);
+}
+.cal-facts dd {
+  text-align: right;
+}
+.cal-facts a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  margin: -10px 0;
+  color: var(--blue);
+}
+.cal-facts a .i {
+  width: 15px;
+  height: 15px;
+}
+.cal-how {
+  font-size: var(--fs-2);
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.cal-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cal-said:empty,
+.cal-side .error:empty {
+  display: none;
+}
+.cal-said {
+  font-size: var(--fs-2);
+  color: var(--blue);
+}
+
+/* 학업 현황의 좁은 칸과 핸드폰: 날짜를 이름 위에 얹는다 */
+.hm-cal .cal-list li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 11px 0;
+}
+.hm-cal .cal-date {
+  grid-column: 1;
+  grid-row: 1;
+  font-size: var(--fs-1);
+}
+.hm-cal .cal-title {
+  grid-column: 1;
+  grid-row: 2;
+}
+.hm-cal .cal-when {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  align-self: center;
+}
+@media (max-width: 1023px) {
+  .cal-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 599px) {
+  .cal-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 12px 0;
+  }
+  .cal-date {
+    grid-column: 1;
+    grid-row: 1;
+    font-size: var(--fs-1);
+  }
+  .cal-title {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .cal-when {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+}
+@media print {
+  .cal-cols {
+    display: block;
+  }
+  .cal-list li {
+    break-inside: avoid;
+  }
+}

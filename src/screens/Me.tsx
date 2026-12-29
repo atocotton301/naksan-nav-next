@@ -7,6 +7,7 @@ import { go } from "../App";
 import { buildCatalog, sharedTrack2Courses } from "../data/curriculum";
 import { MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
 import { requirementVersion } from "../lib/requirements";
+import { resetCalendar } from "../lib/calendarStore";
 import { clearFolio, useFolio } from "../lib/folio";
 import { clearReceived } from "../lib/share";
 import { clearTalk, dropTalk } from "../lib/talk";
@@ -16,6 +17,7 @@ import { Swatch, TableView } from "../ui/charts";
 import { Icon } from "../ui/icons";
 import { Button, CatTag, Empty, Note, Panel } from "../ui/kit";
 import { TrackPicker } from "../ui/TrackPicker";
+import { SchoolBox } from "./school-box";
 import { InterestPicker, TermPair } from "./Setup";
 
 type Design = Version["data"];
@@ -65,6 +67,7 @@ export function Me() {
     if (why) return setWiping({ busy: false, why });
     clearReceived();
     clearFolio();
+    resetCalendar();
     reset();
   };
   const { saved, student } = app;
@@ -467,13 +470,15 @@ export function Me() {
           <Note>자동 설계를 담거나 트랙을 바꾸면 이전 설계가 자동으로 저장됩니다.</Note>
         </Panel>
 
+        <SchoolBox />
+
         {generals.length > 0 && <Extra courses={generals} />}
       </div>
 
       <Panel level="sub" title="자료 지우기" className="me-wipe">
         <ul className="notes">
           <li>
-            <b>지워지는 것</b> : 학번, 트랙, 관심 분야, 학업계획, 저장한 설계, 받은 로드맵, 포트폴리오, 커뮤니티에 쓴 글
+            <b>지워지는 것</b> : 학번, 트랙, 관심 분야, 학업계획, 저장한 설계, 받은 로드맵, 비교과 포인트와 성적, 포트폴리오, 커뮤니티에 쓴 글
           </li>
           <li>
             <b>학번 · 제1트랙 변경</b> : 자료를 지운 뒤 시작 화면에서 다시 입력

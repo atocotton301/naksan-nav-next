@@ -4,6 +4,7 @@ import { OFFICIAL_LINKS } from "./data/hansung";
 import { studentFacts, TERM_STATE_LABEL } from "./lib/chartData";
 import { AutoPlan } from "./screens/AutoPlan";
 import { Basis } from "./screens/Basis";
+import { Calendar } from "./screens/Calendar";
 import { Compare } from "./screens/Compare";
 import { Folio } from "./screens/Folio";
 import { Home } from "./screens/Home";
@@ -23,11 +24,11 @@ import { PAGE_SLOT } from "./ui/kit";
 import { CourseName } from "./ui/words";
 import { TermDialog } from "./ui/TermDialog";
 
-export type Route = "home" | "road" | "plan" | "auto" | "compare" | "talk" | "folio" | "me" | "import" | "basis";
+export type Route = "home" | "road" | "plan" | "auto" | "compare" | "talk" | "folio" | "me" | "import" | "calendar" | "basis";
 
 /**
  * icon은 [보통, 고른 칸]이고 폰의 아래 메뉴에서만 보인다. icon이 없는 쪽은 메뉴에 넣지 않는다.
- * 내 정보는 머리의 사람 칩으로, 지난 학기 담기는 학업계획에서, 계산 근거는 바닥의 링크로 간다.
+ * 내 정보는 머리의 사람 칩으로, 지난 학기 담기는 학업계획에서, 학사일정은 학업 현황에서, 계산 근거는 바닥의 링크로 간다.
  * wide는 넓은 화면의 메뉴에만 둔다. 폰에서는 내 정보와 커뮤니티에서 간다.
  */
 const ROUTES: { id: Route; label: string; short?: string; icon?: [IconName, IconName]; wide?: boolean }[] = [
@@ -40,6 +41,7 @@ const ROUTES: { id: Route; label: string; short?: string; icon?: [IconName, Icon
   { id: "folio", label: "포트폴리오", icon: ["folio", "folioOn"], wide: true },
   { id: "me", label: "내 정보" },
   { id: "import", label: "지난 학기 담기" },
+  { id: "calendar", label: "학사일정" },
   { id: "basis", label: "계산 근거" },
 ];
 const labelOfRoute = (route: Route) => ROUTES.find((r) => r.id === route)!.label;
@@ -345,6 +347,7 @@ function Shell() {
       {route === "folio" && <Folio />}
       {route === "me" && <Me />}
       {route === "import" && <PastImport />}
+      {route === "calendar" && <Calendar />}
       {route === "basis" && <Basis />}
       {guide !== null && term === null && (
         <Guide
