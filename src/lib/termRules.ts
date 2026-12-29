@@ -1,5 +1,6 @@
 // 학기 일정에 걸리는 학교 규정. 값은 모두 한성대 학칙과 안내에서 가져왔고 근거를 RULES에 함께 둔다 (2026-12-29 확인).
 // 여기서는 알리기만 한다. 예외 허가가 있는 규정이라 앱이 막지 않는다.
+import { withTopic } from "./josa";
 import type { PlanView } from "./planView";
 import { REQ } from "./requirements";
 import { AWAY_LABEL, isAbroad, REST_LABEL, SEASON_MAX, type RestKind } from "./termPlan";
@@ -36,11 +37,11 @@ export interface Issue {
   text: string;
 }
 
-/** 일정이 규정에 걸리는 곳. 앞으로의 일정만 본다 (지난 것은 이미 허가받은 기록이다) */
-export function scheduleIssues(app: PlanView): Issue[] {
-  const { plans, current, labelOf } = app;
+/** 일정이 규정에 걸리는 곳. 앞으로의 일정만 본다 (지난 것은 이미 허가받은 기록이다). soon은 곧 열리는 달력 학기(calIndex)이고 지금 학기 바로 앞의 휴학이 앞으로의 것인지 가린다 */
+export function scheduleIssues(app: PlanView, soon = Infinity): Issue[] {
+  const { plans, current, labelOf, calOf } = app;
   const out: Issue[] = [];
-  const later = (i: number) => i > current;
+  const later = (i: number, n: number) => i > current || (i === current && calOf(i).year * 2 + calOf(i).term - 1 - n >= soon);
   const rested: Partial<Record<RestKind, number>> = {};
   let abroad = 0;
   let outside = 0;
@@ -52,20 +53,20 @@ export function scheduleIssues(app: PlanView): Issue[] {
       const group: RestKind = kind === "sick" ? "leave" : kind;
       rested[group] = (rested[group] ?? 0) + n;
       const most = REST_TOTAL[group];
-      if (later(i) && most && rested[group]! > most) say(`${REST_LABEL[group]}은 통틀어 ${most}학기까지입니다. 지금 ${rested[group]}학기입니다.`);
-      if (later(i) && kind === "leave" && i === 1) say("입학한 해에는 일반휴학을 할 수 없습니다.");
+      if (later(i, n) && most && rested[group]! > most) say(`${withTopic(REST_LABEL[group])} 통틀어 ${most}학기까지입니다. 지금 ${rested[group]}학기입니다.`);
+      if (later(i, n) && kind === "leave" && i === 1) say("입학한 해에는 일반휴학을 할 수 없습니다.");
     }
     if (!p.away) return;
     outside += p.away.credits;
     if (isAbroad(p)) abroad += 1;
     if (i < current) return;
     const most = AWAY_MAX[p.away.kind];
-    if (p.away.credits > most) say(`${AWAY_LABEL[p.away.kind]}은 한 학기에 ${most}학점까지 인정됩니다.`);
+    if (p.away.credits > most) say(`${withTopic(AWAY_LABEL[p.away.kind])} 한 학기에 ${most}학점까지 인정됩니다.`);
     if (p.away.kind === "exchange") {
       if (i < 4) say("교환학생은 4학기를 마친 뒤에 갈 수 있습니다.");
       if (abroad > 4) say("교환학생은 한 번에 2학기까지 두 번 갈 수 있습니다.");
       if (!plans.some((x, k) => k > i && !isAbroad(x))) say("교환학생을 마친 뒤 본교에서 한 학기 이상 다녀야 합니다. 초과학기가 필요합니다.");
-    } else if (i < 2 || i > 6) say(`학점교류는 3학기부터 7학기까지 신청합니다. ${labelOf(i)}은 따로 상담이 필요합니다.`);
+    } else if (i < 2 || i > 6) say(`학점교류는 3학기부터 7학기까지 신청합니다. ${withTopic(labelOf(i))} 따로 상담이 필요합니다.`);
     if (outside > REQ.totalCredits / 2) say(`다른 학교에서 받은 학점은 ${Math.floor(REQ.totalCredits / 2)}학점까지 인정됩니다. 지금 ${outside}학점입니다.`);
   });
   return out;
@@ -85,9 +86,11 @@ export function capNote(app: PlanView, semester: number): string | null {
   if (semester === 0) return "첫 학기에는 한도를 늘릴 수 없습니다.";
   const more = cap - base;
   const before = app.loadOf(semester - 1);
+  // 빈 학기와 교환학생 학기는 본교에서 남긴 학점을 알 수 없어 이월을 말하지 않는다
+  const known = before > 0 && !isAbroad(app.plans[semester - 1]);
   const carry = Math.max(0, Math.min(3, base - before));
   const good = "직전 학기 15학점 이상, 평점 4.0 이상, F 없음";
-  if (before < 15 && more > carry) return `직전 학기가 ${before}학점이라 이월 ${carry}학점까지 늘릴 수 있습니다.`;
-  if (more <= carry) return `직전 학기에 남긴 ${carry}학점 이월로 신청할 수 있습니다.`;
+  if (known && before < 15 && more > carry) return `직전 학기가 ${before}학점이라 이월 ${carry}학점까지 늘릴 수 있습니다.`;
+  if (known && more <= carry) return `직전 학기에 남긴 ${carry}학점 이월로 신청할 수 있습니다.`;
   return `${good}일 때 신청할 수 있습니다.`;
 }

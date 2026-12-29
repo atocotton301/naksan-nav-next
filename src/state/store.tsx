@@ -134,7 +134,7 @@ export interface App extends PlanView {
    * 여러 학기의 과목을 한 번에 담는다 (지난 학기 이수 내역). 이미 담은 과목은 건너뛰고 담은 수를 돌려준다.
    * 학생이 확인한 기록이라 개설 학기와 한도는 따지지 않는다. 담기 전 설계는 버전으로 남긴다
    */
-  importCourses: (entries: { semester: number; courseIds: string[]; own?: OwnCourse[]; season?: boolean }[]) => number;
+  importCourses: (entries: { semester: number; courseIds: string[]; own?: OwnCourse[]; season?: boolean }[], kept?: boolean) => number;
   /** 정규 학기와 계절학기 어느 쪽에 있든 뺀다. 직접 적은 과목은 목록에서도 지운다 */
   removeCourse: (semester: number, courseId: string) => void;
   /** 과목을 다른 학기로 옮긴다. 옮기지 못하면 이유를 돌려준다 */
@@ -145,7 +145,7 @@ export interface App extends PlanView {
   /** 그 학기 바로 앞의 휴학. 뒤 학기의 달력이 그만큼 밀린다 */
   setRest: (semester: number, rest: Rest | null) => void;
   /** 교환학생이나 학점교류. 앞으로의 학기를 교환학생으로 바꾸면 담아 둔 본교 과목을 뺀다 (빼기 전 설계는 버전으로 남긴다) */
-  setAway: (semester: number, away: Away | null) => void;
+  setAway: (semesters: number[], away: Away | null) => void;
   /** 그 학기 뒤의 계절학기 칸을 열거나 없앤다 */
   setSeason: (semester: number, on: boolean) => void;
   setCurrent: (semester: number) => void;
@@ -228,7 +228,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return null;
     };
     const version = (prev: Saved, name: string): Version => ({
-      id: `v${Date.now()}`,
+      id: `v${Date.now()}-${prev.versions.length}`,
       name: `${name} (${stamp()})`,
       savedAt: stamp(),
       data: { track2: prev.track2, plans: prev.plans.map((p) => ({ ...p, courseIds: [...p.courseIds] })), extraCourses: prev.extraCourses },
@@ -304,7 +304,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         update((prev) => ({ ...prev, extraCourses: [...prev.extraCourses, course], plans: prev.plans.map((p, i) => (i === semester ? put(p, course.id, season) : p)) }));
         return null;
       },
-      importCourses: (entries) => {
+      importCourses: (entries, kept = false) => {
         const placed = new Set(plans.flatMap(idsOf).map((id) => normName(byId.get(id)?.name ?? id)));
         const made: Course[] = [];
         const next = plans.map((p) => p);
@@ -321,7 +321,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             count += 1;
           }
         }
-        if (count) update((prev) => ({ ...prev, versions: [...prev.versions, version(prev, "과목 가져오기 전")], extraCourses: [...prev.extraCourses, ...made], plans: next }));
+        if (count) update((prev) => ({ ...prev, versions: kept ? prev.versions : [...prev.versions, version(prev, "과목 가져오기 전")], extraCourses: [...prev.extraCourses, ...made], plans: next }));
         return count;
       },
       removeCourse: (semester, courseId) =>
@@ -352,18 +352,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }),
       setCap: (semester, cap) => edit(semester, (p) => ({ ...p, cap: cap === null || cap === REQ.baseCreditsPerSemester ? undefined : Math.max(1, Math.min(cap, RECORD_MAX)) })),
       setRest: (semester, rest) => edit(semester, (p) => ({ ...p, rest: rest && rest.n > 0 && semester > 0 ? rest : undefined })),
-      setAway: (semester, away) =>
+      setAway: (semesters, away) =>
         update((prev) => {
-          const old = prev.plans[semester];
-          if (!old) return prev;
-          const clears = semester >= prev.current && away?.kind === "exchange" && !isAbroad(old);
-          const kept = clears ? old.courseIds.filter(isOwn) : old.courseIds;
-          const lost = clears && (kept.length < old.courseIds.length || old.free > 0);
-          return {
-            ...prev,
-            versions: lost ? [...prev.versions, version(prev, "교환학생 계획 전")] : prev.versions,
-            plans: prev.plans.map((p, i) => (i === semester ? { ...p, courseIds: kept, free: clears ? 0 : p.free, away: away ?? undefined } : p)),
-          };
+          let lost = false;
+          const plans = prev.plans.map((p, i) => {
+            if (!semesters.includes(i)) return p;
+            if (i < prev.current || away?.kind !== "exchange" || isAbroad(p)) return { ...p, away: away ?? undefined };
+            const kept = p.courseIds.filter(isOwn);
+            lost ||= kept.length < p.courseIds.length || p.free > 0;
+            return { ...p, courseIds: kept, free: 0, away };
+          });
+          return { ...prev, versions: lost ? [...prev.versions, version(prev, "교환학생 계획 전")] : prev.versions, plans };
         }),
       setSeason: (semester, on) =>
         update((prev) => {

@@ -105,7 +105,7 @@ export function PastImport() {
   const [wipe, setWipe] = useState(() => pastIsExample(saved));
   /** 담기를 눌렀는데 고르지 않은 칸이 남아 있었는지 */
   const [tried, setTried] = useState(false);
-  const [job, setJob] = useState<{ entries: Entry[]; want: number } | null>(null);
+  const [job, setJob] = useState<{ entries: Entry[]; want: number; kept: boolean } | null>(null);
   const [done, setDone] = useState<{ added: number; skipped: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -231,11 +231,11 @@ export function PastImport() {
       if (p.season) app.setSeason(i, false);
     }
     for (const m of moved) idsOf(plans[m.at]).forEach((id) => normName(byId.get(id)?.name ?? "") === m.name && app.removeCourse(m.at, id));
-    setJob({ entries, want: live.length });
+    setJob({ entries, want: live.length, kept: clearing.length + moved.length > 0 });
   };
   useEffect(() => {
     if (!job) return;
-    const added = app.importCourses(job.entries);
+    const added = app.importCourses(job.entries, job.kept);
     setJob(null);
     setDone({ added, skipped: job.want - added });
     setSay(`과목 ${added}개를 담았습니다.`);

@@ -71,7 +71,7 @@ export function mergePlan(old: SemesterPlan[], result: AutoPlanResult, current: 
   const planned = new Map(result.semesters.map((s) => [s.semester, s]));
   const first = result.semesters[0]?.semester ?? current;
   const last = result.semesters[result.semesters.length - 1]?.semester ?? regular - 1;
-  const kept = old.reduce((acc, p, i) => (p.season && (p.season.courseIds.length || p.season.free) ? i : acc), -1);
+  const kept = old.reduce((acc, p, i) => (p.away || p.rest || p.season?.courseIds.length || p.season?.free ? i : acc), -1);
   return Array.from({ length: Math.max(regular, last + 1, kept + 1) }, (_, i) => {
     const p = old[i] ?? emptyTerm();
     const base: SemesterPlan = p.season ? { ...p, season: { ...p.season, courseIds: p.season.courseIds.map(map) } } : p;

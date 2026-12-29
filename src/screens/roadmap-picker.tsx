@@ -115,9 +115,9 @@ export function Picker({ app, term, season, onClose }: { app: App; term: TermDat
   };
   const addOwn = (input: OwnCourse, cut: number) => {
     const away = term.away;
-    const back = cut > 0 && away ? () => live.current.setAway(index, away) : undefined;
+    const back = cut > 0 && away ? () => live.current.setAway([index], away) : undefined;
     // 인정 예정 학점에서 먼저 빼야 그 자리에 과목이 들어간다. 담지 못하면 되돌린다
-    if (back && away) flushSync(() => app.setAway(index, { ...away, credits: away.credits - cut }));
+    if (back && away) flushSync(() => app.setAway([index], { ...away, credits: away.credits - cut }));
     const why = live.current.addOwn(index, input, season);
     if (why) back?.();
     else didAdd(input.name.trim(), back);

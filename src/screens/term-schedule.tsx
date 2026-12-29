@@ -3,7 +3,6 @@
 // 규정에 걸리는 일정도 막지 않고 알리기만 한다 (lib/termRules).
 import "./term-schedule.css";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
 import { requirementItems, TERM_STATE_LABEL, verdictCounts } from "../lib/chartData";
 import { planView, REGULAR, type PlanView } from "../lib/planView";
 import { AWAY_LABEL, emptyTerm, isAbroad, isFilled, isOwn, PLACE_MAX, REST_KINDS, REST_LABEL, REST_MAX, SEASON_MAX, seasonName, type Away, type AwayKind, type Rest, type RestKind, type SemesterPlan } from "../lib/termPlan";
@@ -12,6 +11,9 @@ import { calFrom, calIndex, MAX_EXTRA, upcomingCalendar, type App } from "../sta
 import { TableView } from "../ui/charts";
 import { Icon, type IconName } from "../ui/icons";
 import { Note, Panel, Stat, useNarrow, usePrinting } from "../ui/kit";
+
+/** 곧 열리는 달력 학기 */
+const soon = () => calIndex(upcomingCalendar());
 
 type Kind = "rest" | AwayKind | "season" | "extra";
 const KINDS: { kind: Kind; name: string; hint: string; icon: IconName }[] = [
@@ -135,7 +137,7 @@ export function Schedule({ app }: { app: App }) {
 
   const years = useMemo(() => flowOf(app), [app]);
   const end = useMemo(() => endOf(app), [app]);
-  const issues = useMemo(() => scheduleIssues(app), [app]);
+  const issues = useMemo(() => scheduleIssues(app, soon()), [app]);
   const off = plans.findIndex((_, i) => app.offbeat(i));
   const offNow = plans.findIndex((_, i) => i >= current && app.offbeat(i));
   const none = off < 0 && plans.length <= REGULAR && !plans.some((p, i) => (i > 0 && p.rest) || p.away || p.season);
@@ -381,7 +383,7 @@ function restSpots(app: App, n: number, old?: { at: number; rest: Rest }): { pla
   const plans = old ? app.plans.map((p, i) => (i === old.at ? { ...p, rest: undefined } : p)) : app.plans;
   const was = calIndex(app.calOf(current));
   // 고치는 휴학이 아직 시작하지 않았으면 빼는 만큼 지금 학기를 되돌린다
-  const ahead = !!old && old.at === current && was - old.rest.n >= calIndex(upcomingCalendar());
+  const ahead = !!old && old.at === current && was - old.rest.n >= soon();
   const now = pinned ? was - (ahead ? old!.rest.n : 0) : calIndex(viewOf(app, plans).calOf(current));
   const base = viewOf(app, plans, now);
   const spots: Spot[] = [];
@@ -442,7 +444,7 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
     if (form.past) return `p${current}`;
     if (!form.edit) return at < current ? `p${at}` : `n${at}`;
     const start = calIndex(app.calOf(at)) - (old.rest?.rest.n ?? 0);
-    return at > current || (at === current && start >= calIndex(upcomingCalendar())) ? `n${at}` : `p${at}`;
+    return at > current || (at === current && start >= soon()) ? `n${at}` : `p${at}`;
   });
   const [terms, setTerms] = useState<number[]>(() => (form.edit ? old.terms : form.at !== undefined && !plans[form.at]?.away ? [form.at] : []));
   const [credits, setCredits] = useState<Record<AwayKind, number>>(() => ({ exchange: 15, domestic: 3, ...(old.away && { [old.away.kind]: old.away.credits }) }));
@@ -502,9 +504,8 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
         rows: terms.length > 1 ? [{ label: "인정 예정 합계", value: `${terms.length * away.credits}학점` }] : [],
         lost,
         save: () => {
-          gone.forEach((i) => app.setAway(i, null));
-          // 학기마다 이전 설계가 저장된다. 한 번에 묶으면 저장한 설계의 이름표(시각)가 같아져 하나씩 반영한다
-          terms.forEach((i) => flushSync(() => app.setAway(i, away)));
+          if (gone.length) app.setAway(gone, null);
+          app.setAway(terms, away);
         },
       };
     }
@@ -533,8 +534,8 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
   const seen = useMemo(() => {
     if (!next) return null;
     const view = viewOf(app, next.plans, next.now);
-    const had = new Set(scheduleIssues(app).map((x) => `${x.semester}${x.text}`));
-    const issues = scheduleIssues(view).filter((x) => next.touched.includes(x.semester) || !had.has(`${x.semester}${x.text}`));
+    const had = new Set(scheduleIssues(app, soon()).map((x) => `${x.semester}${x.text}`));
+    const issues = scheduleIssues(view, soon()).filter((x) => next.touched.includes(x.semester) || !had.has(`${x.semester}${x.text}`));
     if (kind === "domestic") {
       for (const i of next.touched) {
         if (i >= current && view.loadOf(i) > view.capOf(i)) issues.push({ semester: i, text: `본교 과목과 합쳐 ${view.loadOf(i)}학점입니다. 신청 한도는 ${view.capOf(i)}학점입니다.` });
@@ -566,7 +567,7 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
       if (seasonCourses) app.saveVersion("계절학기 삭제 전");
       app.setSeason(form.at!, false);
     } else if (kind === "extra") app.removeLastSemester();
-    else old.terms.forEach((i) => app.setAway(i, null));
+    else app.setAway(old.terms, null);
     onSaid({ text: `${name} 삭제 완료`, detail: seasonCourses ? `빠진 것: 과목 ${seasonCourses}개` : undefined, kept: seasonCourses > 0 }, form.at!);
     box.current?.close();
   };
