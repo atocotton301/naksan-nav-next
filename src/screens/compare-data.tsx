@@ -130,15 +130,13 @@ export function factsOf(c: TrackCase, base: TrackCase | undefined) {
   const lost = c.moves.filter((m) => m.fate === "general");
   /** 앞서 트랙을 바꾸면서 이미 일반선택이 된 과목. 이번에 새로 바뀌는 것이 아니다 */
   const already = lost.filter((m) => m.from.category === "일반선택").length;
-  /** 이수 과목 가운데 이 트랙 전공으로 세는 과목 수 */
-  const count = c.taken.filter((x) => x.trackSlot === 2).length;
   /** 견줄 지금 트랙. 지금 트랙 열에서는 없다. 어느 한쪽이라도 계산하지 못했으면 견주지 않는다 */
   const other = c.current || broken(c) || !base || broken(base) ? undefined : base;
   /** 졸업 학기의 차이 (학기 수) */
   const gap = other && graduates(c) && graduates(other) ? c.lastSemester - other.lastSemester : null;
   /** 앞으로 들을 제2트랙 전공 학점의 차이 */
   const more = other ? c.toTake - other.toTake : null;
-  return { lost, already, count, gap, more };
+  return { lost, already, count: c.count, gap, more };
 }
 
 /** 한 번에 보일 수보다 트랙이 많을 때 보일 트랙과 탭. 두 열이면 지금 트랙을 두고 후보 하나를 고른다 */

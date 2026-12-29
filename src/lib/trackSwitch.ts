@@ -30,6 +30,8 @@ export interface SwitchContext {
   student: Student;
   /** 시작 학기 전에 들은 과목 (지금 트랙 기준). 앞으로의 교환학생과 계절학기에서 받을 과목은 맨 뒤에 붙는다 */
   taken: Course[];
+  /** taken 앞쪽에서 이미 이수한 과목의 수. 그 뒤는 앞으로 받을 과목이다. 없으면 모두 이수한 것으로 본다 */
+  done?: number;
   /** 시작 학기에 담아 둔 과목 (지금 트랙 기준) */
   startCourses: Course[];
   /** 교육과정에 없는 과목 (성적표에서 읽은 과목, 편입 인정학점 등). 담아 둔 것을 그대로 두는 데 쓴다 */
@@ -80,6 +82,8 @@ export interface TrackCase {
   verdict: Verdict;
   /** 이미 들은 과목 가운데 제2트랙 전공으로 세는 학점 */
   recognized: number;
+  /** 그 과목 수 */
+  count: number;
   /** 일반선택으로 바뀌는 학점 */
   general: number;
   /** 앞으로 들을 제2트랙 전공 학점 */
@@ -196,10 +200,11 @@ export function evaluateCase(ctx: SwitchContext, ref: TrackRef, solver: LpSolver
   const planned = final.semesters.flatMap((s) => s.courseIds.flatMap((id) => byId.get(id) ?? []));
   const reassigned = p.taken.flatMap((c, i) => (taken[i]!.id !== c.id ? [{ from: c, to: taken[i]! }] : []));
   const mine = (c: Course) => c.trackSlot === 2;
+  const past = taken.slice(0, ctx.done);
   const part = (key: Progress2["key"], label: string, need: number, pred: (c: Course) => boolean): Progress2 => ({
     key,
     label,
-    now: sum(taken.filter(pred)),
+    now: sum(past.filter(pred)),
     end: sum([...taken, ...planned].filter(pred)),
     need,
   });
@@ -216,7 +221,8 @@ export function evaluateCase(ctx: SwitchContext, ref: TrackRef, solver: LpSolver
     plan,
     final,
     verdict: verdictOf(final, plan.extraSemesters),
-    recognized: sum(taken.filter(mine)),
+    recognized: sum(past.filter(mine)),
+    count: past.filter(mine).length,
     general: p.current ? 0 : sum(p.moves.filter((m) => m.fate === "general").map((m) => m.to)),
     toTake: sum(planned.filter(mine)),
     lastSemester: final.semesters[final.semesters.length - 1]?.semester ?? ctx.start,
@@ -245,7 +251,7 @@ export function glance(ctx: SwitchContext, ref: TrackRef): TrackGlance {
   const { taken, moves } = relabelTaken(ctx.taken, majorCourses(ctx.student.track1, 1), next2);
   return {
     ref,
-    recognized: sum(taken.filter((c) => c.trackSlot === 2)),
+    recognized: sum(taken.slice(0, ctx.done).filter((c) => c.trackSlot === 2)),
     general: sum(moves.filter((m) => m.fate === "general").map((m) => m.to)),
     sample: next2.some((c) => c.source === "sample"),
   };

@@ -208,7 +208,7 @@ export function Compare() {
           </div>
           <div>
             <dt>이수 학점</dt>
-            <dd>{sumCredits(ctx.taken)}학점</dd>
+            <dd>{sumCredits(app.takenBefore(start))}학점</dd>
           </div>
           <div>
             <dt>계획할 정규 학기</dt>

@@ -8,6 +8,7 @@ import { ACADEMIC_OFFICE, OFFICIAL_LINKS } from "../data/hansung";
 import { JS_COLLECTED_AT } from "../data/jongjeongsi";
 import { specFor, type RequirementSpec } from "../lib/requirements";
 import { HAS_SERVER } from "../lib/talkServer";
+import { RULES } from "../lib/termRules";
 import { MAX_EXTRA, REGULAR, TRACKS, useRoot } from "../state/store";
 import { Swatch, TableView, type SwatchKind } from "../ui/charts";
 import { useWidth } from "../ui/draw";
@@ -325,6 +326,7 @@ function Out({ href, children }: { href: string; children: ReactNode }) {
 const SECTIONS = [
   { id: "principle", title: "계산 원칙" },
   { id: "req", title: "졸업요건" },
+  { id: "rules", title: "학기 규정" },
   { id: "terms", title: "용어와 판정" },
   { id: "auto", title: "자동 설계" },
   { id: "track", title: "트랙 비교" },
@@ -542,9 +544,28 @@ export function Basis() {
               ],
               ["제2트랙", `선택하면 두 트랙에 같은 전공 기준을 각각 적용. 선택 전에는 제2트랙 전공 ${SPECS[0]!.major.total}학점을 미충족으로 계산`],
               ["선택필수교양 분야", SPECS[0]!.liberalAreas.join(", ")],
-              ["학기당 신청 한도", `한 학기에 ${cap}학점까지 배정. 한도가 늘어나는 경우는 반영하지 않음`],
+              ["학기당 신청 한도", `한 학기에 ${cap}학점까지 배정. 성적우수나 이월로 늘어난 학기는 학업계획에서 학기마다 한도를 바꿔 계산`],
               ...SPECS.filter((spec) => spec.note).map((spec): [string, string] => [spec.version, noteOf(spec)]),
               ["계산하지 않는 요건", "비교과 포인트, 트랙별 졸업요건(졸업작품 등)"],
+            ]}
+          />
+        </Section>
+
+        <Section id="rules" meta="2026-12-29 확인">
+          <Grid
+            caption="학기 일정에 걸리는 학교 규정과 근거"
+            head={["규정", "내용", "근거"]}
+            className="bs-rules"
+            stack
+            labels={false}
+            rows={RULES.map((rule) => [rule.topic, rule.text, <Out href={rule.url}>{rule.source}</Out>])}
+          />
+          <Defs
+            items={[
+              ["규정에 걸리는 일정", "저장은 막지 않고 학기 일정에 알림으로 표시. 예외 허가는 학교에서 확인"],
+              ["성적과 이월", "성적 자료를 받지 않아 한도를 늘릴 수 있는지는 학생이 판단"],
+              ["교환학생 학기", "본교 과목을 배정하지 않고 인정 예정 학점만 계산. 과목별 인정은 학교 승인에 따름"],
+              ["인정 예정 학점", "교환학생과 학점교류에서 받을 것으로 잡아 둔 학점. 일반선택으로 세며 전공이나 교양으로 인정받은 과목은 직접 입력"],
             ]}
           />
         </Section>
@@ -692,8 +713,8 @@ export function Basis() {
               ["두 트랙 교육과정에 이름이 같은 과목은 상호 인정 과목", "상호 인정 과목 목록 자료 없음"],
               ["두 트랙에 모두 있는 과목은 한 트랙에만 인정", "중복 인정 불가 (학사운영팀 2026-09-10 공지)"],
               ["일반선택은 과목을 정하지 않고 자유 선택 학점으로 계산", "졸업학점에 필요한 학점만 알리고 과목은 학생이 선택"],
-              ["휴학이 없으면 입학년도 1학기부터 한 학기씩 이어짐", "휴학한 경우 「내 정보」에서 지금 학기의 연도와 학기를 수정"],
-              ["지난 학기의 과목은 개설 학기를 확인하지 않음", "휴학이 끼면 지난 학기의 연도와 학기를 알 수 없음"],
+              ["휴학을 넣지 않으면 입학년도 1학기부터 한 학기씩 이어짐", "휴학은 학업계획의 「학기 일정」에서 추가. 엇학기는 「내 정보」에서 지금 학기의 실제 연도와 학기를 선택"],
+              ["지난 학기의 과목은 개설 학기를 확인하지 않음", "이미 이수한 기록이라 다시 판정하지 않음"],
             ]}
           />
         </Section>
@@ -822,8 +843,9 @@ export function Basis() {
             <li>비교과 포인트</li>
             <li>트랙별 졸업요건 (졸업작품 등)</li>
             <li>선수과목과 과목별 수강 제한</li>
-            <li>앞으로의 휴학 계획과 편입 인정학점</li>
-            <li>학기당 신청 한도가 늘어나는 경우와 계절학기</li>
+            <li>편입 인정학점</li>
+            <li>계절학기에 실제로 열리는 과목</li>
+            <li>평점으로 정해지는 신청 한도와 조기졸업 자격</li>
             <li>시간표 겹침 (요일과 교시)</li>
           </ul>
         </Section>

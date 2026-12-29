@@ -78,7 +78,7 @@
   color: var(--ink);
 }
 /* 이름과 내용 두 칸 표: 이름을 굵게. 머리 줄은 뜻이 뻔해서 화면 낭독기에만 읽어 준다 */
-.bs :is(.bs-def, .bs-data, .bs-ask, .bs-steps, .bs-groups, .bs-cover__tbl) tbody th {
+.bs :is(.bs-def, .bs-data, .bs-rules, .bs-ask, .bs-steps, .bs-groups, .bs-cover__tbl) tbody th {
   font-weight: 700;
 }
 .bs-def:not(.bs-def--wide) thead,
@@ -108,6 +108,12 @@
 }
 .bs-ask td:last-child {
   width: 40%;
+}
+.bs-rules tbody th {
+  width: 22%;
+}
+.bs-rules td:last-child {
+  width: 34%;
 }
 .bs-steps th {
   white-space: nowrap;

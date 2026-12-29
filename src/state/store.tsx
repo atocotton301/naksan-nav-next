@@ -209,7 +209,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const { student, courses, byId } = catalog;
     const { plans } = saved;
     const view = planView({ student, byId, plans, current: saved.current, anchor: saved.anchor });
-    const { labelOf, calOf, capOf, limitOf, loadOf, mainOf, seasonOf, settled } = view;
+    const { labelOf, calOf, capOf, limitOf, loadOf, mainOf, coursesOf, seasonOf, settled } = view;
 
     const placedAt = (courseId: string) => plans.findIndex((p) => p.courseIds.includes(courseId));
     const seasonLoad = (semester: number) => sum(seasonOf(semester)) + (plans[semester]?.season?.free ?? 0);
@@ -278,6 +278,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       switchContext: (start, light) => ({
         student,
         taken: settled(start),
+        done: plans.slice(0, start).reduce((acc, _, i) => acc + coursesOf(i).length, 0),
         startCourses: isAbroad(plans[start]) ? [] : mainOf(start),
         extraCourses: saved.extraCourses,
         start,
