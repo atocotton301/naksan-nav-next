@@ -172,6 +172,8 @@ export function readActivities(raw: string): SchoolActivities | { why: string } 
 
 /** 이수 내역과 함께 받은 것 가운데 조기졸업 조건을 확인할 때 쓰는 값 */
 export type StudyRecord = Pick<SchoolRecords, "gpa" | "failed" | "admission">;
+/** 신입학인지. 조기졸업은 신입학한 학생만 신청한다 */
+export const isFreshman = (admission: string) => /신입/.test(admission);
 /** at은 옮긴 날 */
 export interface SchoolKept {
   points?: Points & { at: string };

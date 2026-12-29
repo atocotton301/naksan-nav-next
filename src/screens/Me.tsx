@@ -17,6 +17,7 @@ import { Swatch, TableView } from "../ui/charts";
 import { Icon } from "../ui/icons";
 import { Button, CatTag, Empty, Note, Panel } from "../ui/kit";
 import { TrackPicker } from "../ui/TrackPicker";
+import { dropPaste } from "./PastImport";
 import { SchoolBox } from "./school-box";
 import { InterestPicker, TermPair } from "./Setup";
 
@@ -68,6 +69,7 @@ export function Me() {
     clearReceived();
     clearFolio();
     resetCalendar();
+    dropPaste();
     reset();
   };
   const { saved, student } = app;

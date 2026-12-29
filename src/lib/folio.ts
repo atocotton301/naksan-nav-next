@@ -135,6 +135,7 @@ export const restoreFolio = (item: FolioItem): string | null => commit([item, ..
 /** 내 정보의 「자료 지우기」가 부른다 */
 export function clearFolio() {
   leftDraft.now = null;
+  waiting = null;
   commit([]);
 }
 

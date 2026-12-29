@@ -59,6 +59,7 @@ export function Calendar() {
   const [months, setMonths] = useState(STEP);
   const [said, setSaid] = useState<{ bad?: boolean; text: string } | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const acts = useRef<HTMLDivElement>(null);
 
   const ahead = all ? list.filter((e) => e.to >= today) : upcoming(list, today);
   const first = today.slice(0, 7);
@@ -99,8 +100,8 @@ export function Calendar() {
         }
       >
         {groups.length === 0 ? (
-          <Empty title={ahead.length > 0 ? "가까운 일정 없음" : "담긴 일정이 끝났습니다"}>
-            {ahead.length === 0 && (
+          <Empty title={ahead.length > 0 ? "가까운 일정 없음" : last >= today ? "내 일정 없음" : "담긴 일정이 끝났습니다"}>
+            {last < today && (
               <a className="btn" href={SYSTEMS.calendar.url} target="_blank" rel="noreferrer">
                 학교 학사일정
                 <Icon name="external" />
@@ -147,9 +148,9 @@ export function Calendar() {
               <dd>{dayText(last).replace(/ \d+일$/, "")}까지</dd>
             </div>
           </dl>
-          <p className="cal-how">{SCHOOL.calendar ? "하루에 한 번 학교에서 새로 받아 맞춥니다. 받은 파일로 바로 맞출 수도 있습니다." : "학교 홈페이지의 「ICS 다운로드」로 받은 파일을 고르면 바뀐 일정만 고칩니다."}</p>
+          <p className="cal-how">{cal.missed ? "학교에서 새로 받지 못했습니다. 확인한 날의 일정을 보입니다." : SCHOOL.calendar ? "하루에 한 번 학교에서 새로 받아 맞춥니다. 받은 파일로 바로 맞출 수도 있습니다." : "학교 홈페이지의 「ICS 다운로드」로 받은 파일을 고르면 바뀐 일정만 고칩니다."}</p>
           <input ref={file} type="file" accept=".ics,text/calendar" hidden onChange={(e) => void pick(e)} />
-          <div className="cal-btns">
+          <div className="cal-btns" ref={acts}>
             <Button icon="calendar" onClick={() => file.current?.click()}>
               학교 파일로 맞추기
             </Button>
@@ -159,6 +160,8 @@ export function Calendar() {
                 onClick={() => {
                   resetCalendar();
                   setSaid({ text: "앱에 담긴 일정으로 되돌렸습니다." });
+                  // 누른 단추가 없어지므로 초점을 옆 단추로 옮긴다
+                  acts.current?.querySelector("button")?.focus();
                 }}
               >
                 되돌리기

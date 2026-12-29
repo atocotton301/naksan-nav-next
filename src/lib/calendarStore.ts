@@ -60,16 +60,26 @@ export function resetCalendar() {
   tell();
 }
 
+const listen = (fn: () => void) => {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+};
+
 let asked = false;
-export function useCalendar(): SchoolCalendar & { own: boolean } {
-  const cal = useSyncExternalStore((fn) => {
-    listeners.add(fn);
-    return () => listeners.delete(fn);
-  }, snapshot);
+/** 학교 주소에서 새로 받지 못했는지 */
+let missed = false;
+export function useCalendar(): SchoolCalendar & { own: boolean; missed: boolean } {
+  const cal = useSyncExternalStore(listen, snapshot);
+  const failed = useSyncExternalStore(listen, () => missed);
   useEffect(() => {
     if (asked || !SCHOOL.calendar || cal.checked >= todayOf()) return;
     asked = true;
-    void getSchool("calendar").then((got) => "text" in got && syncCalendar(got.text, true));
+    void getSchool("calendar").then((got) => {
+      missed = "why" in ("text" in got ? syncCalendar(got.text, true) : got);
+      // 받지 못했으면 다음에 화면을 열 때 다시 부른다
+      asked = !missed;
+      if (missed) listeners.forEach((fn) => fn());
+    });
   }, [cal.checked]);
-  return { ...cal, own: cal !== BUILT_IN };
+  return { ...cal, own: cal !== BUILT_IN, missed: failed };
 }

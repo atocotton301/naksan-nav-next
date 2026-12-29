@@ -10,6 +10,7 @@ import { catTotals, creditSplit, TERM_STATE_LABEL, type TermDatum } from "../lib
 import { loadSolver, resetSolver } from "../lib/highsSolver";
 import { REQ, requirementVersion } from "../lib/requirements";
 import { AWAY_LABEL, cutByEarly, EARLY_AT, isAbroad } from "../lib/termPlan";
+import { isFreshman } from "../lib/schoolLink";
 import { EARLY_SEASONS, seasonCount } from "../lib/termRules";
 import { calIndex, REGULAR, useApp, type App } from "../state/store";
 import { CatLegend, CumulativeLine, SemesterBars, SemesterTable, TableView, YearBar } from "../ui/charts";
@@ -76,11 +77,13 @@ function verdictOf(app: App, view: DesignView, early: boolean): { tone: "ok" | "
     if (early && view.longer) return { tone: "bad", title: "7학기 조기졸업 불가", sub: extra > 0 ? `초과학기 ${extra}학기 필요 · 졸업 예정 ${gradOf(end)}` : `${until}까지 다니면 ${gradOf(end)} 졸업 가능` };
     if (early) {
       const seasons = seasonCount(view.after.plans);
-      const { gpa, failed } = app.saved.school?.record ?? {};
+      const { gpa, failed, admission } = app.saved.school?.record ?? {};
       if (seasons > EARLY_SEASONS) return { tone: "bad", title: "7학기 조기졸업 불가", sub: `계절학기 ${seasons}회 · ${EARLY_SEASONS}회까지만 신청 가능` };
       if (failed) return { tone: "bad", title: "7학기 조기졸업 불가", sub: "F나 Non-pass 이력 있음" };
-      const grade = gpa === undefined ? "성적 조건은 직접 확인" : gpa >= 4 ? `지금 평점 ${gpa}` : `지금 평점 ${gpa}, 4.0 이상 필요`;
-      return { tone: "ok", title: `${gradOf(end)} 조기졸업 가능`, sub: `7학기 안에 교과 졸업요건 충족 · ${grade}` };
+      if (admission && !isFreshman(admission)) return { tone: "bad", title: "7학기 조기졸업 불가", sub: `${admission} · 신입학한 학생만 신청 가능` };
+      // 평점은 남은 학기에 오를 수 있어서 불가라고 하지 않고 모자란 것을 앞에 적는다
+      if (gpa !== undefined && gpa < 4) return { tone: "bad", title: "평점 4.0 이상 필요", sub: `지금 평점 ${gpa} · 교과 졸업요건은 7학기 안에 충족` };
+      return { tone: "ok", title: `${gradOf(end)} 조기졸업 가능`, sub: `7학기 안에 교과 졸업요건 충족 · ${gpa === undefined ? "성적 조건은 직접 확인" : `지금 평점 ${gpa}`}` };
     }
     if (extra > 0) return { tone: "bad", title: `초과학기 ${extra}학기 필요`, sub: `졸업 예정 ${gradOf(end)}` };
     return { tone: "ok", title: `${gradOf(end)} 졸업 가능`, sub: placed === 0 && freeCredits === 0 ? "추가 배정 과목 없음" : `${until}까지 교과 졸업요건 충족` };

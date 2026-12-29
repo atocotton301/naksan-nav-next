@@ -9,7 +9,7 @@ import { requirementItems, TERM_STATE_LABEL, verdictCounts } from "../lib/chartD
 import { planView, REGULAR, type PlanView } from "../lib/planView";
 import { AWAY_LABEL, cutByEarly, EARLY_AT, emptyTerm, idsOf, isAbroad, isFilled, isOwn, PLACE_MAX, REST_KINDS, REST_LABEL, REST_MAX, restParts, SEASON_MAX, seasonName, type Away, type AwayKind, type Rest, type RestKind, type SemesterPlan, withEarly } from "../lib/termPlan";
 import { REQ } from "../lib/requirements";
-import type { SchoolKept } from "../lib/schoolLink";
+import { isFreshman, type SchoolKept } from "../lib/schoolLink";
 import { AWAY_MAX, EARLY_SEASONS, RULES, scheduleIssues, seasonCount, type Issue } from "../lib/termRules";
 import { calFrom, calIndex, MAX_EXTRA, upcomingCalendar, type App } from "../state/store";
 import { TableView } from "../ui/charts";
@@ -449,7 +449,7 @@ function EarlyChecks({ view, school }: { view: PlanView; school?: SchoolKept }) 
   const rows: { name: string; ok?: boolean; text: string }[] = [
     { name: "교과 졸업요건", ok: lack === 0, text: lack === 0 ? `${view.labelOf(EARLY_AT)}까지 충족` : `미충족 ${lack}건` },
     { name: `계절학기 ${EARLY_SEASONS}회 이내`, ok: seasons <= EARLY_SEASONS, text: `${seasons}회` },
-    { name: "신입학", ...(admission ? { ok: /신입/.test(admission), text: admission } : check) },
+    { name: "신입학", ...(admission ? { ok: isFreshman(admission), text: admission } : check) },
     { name: "전체 평점 4.0 이상", ...(gpa !== undefined ? { ok: gpa >= 4, text: `지금 ${gpa}` } : check) },
     { name: "F와 Non-pass 없음", ...(failed !== undefined ? { ok: !failed, text: failed ? "있음" : "없음" } : check) },
     ...(REQ.extraPoints > 0 ? [{ name: "비교과 포인트", ...(have !== undefined ? { ok: have >= REQ.extraPoints, text: `지금 ${have} / ${REQ.extraPoints}` } : check) }] : []),

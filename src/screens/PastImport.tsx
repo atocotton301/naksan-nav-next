@@ -30,7 +30,9 @@ import { pastIsExample, SWAPPED } from "../ui/PastHint";
 import { CourseName } from "../ui/words";
 
 /** 다른 화면(학기 일정)에 다녀와도 붙여 넣은 글이 남게 한다. 저장하지 않으므로 새로 고치면 사라진다 */
-let kept: { who: string; text: string; record?: StudyRecord } = { who: "", text: "" };
+let kept = { who: "", text: "" };
+/** 자료 지우기에서 부른다. 한 기기를 이어 쓰는 다른 학생에게 남기지 않는다 */
+export const dropPaste = () => void (kept = { who: "", text: "" });
 
 /** 과목 줄 하나를 어떻게 담을지. 첫 값은 읽은 그대로이고 학생이 고친다 */
 interface Pick {
@@ -114,8 +116,7 @@ export function PastImport() {
   const uid = useId();
 
   const write = (next: string) => {
-    // 받은 표를 고쳐도 함께 받은 평점은 그대로 둔다. 글을 비우면 버린다
-    kept = { who: saved.studentId, text: next, record: next.trim() ? kept.record : undefined };
+    kept = { who: saved.studentId, text: next };
     setText(next);
     setError("");
   };
@@ -150,6 +151,8 @@ export function PastImport() {
   /** 학교와 이어져 있으면 이수 내역을 받아 붙여 넣은 표와 똑같이 읽는다 */
   const [busy, setBusy] = useState(false);
   const [login, setLogin] = useState(false);
+  /** 이수 내역과 함께 받아 저장한 평점과 F 여부, 입학 구분 */
+  const [record, setRecord] = useState<StudyRecord | null>(null);
   const fetchNow = async () => {
     setBusy(true);
     setLogin(false);
@@ -164,7 +167,10 @@ export function PastImport() {
     if (!("courses" in data)) return;
     const table = recordsTable(data);
     write(table);
-    kept.record = { gpa: data.gpa, failed: data.failed, admission: data.admission };
+    // 담을 과목이 없어도 새 평점은 남아야 하므로 과목을 담기 전에 저장한다
+    const next = { gpa: data.gpa, failed: data.failed, admission: data.admission };
+    app.setRecord(next);
+    setRecord(next);
     find(table);
   };
   const paste = async () => {
@@ -266,9 +272,8 @@ export function PastImport() {
     setJob(null);
     setDone({ added, skipped: job.want - added });
     setSay(`과목 ${added}개를 담았습니다.`);
-    if (kept.record) app.setRecord(kept.record);
     setResult(null);
-    kept = { who: "", text: "" };
+    dropPaste();
     setText("");
   }, [job, app]);
 
@@ -324,6 +329,7 @@ export function PastImport() {
               className="pi-form"
               onSubmit={(e) => {
                 e.preventDefault();
+                setRecord(null);
                 find();
               }}
             >
@@ -442,6 +448,7 @@ export function PastImport() {
             <Stat label="담을 학점" value={live.reduce((acc, x) => acc + x.credits, 0)} unit="학점" />
             <Stat label="고를 곳" value={todo} unit="곳" />
           </div>
+          {record && recordText(record) && <p className="text">내 정보에 저장: {recordText(record)}</p>}
           {lost.length > 0 && (
             <div className="confirm" role="group" aria-label="학기 맞추기">
               <b>맞는 학기가 없는 묶음 {lost.length}개</b>
@@ -555,6 +562,9 @@ export function PastImport() {
   );
 }
 
+/** 평점 4.12 · F 없음 · 신입학 */
+const recordText = ({ gpa, failed, admission }: StudyRecord) =>
+  [gpa !== undefined && `평점 ${gpa}`, failed !== undefined && (failed ? "F나 Non-pass 있음" : "F와 Non-pass 없음"), admission].filter(Boolean).join(" · ");
 /** 표에서 읽은 줄을 한 줄 글로 */
 const plain = (raw: string) => raw.split("\t").map((c) => c.trim()).filter(Boolean).join(" · ");
 

@@ -186,8 +186,8 @@ export function reachOf(view: PlanView, entryYear: number, hasTrack2: boolean, e
   if (/신입생, 편입생 수강신청|^입학식/.test(t)) return at === 0 ? mine("입학 학기") : other;
   const grade = /(\d)학년 수강신청/.exec(t);
   if (grade) return Number(grade[1]) === Math.min(4, Math.floor(at / 2) + 1) && !(at === 0 && term % 2 === 0) ? mine(`${view.labelOf(at)} 신청`) : other;
-  // 입학하는 학기에는 1차 정정이 끝난 뒤에 처음 신청한다
-  if (/수강신청\(1차\) 정정/.test(t) && at === 0) return other;
+  // 입학하는 학기에는 1차 정정이 끝난 뒤에 처음 신청하고 그 앞의 방학은 없다
+  if (/수강신청\(1차\) 정정|방학 종료/.test(t) && at === 0) return other;
   if (/트랙선택/.test(t)) return hasTrack2 ? other : mine("제2트랙 미선택");
   if (/다전공|트랙변경|졸업/.test(t)) return other;
   return { reach: "all" };
