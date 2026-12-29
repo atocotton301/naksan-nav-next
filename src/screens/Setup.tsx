@@ -74,6 +74,8 @@ export function TermPair({
   cals: number[];
   onCal: (cal: Calendar) => void;
 }) {
+  /** 1학기 과정을 2학기에 다니거나 그 반대인 엇학기 */
+  const isOff = (index: number) => index % 2 !== current % 2;
   return (
     <div className="pair">
       <select aria-label="지금 학년과 학기" value={current} onChange={(e) => onCurrent(Number(e.target.value))}>
@@ -88,7 +90,7 @@ export function TermPair({
           const c = calFrom(index);
           return (
             <option key={index} value={index}>
-              {c.year}년 {c.term}학기
+              {c.year}년 {c.term}학기{isOff(index) ? " (엇학기)" : ""}
             </option>
           );
         })}
