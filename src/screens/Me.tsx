@@ -7,6 +7,7 @@ import { go } from "../App";
 import { buildCatalog, sharedTrack2Courses } from "../data/curriculum";
 import { MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
 import { requirementVersion } from "../lib/requirements";
+import { clearFolio } from "../lib/folio";
 import { clearReceived } from "../lib/share";
 import { clearTalk, dropTalk } from "../lib/talk";
 import { idsOf, looseOf } from "../lib/termPlan";
@@ -63,6 +64,7 @@ export function Me() {
     const why = onlyHere ? dropTalk() : await clearTalk();
     if (why) return setWiping({ busy: false, why });
     clearReceived();
+    clearFolio();
     reset();
   };
   const { saved, student } = app;

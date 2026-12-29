@@ -5,7 +5,8 @@ import type { PlanView } from "../lib/planView";
 import { REGULAR } from "../lib/planView";
 import type { AreaKey, Road, RoadBar } from "../lib/roadmapData";
 import { closeness, decodeShare, encodeShare, entryText as entryName, pairRoads, roadOfShare, viewOfShare, type RoadPair, type SharedRoadmap } from "../lib/share";
-import { clean, privateText } from "../lib/talk";
+import { privateText } from "../lib/talk";
+import { clean } from "../lib/text";
 import { trackOf, type App } from "../state/store";
 import type { Category, Course, Student, TrackRef } from "../types";
 

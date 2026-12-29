@@ -304,6 +304,20 @@ svg {
   font-weight: 700;
   color: var(--white);
 }
+/* 일곱 번째 메뉴는 넉넉한 폭에서만 둔다. 다른 폭에서는 내 정보와 커뮤니티의 탭으로 간다 */
+@media (max-width: 1239px) {
+  .gnb__wide.gnb__wide {
+    display: none;
+  }
+}
+.me-tabs {
+  max-width: 420px;
+}
+@media (max-width: 719px) {
+  .me-tabs {
+    max-width: none;
+  }
+}
 .hd__side {
   grid-column: 3;
   display: flex;

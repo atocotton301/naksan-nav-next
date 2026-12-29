@@ -7,6 +7,7 @@ import { trackOf } from "../state/store";
 import type { Course, TrackRef } from "../types";
 import { decodeShare } from "./share";
 import { call, HAS_SERVER } from "./talkServer";
+import { clean, isObj, line, para } from "./text";
 
 export type Kind = "review" | "ask";
 export const KIND_LABEL: Record<Kind, string> = { review: "후기", ask: "질문" };
@@ -93,13 +94,6 @@ export function courseGroups(room: Room): { name: string; courses: { name: strin
 
 /* ───────── 올리기 전에 보는 것 ───────── */
 
-/** 보이지 않는 글자. 빈 제목으로 올라가거나 글의 방향을 뒤집거나 번호를 숨겨 적지 못하게 뺀다 (이모지를 잇는 200D는 둔다) */
-const HIDDEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0]/g;
-export const clean = (text: string) => text.replace(HIDDEN, "");
-const clip = (text: string, max: number) => [...text].slice(0, max).join("");
-const line = (text: string, max: number) => clip(clean(text).replace(/\s+/g, " ").trim(), max);
-const para = (text: string, max: number) => clip(clean(text).replace(/\r/g, "").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim(), max);
-
 /** 연락처나 학번처럼 보이는 글자. 있으면 무엇인지 돌려준다. 옛 사파리가 읽지 못하는 뒤돌아보기는 쓰지 않는다 */
 export function privateText(text: string): string | null {
   const t = clean(text.normalize("NFKC"));
@@ -137,7 +131,6 @@ interface Data {
 }
 const EMPTY: Data = { me: "", nick: "", posts: [], replies: [], likes: [] };
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isId = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 200;
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 

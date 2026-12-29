@@ -11,6 +11,7 @@ import type { Category, Course, Student, TrackRef } from "../types";
 import { CatLegend, CumulativeLine, Gauge, LoadBar, Meters, SemesterBars, SemesterTable, TableView } from "../ui/charts";
 import { Icon } from "../ui/icons";
 import { Button, CatTag, countsAs, Empty, Judge, Note, Notes, OfficeNote, Panel, reqRows, ReqTable, useNarrow } from "../ui/kit";
+import { PastHint } from "../ui/PastHint";
 
 /** 채울 과목은 이만큼까지만 보인다 */
 const MAX_FILL = 6;
@@ -146,6 +147,7 @@ export function Home() {
 
   return (
     <>
+      <PastHint at="home" />
       <Panel title="졸업 이수 현황" meta={`${version} 기준`} className="hm-sum">
         <div className="hm-sum__body">
           <Gauge split={split} />

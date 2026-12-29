@@ -5,8 +5,10 @@ import { studentFacts, TERM_STATE_LABEL } from "./lib/chartData";
 import { AutoPlan } from "./screens/AutoPlan";
 import { Basis } from "./screens/Basis";
 import { Compare } from "./screens/Compare";
+import { Folio } from "./screens/Folio";
 import { Home } from "./screens/Home";
 import { Me } from "./screens/Me";
+import { PastImport } from "./screens/PastImport";
 import { Road } from "./screens/Road";
 import { SharedOnly } from "./screens/Peers";
 import { Talk } from "./screens/Talk";
@@ -21,17 +23,23 @@ import { PAGE_SLOT } from "./ui/kit";
 import { CourseName } from "./ui/words";
 import { TermDialog } from "./ui/TermDialog";
 
-export type Route = "home" | "road" | "plan" | "auto" | "compare" | "talk" | "me" | "basis";
+export type Route = "home" | "road" | "plan" | "auto" | "compare" | "talk" | "folio" | "me" | "import" | "basis";
 
-/** icon은 [보통, 고른 칸]이고 폰의 아래 메뉴에서만 보인다. icon이 없는 쪽은 메뉴에 넣지 않는다. 내 정보는 머리의 사람 칩으로, 계산 근거는 바닥의 링크로 간다 */
-const ROUTES: { id: Route; label: string; short?: string; icon?: [IconName, IconName] }[] = [
+/**
+ * icon은 [보통, 고른 칸]이고 폰의 아래 메뉴에서만 보인다. icon이 없는 쪽은 메뉴에 넣지 않는다.
+ * 내 정보는 머리의 사람 칩으로, 지난 학기 담기는 학업계획에서, 계산 근거는 바닥의 링크로 간다.
+ * wide는 넓은 화면의 메뉴에만 둔다. 폰에서는 내 정보와 커뮤니티에서 간다.
+ */
+const ROUTES: { id: Route; label: string; short?: string; icon?: [IconName, IconName]; wide?: boolean }[] = [
   { id: "home", label: "학업 현황", short: "현황", icon: ["donut", "donutOn"] },
   { id: "road", label: "로드맵", icon: ["map", "mapOn"] },
   { id: "plan", label: "학업계획", short: "계획", icon: ["plan", "planOn"] },
   { id: "auto", label: "자동 설계", icon: ["route", "routeOn"] },
   { id: "compare", label: "트랙 비교", icon: ["compare", "compareOn"] },
   { id: "talk", label: "커뮤니티", icon: ["chat", "chatOn"] },
+  { id: "folio", label: "포트폴리오", icon: ["folio", "folioOn"], wide: true },
   { id: "me", label: "내 정보" },
+  { id: "import", label: "지난 학기 담기" },
   { id: "basis", label: "계산 근거" },
 ];
 const labelOfRoute = (route: Route) => ROUTES.find((r) => r.id === route)!.label;
@@ -124,7 +132,7 @@ function Frame({
               {ROUTES.map(
                 (r) =>
                   r.icon && (
-                    <a key={r.id} href={`#/${r.id}`} data-guide={r.id} aria-current={r.id === route ? "page" : undefined}>
+                    <a key={r.id} href={`#/${r.id}`} data-guide={r.id} className={r.wide ? "gnb__wide" : undefined} aria-current={r.id === route ? "page" : undefined}>
                       <Icon name={r.icon[r.id === route ? 1 : 0]} />
                       {r.short ? (
                         <>
@@ -324,7 +332,19 @@ function Shell() {
       {route === "auto" && <AutoPlan />}
       {route === "compare" && <Compare />}
       {route === "talk" && <Talk />}
+      {(route === "me" || route === "folio") && (
+        <nav className="tabs me-tabs noprint" aria-label="내 정보">
+          <a href="#/me" aria-current={route === "me" ? "page" : undefined}>
+            내 정보
+          </a>
+          <a href="#/folio" aria-current={route === "folio" ? "page" : undefined}>
+            포트폴리오
+          </a>
+        </nav>
+      )}
+      {route === "folio" && <Folio />}
       {route === "me" && <Me />}
+      {route === "import" && <PastImport />}
       {route === "basis" && <Basis />}
       {guide !== null && term === null && (
         <Guide

@@ -38,7 +38,8 @@ export function Term({
   onAlert: (alert: { courseId: string; text: string } | null) => void;
   /** 과목을 빼거나 옮긴 뒤 읽어 줄 글 */
   onMoved: (text: string) => void;
-  onPick: (opener: HTMLElement) => void;
+  /** season이면 그 학기 뒤의 계절학기에 담는다 */
+  onPick: (opener: HTMLElement, season?: boolean) => void;
 }) {
   const rows = useRef<HTMLUListElement>(null);
   const addBtn = useRef<HTMLButtonElement>(null);

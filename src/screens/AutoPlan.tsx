@@ -13,6 +13,7 @@ import { calIndex, REGULAR, useApp, type App } from "../state/store";
 import { CatLegend, CumulativeLine, SemesterBars, SemesterTable, TableView, YearBar } from "../ui/charts";
 import { Icon } from "../ui/icons";
 import { Board, Button, CourseRow, Empty, Note, Notes, OfficeNote, Panel, Seg, SemBox, useNarrow, YearCol } from "../ui/kit";
+import { PastHint } from "../ui/PastHint";
 import { LeadFigure, ReqCompareTable, ReqFigure } from "./autoplan-charts";
 import { CAUSE, changeOf, designView, reasonText, type DesignView } from "./autoplan-data";
 
@@ -383,6 +384,7 @@ function Designer() {
 
   return (
     <>
+      <PastHint at="auto" />
       <Panel
         title="설계 조건"
         level="sub"

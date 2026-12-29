@@ -10,9 +10,11 @@ import { MAX_EXTRA, useApp } from "../state/store";
 import { CatLegend, CumulativeLine, SemesterBars, SemesterTable, StateKey, Swatch, TableView, YearBar } from "../ui/charts";
 import { Icon } from "../ui/icons";
 import { Board, Button, Note, Notes, PageTools, Panel, reqRows, ReqTable, Seg, Stat, useNarrow, YearCol } from "../ui/kit";
+import { PastHint } from "../ui/PastHint";
 import { Ring } from "./roadmap-bits";
 import { ReqMeters, Sheet, Term } from "./roadmap-board";
 import { Picker } from "./roadmap-picker";
+import { Schedule } from "./term-schedule";
 
 const REQ_PANEL = "rm-req";
 const CLEAR_BOX = "rm-clear";
@@ -22,7 +24,8 @@ export function Roadmap() {
   const app = useApp();
   const { saved, student, labelOf } = app;
   const narrow = useNarrow();
-  const [pick, setPick] = useState<number | null>(null);
+  /** 과목 담기 창을 연 학기. season이면 그 학기 뒤의 계절학기다 */
+  const [pick, setPick] = useState<{ index: number; season: boolean } | null>(null);
   const [editing, setEditing] = useState(false);
   /** 보드에 보일 학기. all 전체, rest 지금 학기부터 (인쇄용 표는 늘 전체다) */
   const [scope, setScope] = useState<"all" | "rest">("all");
@@ -94,7 +97,7 @@ export function Roadmap() {
     setAlert(null);
   };
 
-  const picking = pick !== null ? terms[pick] : undefined;
+  const picking = pick ? terms[pick.index] : undefined;
 
   return (
     <>
@@ -196,6 +199,8 @@ export function Roadmap() {
         )}
       </p>
 
+      <PastHint at="plan" />
+
       <section className="panel rm-sum" aria-labelledby={SUM_NAME}>
         <div className="rm-sum__top">
           <Ring split={split} />
@@ -274,6 +279,8 @@ export function Roadmap() {
         </Panel>
       )}
 
+      <Schedule app={app} />
+
       <Panel
         title="학기별 과목 배치"
         meta={`과목 ${courseCount}개 · 자유 선택 ${freeTotal}학점`}
@@ -312,10 +319,10 @@ export function Roadmap() {
                   alert={alert}
                   onAlert={setAlert}
                   onMoved={setMoved}
-                  onPick={(el) => {
+                  onPick={(el, season = false) => {
                     opener.current = el;
                     setAlert(null);
-                    setPick(t.index);
+                    setPick({ index: t.index, season });
                   }}
                 />
               ))}
@@ -356,7 +363,7 @@ export function Roadmap() {
 
       <Notes items={["개설 학기는 2026학년도와 같다고 보고 계산합니다.", "선수과목 자료가 없어 권장 학년만 표시합니다."]} />
 
-      {picking && <Picker key={picking.index} app={app} term={picking} onClose={closePick} />}
+      {pick && picking && <Picker key={`${pick.index}${pick.season}`} app={app} term={picking} season={pick.season} onClose={closePick} />}
     </>
   );
 }

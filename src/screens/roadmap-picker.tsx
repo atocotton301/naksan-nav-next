@@ -25,7 +25,8 @@ const inScope = (c: Course, scope: Scope) =>
   (scope === "lib" && (c.category === "필수교양" || c.category === "선택필수교양")) ||
   (scope === "gen" && c.category === "일반선택");
 
-export function Picker({ app, term, onClose }: { app: App; term: TermDatum; onClose: () => void }) {
+export function Picker({ app, term, season, onClose }: { app: App; term: TermDatum; season: boolean; onClose: () => void }) {
+  void season;
   const { saved, courses, byId, student } = app;
   const narrow = useNarrow();
   const [query, setQuery] = useState("");
