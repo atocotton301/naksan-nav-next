@@ -148,7 +148,7 @@ export function Calendar() {
             </div>
           </dl>
           <p className="cal-how">{SCHOOL.calendar ? "하루에 한 번 학교에서 새로 받아 맞춥니다. 받은 파일로 바로 맞출 수도 있습니다." : "학교 홈페이지의 「ICS 다운로드」로 받은 파일을 고르면 바뀐 일정만 고칩니다."}</p>
-          <input ref={file} type="file" accept=".ics,text/calendar" className="sr" tabIndex={-1} aria-hidden="true" onChange={(e) => void pick(e)} />
+          <input ref={file} type="file" accept=".ics,text/calendar" hidden onChange={(e) => void pick(e)} />
           <div className="cal-btns">
             <Button icon="calendar" onClick={() => file.current?.click()}>
               학교 파일로 맞추기
