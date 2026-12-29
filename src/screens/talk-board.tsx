@@ -14,12 +14,13 @@ export function Board({
   posts,
   shown,
   empty,
+  filtered = false,
   talk,
   tools,
   side,
   start = false,
   onWrite,
-  onPosted,
+  onAll,
 }: {
   place: Place;
   /** 트랙 창구일 때만 */
@@ -31,6 +32,8 @@ export function Board({
   shown: Post[];
   /** 거른 글이 없을 때의 제목 */
   empty: string;
+  /** 고르기 칸으로 거르고 있는지. 글이 없으면 조건을 푸는 단추를 둔다 */
+  filtered?: boolean;
   talk: TalkView;
   tools: ReactNode;
   /** 곁의 판. 거기서 거르면 toList로 목록의 처음을 보인다 */
@@ -39,8 +42,8 @@ export function Board({
   start?: boolean;
   /** 글쓰기를 눌러 창을 열기 전에 */
   onWrite?: () => void;
-  /** 올린 글이 보이게 거른 것을 푼다 */
-  onPosted: () => void;
+  /** 거른 것을 모두 푼다. 글을 올린 뒤에도 불러 그 글이 보이게 한다 */
+  onAll: () => void;
 }) {
   /** 펼친 글. 하나를 펼쳐도 다른 글을 접지 않는다 (위의 글이 접히면 누른 글이 화면 밖으로 밀린다) */
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
@@ -120,7 +123,20 @@ export function Board({
           {said}
         </p>
         {shown.length === 0 ? (
-          <Empty title={empty} />
+          <Empty title={filtered ? "조건에 맞는 글 없음" : empty}>
+            {filtered && (
+              <Button
+                variant="soft"
+                onClick={() => {
+                  // 버튼이 없어지므로 초점을 상태 문구로 옮긴다
+                  state.current?.focus({ preventScroll: true });
+                  onAll();
+                }}
+              >
+                전체 보기
+              </Button>
+            )}
+          </Empty>
         ) : (
           <ul className="tk-list">
             {shown.map((p) => (
@@ -152,7 +168,7 @@ export function Board({
           onClose={() => setWriting(false)}
           onPosted={(id) => {
             setWriting(false);
-            onPosted();
+            onAll();
             setOpen(new Set([id]));
             setFresh(id);
             setSaid(HAS_SERVER ? "글을 올렸습니다." : "글을 이 기기에 저장했습니다.");

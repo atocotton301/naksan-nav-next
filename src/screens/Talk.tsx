@@ -111,7 +111,7 @@ function TrackBoard({ room, posts, talk }: { room: Room; posts: Post[]; talk: Ta
         // 아직 쓰지 않은 글이면 보고 있던 종류와 과목으로 연다
         if (!draft.title && !draft.body) setDraft({ ...(kind !== "all" && { kind }), ...(picked && { kind: "review", course: picked }) });
       }}
-      onPosted={() => {
+      onAll={() => {
         setKind("all");
         setCourse("");
         setSort("new");

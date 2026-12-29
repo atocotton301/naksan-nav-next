@@ -342,6 +342,8 @@ function ReplyForm({ postId, join, onSaid }: { postId: string; /** 모집 중인
   const put = (text: string) => {
     replyDrafts.set(postId, { id: mine.current, body: text });
     setBody(text);
+    // 고치기 시작하면 이유를 거둔다
+    setWhy((now) => (now?.at === "body" ? null : now));
   };
   /** 올린 때. 「답글 올리기」를 두 번 누르면 두 번째는 빈 답글이라서 넘긴다 */
   const sent = useRef(0);
@@ -351,7 +353,7 @@ function ReplyForm({ postId, join, onSaid }: { postId: string; /** 모집 중인
     e.preventDefault();
     if (busy) return;
     if (!body && Date.now() - sent.current < 800) return;
-    const wrong = [{ at: "body" as const, text: problemOf("답글", body) }, { at: "nick" as const, text: problemOf("별명", nick) }].find((x) => x.text);
+    const wrong = [{ at: "body" as const, text: problemOf("답글을", body) }, { at: "nick" as const, text: problemOf("별명을", nick) }].find((x) => x.text);
     if (wrong?.text) {
       setWhy({ at: wrong.at, text: wrong.text });
       document.getElementById(`${id}-${wrong.at}`)?.focus();
@@ -362,7 +364,8 @@ function ReplyForm({ postId, join, onSaid }: { postId: string; /** 모집 중인
     const got = await addReply(mine.current, postId, { ...me, nick, body });
     setBusy(false);
     if ("why" in got) return setWhy({ at: "body", text: got.why });
-    replyDrafts.delete(postId);
+    // 올리는 사이 접었다 펴서 이어 쓴 것이 있으면 남긴다
+    if (replyDrafts.get(postId)?.body === body) replyDrafts.delete(postId);
     mine.current = newId();
     setBody("");
     sent.current = Date.now();
@@ -374,7 +377,9 @@ function ReplyForm({ postId, join, onSaid }: { postId: string; /** 모집 중인
   const fill = (role: string) => {
     if (busy) return;
     const rest = picked === undefined ? body : body.slice(joinText(picked).length);
-    put(`${joinText(role)} ${rest.trimStart()}`.slice(0, LIMIT.reply));
+    const text = `${joinText(role)} ${rest.trimStart()}`;
+    if (text.length > LIMIT.reply) return setWhy({ at: "body", text: `첫 문장을 넣으면 ${LIMIT.reply}자를 넘습니다. 답글을 줄인 뒤 누릅니다.` });
+    put(text);
     onSaid("");
     const box = document.getElementById(`${id}-body`) as HTMLTextAreaElement | null;
     // 채운 글이 칸에 들어간 뒤에 이어 쓸 자리로 간다

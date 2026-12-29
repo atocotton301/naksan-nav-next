@@ -1,4 +1,5 @@
-// 로드맵 공유 형식과 예시 로드맵, 트랙별 진출 분야 자료 점검. 실행: npm run check:share
+// 로드맵 공유 형식과 예시 로드맵, 트랙별 진출 분야 자료, 커뮤니티 서버의 트랙 목록 점검. 실행: npm run check:share
+import { readFileSync } from "node:fs";
 import { CAREERS } from "../src/data/careers";
 import { PEER_NONE } from "../src/data/peers";
 import { PEERS } from "../src/lib/peers";
@@ -51,6 +52,15 @@ for (const [id, c] of Object.entries(CAREERS)) {
   if (!c.careers.length || new Set(c.careers).size !== c.careers.length || new Set(c.certs).size !== c.certs.length) fail(`${id} 진출 분야가 비었거나 겹침`);
   if ([c.url, c.certUrl ?? c.url].some((url) => !url.startsWith("https://www.hansung.ac.kr/"))) fail(`${id} 학교 주소가 아님`);
 }
+// 서버에 없는 트랙의 학생은 커뮤니티에 글을 올리지 못한다
+const sql = readFileSync("server/talk.sql", "utf8");
+const served = new Set([.../function talk\.is_track[^]*?\$\$([^]*?)\$\$/.exec(sql)![1]!.matchAll(/'([^']+)'/g)].map((m) => m[1]!));
+for (const { track } of TRACKS) {
+  if (!served.delete(track.id)) fail(`server/talk.sql에 없는 트랙: ${track.id}`);
+  // 창구의 열쇠와 글의 id에 쓰는 글자가 이름에 있으면 다른 창구와 섞인다
+  if (/[+:<>"\s]/.test(track.id) || track.id.length > 40 || track.id === "all") fail(`창구의 이름으로 쓸 수 없는 트랙: ${track.id}`);
+}
+for (const id of served) fail(`server/talk.sql에만 있는 트랙: ${id}`);
 const noCareer = TRACKS.filter((r) => !(r.track.id in CAREERS)).map((r) => r.track.id);
 console.log(`예시 없는 트랙 ${Object.keys(PEER_NONE).length}개 · 진출 분야를 찾지 못한 트랙: ${noCareer.join(", ") || "없음"}`);
 console.log(`예시 ${PEERS.length}개 · 가장 긴 공유 주소 ${longest}자 · 문제 ${bad}건`);

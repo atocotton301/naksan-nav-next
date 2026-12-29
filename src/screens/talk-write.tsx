@@ -9,6 +9,7 @@ import {
   courseGroups,
   dayAfter,
   daysLeft,
+  doneDraft,
   KIND_LABEL,
   LIMIT,
   linkProblem,
@@ -118,7 +119,7 @@ export function WriteDialog({ place, room, onClose, onPosted }: { place: Place; 
     const got = await addPost(draft.id, input);
     setBusy(false);
     if ("why" in got) return setWrong({ all: got.why });
-    setDraft(null);
+    doneDraft(place, draft);
     onPosted(got.id);
   };
 
@@ -274,7 +275,7 @@ export function WriteDialog({ place, room, onClose, onPosted }: { place: Place; 
               <label className="check tk-check">
                 <span>
                   내 로드맵 첨부
-                  <small>{hasRoad ? "입학년도와 트랙, 학기별 과목이 담깁니다." : "담은 과목 없음"}</small>
+                  <small>{hasRoad ? "입학년도, 트랙, 학기별 과목, 휴학, 교환학생, 학점교류, 계절학기가 담깁니다. 질병휴학과 출산·육아휴학은 「휴학」으로 담깁니다." : "담은 과목 없음"}</small>
                 </span>
                 <input type="checkbox" checked={draft.road && hasRoad} disabled={!hasRoad} onChange={(e) => put({ road: e.target.checked })} />
               </label>

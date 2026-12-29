@@ -353,7 +353,7 @@ function problemsOf(d: FolioDraft, kind: FolioKind): Partial<Record<Field, strin
   const out: Partial<Record<Field, string>> = {};
   if (!line(d.title, 1)) out.title = `${ask.title}을 입력해야 저장할 수 있습니다.`;
   if (!d.year !== !d.month) out.when = "연도와 달을 함께 고릅니다.";
-  if (long) out.tags = `「${long}」을 ${FOLIO_LIMIT.tag}자까지 줄입니다.`;
+  if (long) out.tags = `「${long}」 글자 수를 ${FOLIO_LIMIT.tag}자까지 줄입니다.`;
   else if (tags.length > FOLIO_LIMIT.tags) out.tags = `${FOLIO_LIMIT.tags}개까지 저장할 수 있습니다.`;
   if (link && !safeLink(link, FOLIO_LIMIT.link))
     out.link = /^http:/i.test(link)

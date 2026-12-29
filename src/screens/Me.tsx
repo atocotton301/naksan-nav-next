@@ -7,7 +7,7 @@ import { go } from "../App";
 import { buildCatalog, sharedTrack2Courses } from "../data/curriculum";
 import { MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
 import { requirementVersion } from "../lib/requirements";
-import { clearFolio } from "../lib/folio";
+import { clearFolio, useFolio } from "../lib/folio";
 import { clearReceived } from "../lib/share";
 import { clearTalk, dropTalk } from "../lib/talk";
 import { idsOf, looseOf } from "../lib/termPlan";
@@ -68,6 +68,7 @@ export function Me() {
     reset();
   };
   const { saved, student } = app;
+  const folio = useFolio();
   const uid = useId();
   const ids = { track2: `${uid}-t2`, term: `${uid}-term`, tags: `${uid}-tags`, name: `${uid}-name` };
   const [pick, setPick] = useState<string | null>(null);
@@ -472,7 +473,7 @@ export function Me() {
       <Panel level="sub" title="자료 지우기" className="me-wipe">
         <ul className="notes">
           <li>
-            <b>지워지는 것</b> : 학번, 트랙, 관심 분야, 학업계획, 저장한 설계, 받은 로드맵, 커뮤니티에 쓴 글
+            <b>지워지는 것</b> : 학번, 트랙, 관심 분야, 학업계획, 저장한 설계, 받은 로드맵, 포트폴리오, 커뮤니티에 쓴 글
           </li>
           <li>
             <b>학번 · 제1트랙 변경</b> : 자료를 지운 뒤 시작 화면에서 다시 입력
@@ -481,6 +482,7 @@ export function Me() {
         {asking ? (
           <div className="confirm me-danger" role="group" aria-label="자료 지우기 확인">
             <b>모든 자료를 지웁니다. 되돌릴 수 없습니다.</b>
+            {folio.length > 0 && <p>포트폴리오 {folio.length}건도 지워집니다.</p>}
             {wiping.why && (
               <p className="error" role="alert">
                 커뮤니티에 올린 글을 지우지 못했습니다. {wiping.why} 이 기기의 자료만 먼저 지우면 올린 글은 더 지울 수 없습니다.

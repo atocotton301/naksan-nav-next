@@ -8,7 +8,7 @@ import type { Course, TrackRef } from "../types";
 import { readCard, type FolioCard } from "./folio";
 import { decodeShare } from "./share";
 import { call, HAS_SERVER } from "./talkServer";
-import { clean, isObj, line, para, safeLink } from "./text";
+import { bare, clean, isObj, line, para, safeLink } from "./text";
 
 export type Kind = "review" | "ask" | "team" | "work";
 export const KIND_LABEL: Record<Kind, string> = { review: "후기", ask: "질문", team: "팀원 모집", work: "포트폴리오" };
@@ -132,17 +132,33 @@ export const isOpen = (team: Team) => !team.closed && !isOver(team);
 
 /* ───────── 올리기 전에 보는 것 ───────── */
 
-const MAIL = /[\w.+-]+\s*@\s*[\w-]+/;
-/** 연락처나 학번처럼 보이는 글자. 있으면 무엇인지 돌려준다. 옛 사파리가 읽지 못하는 뒤돌아보기는 쓰지 않는다 */
-export function privateText(text: string): string | null {
-  const t = clean(text.normalize("NFKC"));
-  if (MAIL.test(t)) return "이메일";
-  if (/(^|\D)(0\d{1,2}|\+82[\s.()-]*\d{1,2})[\s./_)-]*\d{3,4}[\s./_-]*\d{4}(?!\d)/.test(t)) return "전화번호";
-  // 2025 1234 꼴. 2026-2027 같은 연도는 뺀다
-  if (/(^|\D)20\d\d[\s./_-]+(?!(19|20)\d\d)\d{4}(?!\d)/.test(t)) return "학번";
-  // 760-4219 꼴
-  if (/(^|\D)(?!(19|20)\d\d-(19|20)\d\d)\d{3,4}-\d{4}(?!\d)/.test(t)) return "전화번호";
-  if (/\d{7,}/.test(t)) return "학번";
+/** 띄어 적은 @는 뒤에 .com 같은 것이 있을 때만 본다 (「GDG @ KAIST」는 이메일이 아니다) */
+const MAIL = /()([\w.+-]+@[\w-]+[\w.-]*|[\w.+-]+\s*@\s*[\w-]+\.[A-Za-z]+)/;
+/**
+ * 찾는 순서대로 이름과 식. 두 번째 괄호가 걸린 글자다. 옛 사파리가 읽지 못하는 뒤돌아보기는 쓰지 않는다.
+ * server/talk.sql의 check_text와 같은 규칙이다. 하나를 고치면 다른 것도 고친다.
+ */
+const PRIVATE: [string, RegExp][] = [
+  ["이메일", MAIL],
+  // 지역 번호나 010, +82로 시작하는 것
+  ["전화번호", /(^|\D)((?:02|0[1-9]\d|050\d|\+82[\s.,()/_-]*(?:0[\s.,()/_-]*)?\d{1,2})[\s.,()/_-]*\d{3,4}[\s.,/_-]*\d{4})(?!\d)/],
+  // 2025 1234 꼴. 연도(2026-2027), 저녁 시간(2000-2130), 어림수(2000-3000)와 단위가 붙은 것은 뺀다
+  ["학번", /(^|\D)((?!2000-\d\d00(?!\d))(?!20[0-5][05]-2[0-4][0-5][05](?!\d))20\d\d[\s./_-]+(?!(?:19|20)\d\d)\d{4})(?!\d|\s*[만천]\s*원|[원명팀호자점쪽개건])/],
+  // 760-4219 꼴. 연도, 어림수(500-1000), 시간(1900-2100)과 단위가 붙은 것은 뺀다
+  ["전화번호", /(^|\D)((?!(?:19|20)\d\d-(?:19|20)\d\d)(?!\d{1,2}00-\d\d00(?!\d))(?!(?:[01]?\d|2[0-4])[0-5][05]-(?:[01]\d|2[0-4])[0-5][05](?!\d))\d{3,4}-\d{4})(?!\d|\s*[만천]\s*원|[원명팀호자점쪽개건])/],
+  // 이어 적은 번호. 금액은 뺀다 (「2171001 원하면」의 원은 금액이 아니다)
+  ["학번", /()(\d{7,})(?!\d*\s?원(?![하해한할]))/],
+];
+/** 연락처나 학번처럼 보이는 글자. 있으면 무엇인지와 그 글자를 돌려준다 */
+export function privateText(text: string): { what: string; hit: string } | null {
+  // 줄표나 가운뎃점으로 나눠 적은 번호도 찾게 한 가지로 바꾼다. 1173과 119E는 ㅡ와 ㆍ가 NFKC를 지난 것이다
+  const t = bare(text.normalize("NFKC"))
+    .replace(/[\u1173\u2010-\u2015\u2212\u2500\u30fc]/g, "-")
+    .replace(/[\u00b7\u119e\u2022\u2219\u22c5\u30fb]/g, ".");
+  for (const [what, rule] of PRIVATE) {
+    const hit = rule.exec(t)?.[2];
+    if (hit) return { what, hit };
+  }
   return null;
 }
 
@@ -150,17 +166,22 @@ export function privateText(text: string): string | null {
 export const privateLink = (link: string): string | null => (MAIL.test(link) ? "이메일" : /(^|\D)01[016789][-.]?\d{3,4}[-.]?\d{4}(?!\d)/.test(link) ? "전화번호" : null);
 
 const stop = (found: string | null) => found && `${found}처럼 보이는 글자가 있어 올릴 수 없습니다.`;
+const stopText = (text: string) => {
+  const found = privateText(text);
+  return found && `「${found.hit}」 부분이 ${found.what}처럼 보여 올릴 수 없습니다.`;
+};
 /** 한 칸을 올려도 되는지. 안 되면 이유. what은 조사까지 적는다 (「제목을」) */
-export const problemOf = (what: string, text: string): string | null => (line(text, 1) ? stop(privateText(text)) : `${what} 입력해야 올릴 수 있습니다.`);
+export const problemOf = (what: string, text: string): string | null => (line(text, 1) ? stopText(text) : `${what} 입력해야 올릴 수 있습니다.`);
 /** 비워도 되는 링크 칸 */
 export function linkProblem(text: string): string | null {
   if (!clean(text).trim()) return null;
   const link = safeLink(text);
-  return link ? stop(privateLink(link)) : "https로 열리는 주소만 붙일 수 있습니다.";
+  if (link) return stop(privateLink(link));
+  return safeLink(text, Infinity) ? "주소가 너무 길어 붙일 수 없습니다. 짧은 주소를 넣습니다." : "https로 열리는 주소만 붙일 수 있습니다.";
 }
 /** 붙인 포트폴리오. 칸 하나하나를 본다 */
 export const cardProblem = (card: FolioCard): string | null =>
-  stop([card.title, card.award, card.org, card.role, card.body, ...card.tags].reduce<string | null>((found, text) => found ?? privateText(text ?? ""), null) ?? privateLink(card.link ?? ""));
+  [card.title, card.award, card.org, card.role, card.body, ...card.tags].reduce<string | null>((why, text) => why ?? stopText(text ?? ""), null) ?? stop(privateLink(card.link ?? ""));
 
 /* ───────── 저장 ───────── */
 
@@ -377,12 +398,15 @@ const atOf = (value: unknown) => (isObj(value) && typeof value.at === "number" ?
 /**
  * 답을 받지 못한 글은 이미 올라갔을 수 있다. 그대로 다시 올리면 같은 id로 보내 두 번 올라가지 않게 하고,
  * 고치거나 창구를 옮겨 올리면 새 id로 보낸다. 서버는 같은 id를 다시 받으면 내용을 보지 않기 때문이다.
+ * 새로 고친 뒤에 다시 올려도 같도록 내용으로 정한다.
  */
-const ids = new Map<string, string>();
 function idFor(id: string, input: unknown): string {
-  const key = id + JSON.stringify(input);
-  if (!ids.has(key)) ids.set(key, newId());
-  return ids.get(key)!;
+  let [a, b] = [5381, 52711];
+  for (const ch of JSON.stringify(input)) {
+    a = (Math.imul(a, 33) ^ ch.codePointAt(0)!) >>> 0;
+    b = (Math.imul(b, 65599) + ch.codePointAt(0)!) >>> 0;
+  }
+  return id + a.toString(36) + b.toString(36);
 }
 
 /* 화면이 부르는 동작. 글과 답글을 올리는 둘은 id나 이유를, 나머지는 이유만 돌려준다. id는 화면이 만들어 준다 */
@@ -522,9 +546,8 @@ export function dropTalk() {
   } catch {
     // 막혀 있으면 지울 것도 없다.
   }
-  drafts = {};
   replyDrafts.clear();
-  watchers.forEach((fn) => fn());
+  keepDrafts({});
   putFeed({ key: "", state: "wait", why: "", posts: [], replies: [], likes: {} });
 }
 
@@ -555,18 +578,60 @@ const blankDraft = (kind: Kind): WriteDraft => ({ id: newId(), kind, course: "",
 
 /** 글을 쓰는 곳. 트랙 창구 셋은 쓰던 글 하나를 같이 쓴다 */
 export type Place = "track" | "team" | "work";
-let drafts: Partial<Record<Place, WriteDraft>> = {};
+type Drafts = Partial<Record<Place, WriteDraft>>;
+const DRAFT_KEY = "naksan-nav-next:draft";
+/** 새로 고치기 전에 쓰던 글. 칸마다 자료형이 다르면 빈 칸으로 둔다 */
+function readDrafts(): Drafts {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "null") as unknown;
+    if (!isObj(saved)) return {};
+    const read = (place: Place): WriteDraft | undefined => {
+      const v = saved[place];
+      if (!isObj(v)) return undefined;
+      const blank = blankDraft(place !== "track" ? place : v.kind === "ask" ? "ask" : "review");
+      const text = (k: "course" | "title" | "body" | "contest" | "link" | "due" | "role" | "work") => (typeof v[k] === "string" ? v[k] : "");
+      return {
+        id: typeof v.id === "string" && /^t[a-z0-9]{8,24}$/.test(v.id) ? v.id : blank.id,
+        kind: blank.kind,
+        course: text("course"),
+        title: text("title"),
+        body: text("body"),
+        nick: typeof v.nick === "string" ? v.nick : null,
+        road: v.road === true,
+        contest: text("contest"),
+        link: text("link"),
+        due: text("due"),
+        need: typeof v.need === "number" && Number.isInteger(v.need) && v.need >= 1 && v.need <= LIMIT.need ? v.need : 1,
+        roles: list(v.roles).filter((r): r is string => typeof r === "string").slice(0, LIMIT.roles),
+        role: text("role"),
+        work: text("work"),
+      };
+    };
+    return { track: read("track"), team: read("team"), work: read("work") };
+  } catch {
+    return {};
+  }
+}
+let drafts = readDrafts();
+/** 탭이 살아 있는 동안만 남긴다. 폰은 다른 앱에 다녀온 사이 탭을 다시 열기도 한다 */
+function keepDrafts(next: Drafts) {
+  drafts = next;
+  try {
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(next));
+  } catch {
+    // 막혀 있으면 새로 고칠 때까지만 남는다.
+  }
+  watchers.forEach((fn) => fn());
+}
 const draftOf = (place: Place) => (drafts[place] ??= blankDraft(place === "track" ? "review" : place));
-/** 쓰던 글. 창을 닫거나 다른 화면에 다녀와도 남는다. null을 넣으면 비운다 */
-export function useDraft(place: Place): [WriteDraft, (next: Partial<WriteDraft> | null) => void] {
+/** 쓰던 글. 창을 닫거나 다른 화면에 다녀오거나 새로 고쳐도 남는다 */
+export function useDraft(place: Place): [WriteDraft, (next: Partial<WriteDraft>) => void] {
   const draft = useSyncExternalStore(watch, () => draftOf(place));
-  return [
-    draft,
-    (next) => {
-      drafts = { ...drafts, [place]: next ? { ...draftOf(place), ...next } : undefined };
-      watchers.forEach((fn) => fn());
-    },
-  ];
+  return [draft, (next) => keepDrafts({ ...drafts, [place]: { ...draftOf(place), ...next } })];
+}
+/** 올린 글을 비운다. 올리는 사이 화면을 떠났다가 돌아와 이어 썼으면 그대로 둔다 */
+export function doneDraft(place: Place, sent: WriteDraft) {
+  if (drafts[place] === sent) keepDrafts({ ...drafts, [place]: undefined });
 }
 /** 쓰던 답글과 그 id. 글마다 하나다 */
 export const replyDrafts = new Map<string, { id: string; body: string }>();

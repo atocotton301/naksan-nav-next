@@ -2,7 +2,7 @@
 import "./peers.css";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { roadData } from "../lib/roadmapData";
-import { entryText, NAME_MAX, NOTE_MAX, shareOf, shareUrl } from "../lib/share";
+import { decodeShare, encodeShare, entryText, NAME_MAX, NOTE_MAX, shareOf, shareUrl } from "../lib/share";
 import { privateText } from "../lib/talk";
 import { useApp } from "../state/store";
 import { Icon } from "../ui/icons";
@@ -42,10 +42,14 @@ function ShareDialog({ onClose }: { onClose: () => void }) {
   /** copied: 복사함. blocked: 막혀서 주소를 직접 고르게 함 */
   const [state, setState] = useState<"" | "copied" | "blocked">("");
   const road = useMemo(() => roadData(app), [app]);
-  const url = useMemo(() => shareUrl(shareOf(app, name.trim() || entry, note)), [app, name, note, entry]);
+  const shared = useMemo(() => shareOf(app, name.trim() || entry, note), [app, name, note, entry]);
+  const url = useMemo(() => shareUrl(shared), [shared]);
+  /** 받은 사람이 열지 못할 주소면 보내지 않는다 */
+  const broken = useMemo(() => !decodeShare(encodeShare(shared)), [shared]);
   const empty = app.lastPlanned < 0;
   /** 별명이나 한마디에 연락처나 학번처럼 보이는 글이 있으면 무엇인지 */
   const found = privateText(name) ?? privateText(note);
+  const stopped = !!found || broken;
   const canSend = typeof navigator.share === "function" && window.matchMedia("(pointer: coarse)").matches;
   const tracks = [app.student.track1, app.student.track2].flatMap((r) => (r ? [r.track.name] : []));
 
@@ -148,24 +152,29 @@ function ShareDialog({ onClose }: { onClose: () => void }) {
                       </li>
                       <li>{tracks.join(" + ")}</li>
                       <li>학기별 과목</li>
+                      <li>휴학, 교환학생, 학점교류, 계절학기</li>
                       <li>별명과 한마디</li>
                     </ul>
                   </dd>
                 </div>
                 <div>
                   <dt>담지 않는 것</dt>
-                  <dd>학번 전체, 관심 분야</dd>
+                  <dd>학번 전체, 관심 분야, 신청 한도, 교환학교 이름. 질병휴학과 출산·육아휴학은 「휴학」으로 담습니다.</dd>
                 </div>
               </dl>
             </div>
             {found ? (
               <p className="error" role="alert">
-                {found}처럼 보이는 글자가 있어 공유할 수 없습니다.
+                「{found.hit}」 부분이 {found.what}처럼 보여 공유할 수 없습니다.
+              </p>
+            ) : broken ? (
+              <p className="error" role="alert">
+                과목이 많아 주소 하나에 담을 수 없습니다.
               </p>
             ) : (
               <Note>별명과 한마디에 실명과 연락처를 적지 않습니다.</Note>
             )}
-            {state === "blocked" && !found && (
+            {state === "blocked" && !stopped && (
               <div className="field">
                 <label htmlFor={`${id}-url`}>공유 주소</label>
                 <textarea ref={field} id={`${id}-url`} className="pr-dlg__url" rows={3} readOnly value={url} onFocus={(e) => e.target.select()} />
@@ -173,11 +182,11 @@ function ShareDialog({ onClose }: { onClose: () => void }) {
               </div>
             )}
             <div className={canSend ? "dlg__btns" : "dlg__btns pr-dlg__one"}>
-              <Button variant="pri" icon={state === "copied" ? "check" : undefined} disabled={!!found} onClick={copy}>
+              <Button variant="pri" icon={state === "copied" ? "check" : undefined} disabled={stopped} onClick={copy}>
                 {state === "copied" ? "복사함" : "링크 복사"}
               </Button>
               {canSend && (
-                <Button variant="soft" disabled={!!found} onClick={send}>
+                <Button variant="soft" disabled={stopped} onClick={send}>
                   보내기
                 </Button>
               )}

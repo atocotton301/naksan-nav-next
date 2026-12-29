@@ -83,6 +83,20 @@ begin
   return encode(sha256(convert_to(p_me, 'UTF8')), 'hex');
 end $$;
 
+/** 앱에 있는 트랙인지. 앱은 모르는 트랙의 글을 보이지 않아서, 받아 두면 보이지 않는 글이 창구의 자리를 채운다 (src/data/majors.ts의 id. npm run check:share가 견준다) */
+create or replace function talk.is_track(p_id text) returns boolean language sql immutable set search_path = '' as $$
+  select p_id = any (array[
+    '영미문화콘텐츠트랙', '영미언어정보트랙', '한국어교육트랙', '역사문화큐레이션트랙', '역사콘텐츠트랙', '지식정보문화트랙', '디지털인문정보학트랙', '동양화전공', '서양화전공',
+    '한국무용전공', '현대무용전공', '발레전공', '국제무역트랙', '글로벌비즈니스트랙', '기업·경제분석트랙', '경제금융투자트랙', '공공행정트랙', '법&정책트랙', '부동산트랙',
+    '스마트도시·교통계획트랙', '기업경영트랙', '비즈니스애널리틱스트랙', '회계·재무경영트랙', '패션마케팅트랙', '패션디자인트랙', '패션크리에이티브디렉션트랙', '미디어디자인트랙',
+    '시각디자인트랙', '영상·애니메이션디자인트랙', 'UX/UI디자인트랙', '인테리어디자인트랙', 'VMD·전시디자인트랙', '게임그래픽디자인트랙', '뷰티디자인매니지먼트학과',
+    '모바일소프트웨어트랙', '빅데이터트랙', '디지털콘텐츠·가상현실트랙', '웹공학트랙', '전자트랙', '시스템반도체트랙', '기계시스템디자인트랙', 'AI로봇융합트랙', '산업공학트랙',
+    '응용산업데이터공학트랙', '상상력인재학부', '문학문화콘텐츠학과', 'AI응용학과', '융합보안학과', '미래모빌리티학과', '창업트랙', '한국언어문화교육학과', '글로벌K비즈니스학과',
+    '영상엔터테인먼트학과', '패션뷰티크리에이션학과', 'SW융합학과', '글로벌벤처창업학과', '융합행정학과', '호텔외식경영학과', '뷰티디자인학과', '비즈니스컨설팅학과',
+    'ICT융합디자인학과', 'AI·소프트웨어학과', '뷰티매니지먼트학과(계약학과)', '디지털콘텐츠디자인학과(계약학과)', '인테리어디자인학과(계약학과)', '스마트제조혁신컨설팅학과(계약학과)'
+  ]);
+$$;
+
 /** 10분 동안 쓴 횟수를 센다. 기기, 같은 접속 주소(교실 하나가 같은 주소일 수 있어 넉넉하다), 전체의 순서로 본다 */
 create or replace function talk.count_hit(p_owner text, p_kind text) returns void language plpgsql set search_path = '' as $$
 declare
@@ -96,6 +110,8 @@ declare
   v_all int := case p_kind when 'like' then 2000 else 400 end;
 begin
   select 'n:' || encode(sha256(convert_to(value || v_ip, 'UTF8')), 'hex') into v_net from talk.salt;
+  -- 같은 주소에서 한꺼번에 온 것이 서로를 세지 못하고 모두 지나지 않게 차례로 센다
+  perform pg_advisory_xact_lock(hashtextextended(v_net, 0));
   delete from talk.hits where at < now() - interval '1 hour';
   if (select count(*) from talk.hits where who = 'd:' || p_owner and kind = p_kind and at > v_from) >= v_one
     or (select count(*) from talk.hits where who = v_net and kind = p_kind and at > v_from) >= v_many
@@ -109,16 +125,19 @@ create or replace function talk.check_text(p_text text, p_max int) returns void 
 declare
   t text;
 begin
-  if p_text is null or p_text !~ '\S' or char_length(p_text) > p_max
-    or p_text ~ '[\u0001-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0]'
+  -- 이모지를 잇거나 꾸미는 글자는 받지만 그것만 있으면 빈 것이다 (앱의 lib/text)
+  if p_text is null or regexp_replace(p_text, '[\s\u034f\u200d\u20e3\ufe00-\ufe0f\U000e0000-\U000e0fff]', '', 'g') = '' or char_length(p_text) > p_max
+    or p_text ~ '[\u0001-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u180e\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0]'
   then raise exception 'TALK_BAD'; end if;
-  -- 이메일, 전화번호, 학번처럼 보이는 글자 (앱의 lib/talk privateText와 같은 규칙)
-  t := normalize(p_text, NFKC);
-  if t ~ '[A-Za-z0-9_.+-]+\s*@\s*[A-Za-z0-9_-]+'
-    or t ~ '(^|[^0-9])(0[0-9]{1,2}|\+82[\s.()-]*[0-9]{1,2})[\s./_)-]*[0-9]{3,4}[\s./_-]*[0-9]{4}(?![0-9])'
-    or t ~ '(^|[^0-9])20[0-9][0-9][\s./_-]+(?!(19|20)[0-9][0-9])[0-9]{4}(?![0-9])'
-    or t ~ '(^|[^0-9])(?!(19|20)[0-9][0-9]-(19|20)[0-9][0-9])[0-9]{3,4}-[0-9]{4}(?![0-9])'
-    or t ~ '[0-9]{7,}'
+  -- 이메일, 전화번호, 학번처럼 보이는 글자. 앱의 lib/talk privateText와 같은 규칙이고 까닭도 거기에 적혀 있다. 하나를 고치면 다른 것도 고친다
+  t := regexp_replace(normalize(p_text, NFKC), '[\u034f\u200d\u20e3\ufe00-\ufe0f\U000e0000-\U000e0fff]', '', 'g');
+  t := regexp_replace(t, '[\u1173\u2010-\u2015\u2212\u2500\u30fc]', '-', 'g');
+  t := regexp_replace(t, '[\u00b7\u119e\u2022\u2219\u22c5\u30fb]', '.', 'g');
+  if t ~ '[A-Za-z0-9_.+-]+@[A-Za-z0-9_-]+|[A-Za-z0-9_.+-]+\s*@\s*[A-Za-z0-9_-]+\.[A-Za-z]'
+    or t ~ '(^|[^0-9])(02|0[1-9][0-9]|050[0-9]|\+82[\s.,()/_-]*(0[\s.,()/_-]*)?[0-9]{1,2})[\s.,()/_-]*[0-9]{3,4}[\s.,/_-]*[0-9]{4}(?![0-9])'
+    or t ~ '(^|[^0-9])(?!2000-[0-9][0-9]00(?![0-9]))(?!20[0-5][05]-2[0-4][0-5][05](?![0-9]))20[0-9][0-9][\s./_-]+(?!(19|20)[0-9][0-9])[0-9]{4}(?![0-9]|\s*[만천]\s*원|[원명팀호자점쪽개건])'
+    or t ~ '(^|[^0-9])(?!(19|20)[0-9][0-9]-(19|20)[0-9][0-9])(?![0-9]{1,2}00-[0-9][0-9]00(?![0-9]))(?!([01]?[0-9]|2[0-4])[0-5][05]-([01][0-9]|2[0-4])[0-5][05](?![0-9]))[0-9]{3,4}-[0-9]{4}(?![0-9]|\s*[만천]\s*원|[원명팀호자점쪽개건])'
+    or t ~ '[0-9]{7,}(?![0-9]*\s?원(?![하해한할]))'
   then raise exception 'TALK_PRIVATE'; end if;
 end $$;
 
@@ -174,14 +193,13 @@ begin
   end loop;
 end $$;
 
-/** 글쓴이로 적는 것. 별명, 입학년도 두 자리, 트랙 (트랙의 id는 「빅데이터트랙」처럼 이름 그대로다. all은 함께 쓰는 창구의 이름이다) */
+/** 글쓴이로 적는 것. 별명, 입학년도 두 자리, 앱에 있는 트랙 */
 create or replace function talk.check_writer(p_nick text, p_entry int, p_track1 text, p_track2 text) returns void language plpgsql set search_path = '' as $$
 begin
   perform talk.check_text(p_nick, 12);
   if p_entry is null or p_entry not between 0 and 99
-    or p_track1 is null or p_track1 !~ '^[^+:<>"\s]{1,40}$'
-    or (p_track2 is not null and (p_track2 !~ '^[^+:<>"\s]{1,40}$' or p_track2 = p_track1))
-    or 'all' in (p_track1, p_track2)
+    or talk.is_track(p_track1) is not true
+    or (p_track2 is not null and (not talk.is_track(p_track2) or p_track2 = p_track1))
   then raise exception 'TALK_BAD'; end if;
 end $$;
 

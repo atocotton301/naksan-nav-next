@@ -29,8 +29,9 @@ export function TeamBoard({ posts, talk }: { posts: Post[]; talk: TalkView }) {
       posts={posts}
       shown={listOf(only).sort(byDue)}
       empty={only === "open" ? "모집 중인 글 없음" : "모집 글 없음"}
+      filtered={!!(r || t)}
       talk={talk}
-      onPosted={() => {
+      onAll={() => {
         setOnly("all");
         setRole("");
         setTrack("");
@@ -107,9 +108,10 @@ export function WorkBoard({ posts, talk }: { posts: Post[]; talk: TalkView }) {
       posts={posts}
       shown={shown}
       empty="올라온 포트폴리오 없음"
+      filtered={!!(k || t)}
       talk={talk}
       start={carried}
-      onPosted={() => {
+      onAll={() => {
         setKind("");
         setTag("");
         setSort("new");

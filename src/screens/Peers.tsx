@@ -11,6 +11,13 @@ import { Dots, entryText, readCode, refsOf, roadOf, useQuick, whenText } from ".
 import { NO_PICK, PeerList, type Pickers } from "./peers-list";
 import { RoadFlow, RoadKey } from "./road-flow";
 
+const NOT_KEPT = "이 기기의 저장 공간을 쓸 수 없어 저장하지 못했습니다.";
+/** 받은 로드맵에 넣는다. 저장하지 못했으면 kept가 false다 */
+const keep = (s: SharedRoadmap) => {
+  const list = addReceived(s);
+  return { list, kept: list.some((x) => x.id === s.id) };
+};
+
 export function Peers() {
   const [head, second, third] = useHashParts();
   const shared = head === "r";
@@ -79,14 +86,21 @@ export function Peers() {
             받은 로드맵은 {received.length}개까지 저장됩니다. 가장 먼저 받은 {pushed.name || entryText(pushed)} 로드맵을 지웠습니다.
           </p>
         )}
+        {said && (
+          <p className="error" role="alert">
+            {said}
+          </p>
+        )}
         <PeerCompare
           key={peer.id}
           peer={peer}
           kept={sample ? null : received.some((p) => p.id === peer.id)}
           onKeep={() => {
             if (quick("받은 로드맵")) return;
+            const { list: next, kept } = keep(peer);
+            setSaid(kept ? "" : NOT_KEPT);
+            if (!kept) return;
             focusAt.current = ".pr-drop";
-            const next = addReceived(peer);
             setPushed(received.find((p) => !next.some((x) => x.id === p.id)) ?? null);
             setReceived(next);
           }}
@@ -111,8 +125,11 @@ export function Peers() {
             size="sm"
             onClick={() => {
               if (quick("받은 로드맵")) return;
+              const { list, kept } = keep(dropped);
+              setSaid(kept ? "" : NOT_KEPT);
+              if (!kept) return;
               focusAt.current = ".pr-row__act .btn";
-              setReceived(addReceived(dropped));
+              setReceived(list);
               setDropped(null);
             }}
           >
@@ -129,8 +146,9 @@ export function Peers() {
 export function SharedOnly() {
   const [, code] = useHashParts();
   const peer = useMemo(() => readCode(code), [code]);
+  const [kept, setKept] = useState(true);
   useEffect(() => {
-    if (peer) addReceived(peer);
+    if (peer) setKept(keep(peer).kept);
   }, [peer]);
 
   if (!peer)
@@ -168,7 +186,7 @@ export function SharedOnly() {
             내 로드맵 만들기
           </Button>
         </div>
-        <Note>이 로드맵은 이 기기에 저장되며 내 로드맵을 만든 뒤 비교할 수 있습니다.</Note>
+        <Note>{kept ? "이 로드맵은 이 기기에 저장되며 내 로드맵을 만든 뒤 비교할 수 있습니다." : `${NOT_KEPT} 내 로드맵을 만든 뒤 이 주소를 다시 열면 비교할 수 있습니다.`}</Note>
       </Panel>
       <Panel title="졸업까지의 로드맵" meta={`배정 ${split.total} / ${split.need}학점`} className="rd-panel">
         <RoadFlow road={road} />
