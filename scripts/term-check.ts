@@ -6,7 +6,7 @@ import { planToGraduate, type AutoPlanInput, type LpSolver } from "../src/lib/au
 import { planView, REGULAR } from "../src/lib/planView";
 import { applyRequirementVersion, REQ } from "../src/lib/requirements";
 import { decodeShare, encodeShare, shareOf, viewOfShare, type SharedRoadmap } from "../src/lib/share";
-import { EARLY_AT, emptyTerm, isAbroad, mergePlan, raiseCaps, withEarly, type SemesterPlan } from "../src/lib/termPlan";
+import { cutByEarly, EARLY_AT, emptyTerm, isAbroad, mergePlan, raiseCaps, withEarly, type SemesterPlan } from "../src/lib/termPlan";
 import { capNote, scheduleIssues } from "../src/lib/termRules";
 import type { Course, Student, TrackRef } from "../src/types";
 
@@ -127,6 +127,9 @@ async function main() {
   same("4-2부터 담은 것과 초과학기는 빠지고 앞은 남는다", [early.length, early[7], early[6]!.free], [8, emptyTerm(), 3]);
   same("빼면 다시 8학기로 센다", [view(withEarly(early, false), 0).early, view(withEarly(early, false), 0).gradAt], [false, 7]);
   same("4-2에 다니고 있으면 조기졸업이 아니다", [view(early, 7).early, view(early, 7).gradAt], [false, 7]);
+  const busyEnd = terms();
+  busyEnd[7] = { courseIds: [], free: 0, rest: { n: 2, kind: "army" }, away: { kind: "exchange", credits: 15 }, season: { courseIds: [], free: 6 } };
+  same("조기졸업을 넣으면 빠지는 일정을 모두 말한다", [cutByEarly(busyEnd), cutByEarly(terms())], [["휴학 2개 학기", "교환학생 15학점", "계절학기 6학점"], []]);
   const e18 = run(withEarly(terms(), true));
   same("한도 18학점으로는 7학기에 130학점을 못 채운다", [e18.plan.result.ok, e18.plan.result.shortfalls.find((x) => x.key === "total")?.short, e18.plan.extended?.ok, e18.plan.extraSemesters], [false, 4, true, 1]);
   same("4-2까지 늘린 설계를 담으면 조기졸업 계획은 없어진다", [e18.after.early, e18.after.gradAt], [false, 7]);

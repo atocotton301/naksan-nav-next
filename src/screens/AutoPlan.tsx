@@ -5,19 +5,19 @@
 import "./autoplan.css";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { go } from "../App";
-import { planToGraduate, type GraduationPlan, type LpSolver, type Shortfall } from "../lib/autoPlan";
+import { type GraduationPlan, type LpSolver, type Shortfall } from "../lib/autoPlan";
 import { catTotals, creditSplit, TERM_STATE_LABEL, type TermDatum } from "../lib/chartData";
 import { loadSolver, resetSolver } from "../lib/highsSolver";
 import { REQ, requirementVersion } from "../lib/requirements";
-import { AWAY_LABEL, EARLY_AT, isAbroad } from "../lib/termPlan";
-import { EARLY_SEASONS } from "../lib/termRules";
+import { AWAY_LABEL, cutByEarly, EARLY_AT, isAbroad } from "../lib/termPlan";
+import { EARLY_SEASONS, seasonCount } from "../lib/termRules";
 import { calIndex, REGULAR, useApp, type App } from "../state/store";
 import { CatLegend, CumulativeLine, SemesterBars, SemesterTable, TableView, YearBar } from "../ui/charts";
 import { Icon } from "../ui/icons";
 import { Board, Button, CourseRow, Empty, Note, Notes, OfficeNote, Panel, Seg, SemBox, useNarrow, YearCol } from "../ui/kit";
 import { PastHint } from "../ui/PastHint";
 import { LeadFigure, ReqCompareTable, ReqFigure } from "./autoplan-charts";
-import { capText, CAUSE, changeOf, designView, reasonText, type DesignView } from "./autoplan-data";
+import { capText, CAUSE, changeOf, designView, optsFor, reasonText, solveDesign, type DesignView } from "./autoplan-data";
 
 type Run = { state: "loading" } | { state: "done" } | { state: "none" } | { state: "error"; message: string };
 
@@ -28,8 +28,8 @@ interface Cond {
   keepStart: boolean;
   /** 7학기 조기졸업으로 설계할지 */
   early: boolean;
-  /** 성적우수로 늘린 한도로 설계할지. 조기졸업에서만 고른다 */
-  boost: boolean;
+  /** 성적우수로 늘린 한도로 설계할지. 조기졸업에서만 고른다 (DesignOpts의 boost) */
+  boost?: boolean;
 }
 
 const LOAD_ERROR = "계산 도구를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 계산하시기 바랍니다.";
@@ -57,6 +57,7 @@ const rest = () =>
  */
 function verdictOf(app: App, view: DesignView, early: boolean): { tone: "ok" | "bad"; title: string; sub: string; pickTrack?: boolean } {
   const { lacks, end, extra, shorts, placed, freeCredits } = view;
+  const { gradOf } = view.after;
   const until = app.labelOf(view.until);
   // 그린 계획에서 풀이가 못 채운 요건. 초과학기를 넣어 채운 계획에는 없다.
   const open = view.final.shortfalls;
@@ -72,10 +73,17 @@ function verdictOf(app: App, view: DesignView, early: boolean): { tone: "ok" | "
   const more = (rest: number) => (rest > 0 ? `그 밖의 미충족 ${rest}건` : why);
 
   if (lacks.length === 0 && open.length === 0) {
-    if (early && view.longer) return { tone: "bad", title: "7학기 조기졸업 불가", sub: extra > 0 ? `초과학기 ${extra}학기 필요 · 졸업 예정 ${app.gradOf(end)}` : `${until}까지 다니면 ${app.gradOf(end)} 졸업 가능` };
-    if (early) return { tone: "ok", title: `${app.gradOf(end)} 조기졸업 가능`, sub: `7학기 안에 교과 졸업요건 충족 · 성적 조건은 직접 확인` };
-    if (extra > 0) return { tone: "bad", title: `초과학기 ${extra}학기 필요`, sub: `졸업 예정 ${app.gradOf(end)}` };
-    return { tone: "ok", title: `${app.gradOf(end)} 졸업 가능`, sub: placed === 0 && freeCredits === 0 ? "추가 배정 과목 없음" : `${until}까지 교과 졸업요건 충족` };
+    if (early && view.longer) return { tone: "bad", title: "7학기 조기졸업 불가", sub: extra > 0 ? `초과학기 ${extra}학기 필요 · 졸업 예정 ${gradOf(end)}` : `${until}까지 다니면 ${gradOf(end)} 졸업 가능` };
+    if (early) {
+      const seasons = seasonCount(view.after.plans);
+      const { gpa, failed } = app.saved.school?.record ?? {};
+      if (seasons > EARLY_SEASONS) return { tone: "bad", title: "7학기 조기졸업 불가", sub: `계절학기 ${seasons}회 · ${EARLY_SEASONS}회까지만 신청 가능` };
+      if (failed) return { tone: "bad", title: "7학기 조기졸업 불가", sub: "F나 Non-pass 이력 있음" };
+      const grade = gpa === undefined ? "성적 조건은 직접 확인" : gpa >= 4 ? `지금 평점 ${gpa}` : `지금 평점 ${gpa}, 4.0 이상 필요`;
+      return { tone: "ok", title: `${gradOf(end)} 조기졸업 가능`, sub: `7학기 안에 교과 졸업요건 충족 · ${grade}` };
+    }
+    if (extra > 0) return { tone: "bad", title: `초과학기 ${extra}학기 필요`, sub: `졸업 예정 ${gradOf(end)}` };
+    return { tone: "ok", title: `${gradOf(end)} 졸업 가능`, sub: placed === 0 && freeCredits === 0 ? "추가 배정 과목 없음" : `${until}까지 교과 졸업요건 충족` };
   }
   // 요건 표에는 없는 줄(필수교양의 과목 하나 등)만 풀이가 못 채운 경우
   if (lacks.length === 0) {
@@ -313,7 +321,8 @@ function Designer() {
 
   // 고르는 중인 조건
   const [picked, setPicked] = useState(saved.current);
-  const [load, setLoad] = useState<"base" | "boost" | "light">("base");
+  /** 늘린 한도로 담은 조기졸업 계획이면 그 조건으로 다시 연다 */
+  const [load, setLoad] = useState<"base" | "boost" | "light">(() => (app.early && plans.some((_, i) => i >= saved.current && i <= EARLY_AT && app.capOf(i) > REQ.baseCreditsPerSemester) ? "boost" : "base"));
   const [keep, setKeep] = useState(true);
   /** 4-2에 다니고 있으면 조기졸업을 고를 수 없다 */
   const canEarly = saved.current <= EARLY_AT;
@@ -321,7 +330,7 @@ function Designer() {
   const early = canEarly && wantEarly;
   const lastTerm = early ? EARLY_AT : REGULAR - 1;
   const light = load === "light";
-  const boost = early && load === "boost";
+  const boost = early && !light ? load === "boost" : undefined;
   const starts = Array.from({ length: Math.max(0, lastTerm + 1 - saved.current) }, (_, k) => saved.current + k);
   const start = Math.min(Math.max(picked, saved.current), lastTerm);
   const startCount = app.keepable(start).length;
@@ -371,7 +380,7 @@ function Designer() {
       await rest();
       if (!alive) return;
       try {
-        const next = planToGraduate(input, solver);
+        const next = solveDesign(app, used, solver);
         if (next.result.solved) {
           setPlan(next);
           setRun({ state: "done" });
@@ -406,7 +415,7 @@ function Designer() {
     // 두 번 눌러도 한 번만 담는다. 두 번 담으면 되돌릴 설계가 이미 바뀐 계획으로 하나 더 쌓인다.
     if (!view || busy || leaving.current) return;
     leaving.current = true;
-    app.applyPlan(view.final, { early: used.early, boost: used.boost });
+    app.applyPlan(view.final, optsFor(plan!, used));
     go("plan", "자동 설계한 과목을 담았습니다.");
   };
 
@@ -432,7 +441,10 @@ function Designer() {
   const causeOf = (cause: Shortfall["cause"]) => !!view && !view.longer && view.shorts.some((s) => s.cause === cause);
   /** 7학기 안에 모자란 졸업학점 */
   const shortTotal = used.early && view?.longer ? view.shorts.find((s) => s.key === "total")?.short : undefined;
+  /** 조기졸업으로 담으면 빠지는 4-2부터의 일정 */
+  const cut = used.early && view && !view.longer && !app.early ? cutByEarly(plans) : [];
   const causeNotes = [
+    ...(cut.length ? [`계획에 담으면 ${labelOf(EARLY_AT + 1)}부터 넣어 둔 일정이 빠집니다: ${cut.join(", ")}. 이전 설계는 저장한 설계에 보관합니다.`] : []),
     ...(shortTotal ? [`7학기 안에 졸업학점 ${shortTotal}학점이 모자랍니다. ${used.boost ? "" : `학기당 ${REQ.maxCreditsPerSemester}학점으로 설계하거나 `}학기 일정에서 계절학기를 더하면 줄일 수 있습니다.`] : []),
     ...(causeOf("capacity") ? ["초과학기를 넣어도 모든 요건을 채우는 계획을 찾지 못했습니다."] : []),
     ...(causeOf("data") ? [`원인이 「${CAUSE.data}」인 요건은 2026학년도 개설 자료에 과목이 모자란 경우이며 졸업 불가를 뜻하지 않습니다.`] : []),
@@ -494,7 +506,7 @@ function Designer() {
               label="학기당 학점"
               value={!early && load === "boost" ? "base" : load}
               options={[
-                { value: "base", label: `한도 ${capText(app, start, false, lastTerm)}` },
+                { value: "base", label: early ? capText(app, start, false, lastTerm, false) : `한도 ${capText(app, start, false, lastTerm)}` },
                 ...(early ? [{ value: "boost" as const, label: capText(app, start, false, lastTerm, true) }] : []),
                 { value: "light", label: capText(app, start, true, lastTerm) },
               ]}
@@ -517,7 +529,7 @@ function Designer() {
             </Button>
           </div>
         </div>
-        {early && !shut && <Note>조기졸업은 전체 평점 4.0 이상, F와 Non-pass 없음, 계절학기 {EARLY_SEASONS}회 이내일 때 신청할 수 있습니다. 성적은 앱에서 확인하지 않습니다.{boost && ` 한도를 늘리려면 직전 학기도 15학점 이상, 평점 4.0 이상, F 없음이어야 합니다.`}</Note>}
+        {early && !shut && <Note>조기졸업은 전체 평점 4.0 이상, F와 Non-pass 없음, 계절학기 {EARLY_SEASONS}회 이내일 때 신청할 수 있습니다. {app.saved.school?.record ? "" : "성적은 앱에서 확인하지 않습니다."}{boost && ` 한도를 늘리려면 직전 학기도 15학점 이상, 평점 4.0 이상, F 없음이어야 합니다.`}</Note>}
         {closed > 0 && <Note>{labelOf(start)} 과목 가운데 이 학기에 열리지 않는 {closed}개는 다시 배정합니다.</Note>}
       </Panel>
 
@@ -594,7 +606,7 @@ function Designer() {
       {view && view.shorts.length > 0 && (
         <Panel
           title={!view.longer ? "미충족 요건의 원인" : used.early ? `7학기(${labelOf(EARLY_AT)}까지) 미충족 요건` : `정규 학기(${labelOf(REGULAR - 1)}까지) 미충족 요건`}
-          meta={!view.longer ? undefined : view.extra > 0 ? `초과학기 ${view.extra}학기를 넣으면 충족` : `${labelOf(view.last)}까지 다니면 충족`}
+          meta={!view.longer ? undefined : view.extra > 0 ? `초과학기 ${view.extra}학기를 넣으면 충족` : `${labelOf(view.until)}까지 다니면 충족`}
           className={`au-short ${stale}`}
         >
           {/* 좁은 화면에서는 원인이 요건 아래로 내려간다. 칸의 display가 바뀌어도 표로 읽히게 role을 적는다 */}

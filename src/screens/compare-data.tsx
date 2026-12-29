@@ -114,13 +114,14 @@ export const CAUSE: Record<Shortfall["cause"], string> = {
 /** 다른 트랙 찾기의 판정 (남은 정규 학기로만 본다). 미충족과 보류는 비교 결과의 판정과 같은 말을 쓴다 */
 export type ScanKind = "ok" | "more" | "lack" | "hold" | "error";
 
-export const SCAN: Record<ScanKind, { text: string; cls: string }> = {
-  ok: { text: "정규 학기 내 가능", cls: "v-plan" },
-  more: { text: "학기 추가 필요", cls: "cp-warn" },
+/** regular는 계획의 학기 수다. 조기졸업 계획이면 7학기로 센다 */
+export const scanText = (regular: number): Record<ScanKind, { text: string; cls: string }> => ({
+  ok: { text: regular < REGULAR ? `${regular}학기 내 가능` : "정규 학기 내 가능", cls: "v-plan" },
+  more: { text: regular < REGULAR ? `${regular}학기 내 불가` : "학기 추가 필요", cls: "cp-warn" },
   lack: { text: "요건 미충족", cls: "v-lack" },
   hold: { text: "판정 보류", cls: "cp-warn" },
   error: { text: "계산 실패", cls: "cp-z" },
-};
+});
 
 export const scanKind = (c: TrackCase): ScanKind =>
   c.verdict === "error" ? "error" : graduates(c) ? "ok" : c.verdict === "short" ? "more" : overlaps(c) ? "lack" : "hold";

@@ -2,7 +2,7 @@
 // 풀이 결과(AutoPlanResult)를 학업계획에 담았을 때의 학기 계획을 만들고, 요건과 학기 값은 lib의 같은 함수(planView, requirementItems, termData)로 다시 센다.
 // 여기서 새로 정하는 규칙은 없다. 학업 현황과 학업계획이 담은 뒤에 보일 숫자와 같은 숫자가 나온다.
 import { normName } from "../data/hansung";
-import type { AutoPlanResult, GraduationPlan, Shortfall } from "../lib/autoPlan";
+import { planToGraduate, type AutoPlanResult, type GraduationPlan, type LpSolver, type Shortfall } from "../lib/autoPlan";
 import { requirementItems, termData, yearData, type RequirementItem, type TermDatum, type YearDatum } from "../lib/chartData";
 import { planView, REGULAR } from "../lib/planView";
 import { idsOf, isAbroad } from "../lib/termPlan";
@@ -19,10 +19,26 @@ export function previewApp(app: App, result: AutoPlanResult, opts: DesignOpts): 
   return { ...app, saved: { ...saved, plans }, ...planView({ student, byId, plans, current: saved.current, anchor: saved.anchor }) };
 }
 
+/**
+ * 설계를 푼다. 조기졸업은 7학기로만 풀어 보고, 학기가 모자라면 조기졸업이 아닌 설계로 다시 푼다.
+ * 그래야 4-2에 넣어 둔 휴학과 교환학생, 계절학기를 세고 담을 때도 남긴다.
+ */
+export function solveDesign(app: App, cond: DesignOpts & { start: number; light: boolean; keepStart: boolean }, solver: LpSolver): GraduationPlan {
+  const input = app.planInput(cond.start, cond);
+  if (!cond.early) return planToGraduate(input, solver);
+  const seven = planToGraduate(input, solver, 0);
+  if (!seven.result.solved || seven.result.ok || seven.result.shortfalls.every((s) => s.cause !== "capacity")) return seven;
+  const longer = planToGraduate(app.planInput(cond.start, { ...cond, early: false }), solver);
+  const extended = longer.result.ok ? longer.result : longer.extended;
+  return extended ? { result: seven.result, extended, extraSemesters: (longer.extraSemesters ?? 0) + 1 } : seven;
+}
+/** 담을 때의 조건. 7학기로 안 되어 늘린 설계는 조기졸업이 아니다 */
+export const optsFor = (plan: GraduationPlan, { early, boost }: DesignOpts): DesignOpts => ({ early: !!early && !plan.extended, boost });
+
 /** 설계할 학기의 한도. 학기마다 다르면 가장 작은 것과 큰 것을 적는다 */
-export function capText(app: App, start: number, light: boolean, last = app.lastTerm, boost = false): string {
+export function capText(app: App, start: number, light: boolean, last = app.lastTerm, boost?: boolean): string {
   const open = app.plans.flatMap((p, i) => (i >= start && i <= last && !isAbroad(p) ? [i] : []));
-  const caps = (open.length ? open : [start]).map((i) => (light ? Math.min(LIGHT_CAP, app.capOf(i)) : boost ? boostCap(app, i) : app.capOf(i)));
+  const caps = (open.length ? open : [start]).map((i) => (light ? Math.min(LIGHT_CAP, app.capOf(i)) : boostCap(app, i, boost)));
   const [low, high] = [Math.min(...caps), Math.max(...caps)];
   return low === high ? `${low}학점` : `${low}~${high}학점`;
 }
@@ -98,7 +114,7 @@ export function changeOf(app: App, semester: number, courseId: string): Change {
 /** 풀이 결과를 화면이 그릴 값으로 바꾼다. 숫자는 풀이가 준 학기별 과목과 lib의 요건 계산에서만 나온다 */
 export function designView(app: App, plan: GraduationPlan, opts: DesignOpts): DesignView {
   const final = plan.extended ?? plan.result;
-  const after = previewApp(app, final, opts);
+  const after = previewApp(app, final, optsFor(plan, opts));
   const terms = termData(after);
   const nowItems = requirementItems(app);
   const afterItems = requirementItems(after);

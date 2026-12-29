@@ -6,7 +6,8 @@ import { evaluateCase, glance, type SwitchContext } from "../lib/trackSwitch";
 import type { TrackRef } from "../types";
 import { Button, Empty, Note, Panel, Tabs } from "../ui/kit";
 import { TrackName } from "./compare-charts";
-import { SCAN, scanKind, type ScanKind } from "./compare-data";
+import { REGULAR } from "../lib/planView";
+import { scanText, scanKind, type ScanKind } from "./compare-data";
 
 type Filter = "all" | "ok" | "more" | "blocked";
 
@@ -53,6 +54,7 @@ export function Finder({
   busy: MutableRefObject<number>;
   onPick: (trackId: string) => void;
 }) {
+  const SCAN = scanText(ctx.regular);
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [showAll, setShowAll] = useState(false);
@@ -136,9 +138,9 @@ export function Finder({
         {open && (
           <>
             <div className="cp-find__bar">
-              <Tabs label="판정으로 거르기" value={filter} options={FILTERS} onChange={setFilter} />
+              <Tabs label="판정으로 거르기" value={filter} options={FILTERS.map((f) => (f.value === "more" && ctx.regular < REGULAR ? { ...f, label: `${ctx.regular}학기 불가` } : f))} onChange={setFilter} />
               <p className="cp-find__count" role="status">
-                정규 학기 기준 판정 <b>{count}</b> / {rows.length}
+                {ctx.regular < REGULAR ? `${ctx.regular}학기` : "정규 학기"} 기준 판정 <b>{count}</b> / {rows.length}
               </p>
             </div>
             {noSolver && (
