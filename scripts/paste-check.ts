@@ -3,7 +3,7 @@
 import { buildCatalog, majorCourses, sharedTrack2Courses } from "../src/data/curriculum";
 import { normName } from "../src/data/hansung";
 import { COLLEGES } from "../src/data/majors";
-import { defaultTargets, kindChoices, kindKey, parsePaste, TARGET_ASK, targetsInOrder, termName, type PasteResult } from "../src/lib/pasteImport";
+import { defaultTargets, groupName, kindChoices, kindKey, parsePaste, TARGET_ASK, targetsInOrder, termName, type PasteResult } from "../src/lib/pasteImport";
 import { planView } from "../src/lib/planView";
 import { applyRequirementVersion, evaluate } from "../src/lib/requirements";
 import { emptyTerm, type SemesterPlan } from "../src/lib/termPlan";
@@ -230,6 +230,91 @@ const calFrom = (year: number) => (i: number) => ({ year: year + Math.floor(i / 
     }
   }
   check(`과목 ${seen.size}개를 이름만으로 넣어 보기: 다른 과목으로 맞춘 것 0, 못 찾은 것 0`, wrong === 0 && missed === 0, `다른 과목 ${wrong}건, 못 찾음 ${missed}건`);
+}
+
+// 16) 한 줄에 과목이 여럿이거나 두 학기가 나란한 표
+const lines = (...x: string[]) => parsePaste(x.join("\n"), courses);
+/** 묶음마다 [학기, 과목 이름 성적 상태] */
+const seen = (r: PasteResult) => r.groups.map((g) => [groupName(g), ...g.rows.map((x) => `${x.course?.name ?? `?${x.draft.name}`} ${x.grade ?? "-"}${x.off ? ` ${x.off}` : ""}`)]);
+const missedOf = (r: PasteResult) => r.ignored.flatMap((x) => (x.missed ? [x.raw.replace(/\s+/g, " ")] : []));
+const S1 = "2025년 1학기";
+const S2 = "2025년 2학기";
+const TWO = `${S1} 또는 ${S2}`;
+{
+  const head = "2025학년도 1학기\t\t\t2025학년도 2학기\t\t";
+  const pair = ["자료구조\t3\tA0\t알고리즘\t3\tB+", "컴퓨터구조\t3\tA0\t데이터통신\t3\tB+"];
+  const want = [[S1, "자료구조 A0", "컴퓨터구조 A0"], [S2, "알고리즘 B+", "데이터통신 B+"]];
+  const two = lines(head, ...pair);
+  same("두 단 표: 왼쪽은 앞 학기, 오른쪽은 뒤 학기", seen(two), want);
+  check("두 단 표: 줄 번호가 서로 다름", new Set(rowsOf(two).map((x) => x.line)).size === 4);
+  same("두 단 표: 머리 칸이 합쳐져 있어도 같음", seen(lines("2025학년도 1학기\t2025학년도 2학기", ...pair)), want);
+  same("두 단 표: 연도가 한 번만", seen(lines("2025학년도 1학기 | 2학기", ...pair)), want);
+  same("두 단 표: 연도 줄 아래의 학기 줄", seen(lines("2025학년도", "1학기\t2학기", ...pair)), want);
+  same("두 단 표: 학년으로 적은 학기", seen(lines("1학년 1학기\t1학년 2학기", pair[0]!)), [["1학년 1학기", "자료구조 A0"], ["1학년 2학기", "알고리즘 B+"]]);
+  same("두 단 표: 띄어쓰기로만 나뉨", seen(lines("2025학년도 1학기 2025학년도 2학기", ...pair.map((x) => x.replace(/\t/g, " ")))), want);
+  const cols = "교과목명\t학점\t성적\t교과목명\t학점\t성적";
+  same("두 단 표: 머리 줄이 되풀이됨", seen(lines(head, cols, ...pair)), want);
+  same("두 단 표: 빈칸으로 왼쪽과 오른쪽을 가림", seen(lines(head, "자료구조\t3\tA0\t\t\t", "\t\t\t알고리즘\t3\tB+")), [[S1, "자료구조 A0"], [S2, "알고리즘 B+"]]);
+  same("두 단 표: 머리 줄이 있고 한쪽만 찬 줄", seen(lines(head, cols, "\t\t\t알고리즘\t3\tF", "자료구조\t3\tA0\t\t\t")), [[S1, "자료구조 A0"], [S2, "알고리즘 F fail"]]);
+  same("두 단 표: 왼쪽만 F", seen(lines(head, "자료구조\t3\tF\t알고리즘\t3\tB+")), [[S1, "자료구조 F fail"], [S2, "알고리즘 B+"]]);
+  same("두 단 표: 오른쪽만 F", seen(lines(head, "자료구조\t3\tA0\t알고리즘\t3\tF")), [[S1, "자료구조 A0"], [S2, "알고리즘 F fail"]]);
+  same("두 단 표: 왼쪽만 철회", seen(lines(head, "자료구조 3 수강 철회 알고리즘 3 B+")), [[S1, "자료구조 - drop"], [S2, "알고리즘 B+"]]);
+  const lone = lines("2025학년도 1학기 2025학년도 2학기", "자료구조 3 A0 알고리즘 3 B+", "컴퓨터구조 3 A0", "데이터통신 3 F");
+  same("두 단 글: 한 과목만 있는 줄은 과목마다 따로 고름", [seen(lone), defaultTargets(lone.groups, 4, calFrom(2025))], [[[S1, "자료구조 A0"], [S2, "알고리즘 B+"], [TWO, "컴퓨터구조 A0"], [TWO, "데이터통신 F fail"]], [0, 1, TARGET_ASK, TARGET_ASK]]);
+  same("두 단 표: 뒤 빈칸이 지워진 줄도 고름", seen(lines(head, "컴퓨터구조\t3\tA0")), [[TWO, "컴퓨터구조 A0"]]);
+  same("위아래로 풀린 두 학기 줄은 짐작하지 않음", seen(lines("2025학년도 1학기", "2025학년도 2학기", pair[0]!)), [[TWO, "자료구조 A0"], [TWO, "알고리즘 B+"]]);
+  same("두 단 표 뒤에 한 학기 줄이 오면 그 학기", seen(lines(head, pair[0]!, "2026학년도 1학기", "컴퓨터구조\t3\tA0")).at(-1), ["2026년 1학기", "컴퓨터구조 A0"]);
+  same("조회 기간은 나란한 학기가 아님", seen(lines("조회기간 2023학년도 1학기 ~ 2025학년도 2학기", "자료구조 3 A0")), [["학기를 읽지 못한 과목", "자료구조 A0"]]);
+  const old = lines(head, "옛날 여행 이야기\t2\tA0\t옛날 영화 이야기\t2\tF");
+  same("두 단 표: 교육과정에 없는 과목도 나눔", [seen(old), rowsOf(old).map((x) => x.draft.credits)], [[[S1, "?옛날 여행 이야기 A0"], [S2, "?옛날 영화 이야기 F fail"]], [2, 2]]);
+}
+{
+  const H = "2025학년도 1학기";
+  same("한 줄에 과목 셋", seen(lines(H, "자료구조 3 A0 운영체제 3 F 데이터베이스 3 A+")), [[S1, "자료구조 A0", "운영체제 F fail", "데이터베이스 A+"]]);
+  same("한 줄에 과목코드와 이수구분까지 둘", seen(lines(H, major1.slice(0, 2).map((c, i) => `${c.code} ${c.name} ${c.category} ${c.credits} ${i ? "NP" : "A0"}`).join(" "))), [[S1, `${major1[0]!.name} A0`, `${major1[1]!.name} NP fail`]]);
+  same("성적이 학점 앞에 와도 나눔", seen(lines(H, "자료구조 F 3 알고리즘 B+ 3")), [[S1, "자료구조 F fail", "알고리즘 B+"]]);
+  same("성적 없이 학점만 있는 두 과목", seen(lines(H, "자료구조 3 알고리즘 3")), [[S1, "자료구조 -", "알고리즘 -"]]);
+  same("줄바꿈이 사라진 글", seen(lines("2025학년도 1학기 자료구조 3 A0 운영체제 3 B+ 2025학년도 2학기 알고리즘 3 A+")), [[S1, "자료구조 A0", "운영체제 B+"], [S2, "알고리즘 A+"]]);
+  const lead = lines(H, "A0 자료구조 3 F 알고리즘 3");
+  same("성적이 이름보다 앞이면 읽지 않고 알림", [seen(lead), missedOf(lead)], [[], ["A0 자료구조 3 F 알고리즘 3"]]);
+  const half = lines(H, "자료구조 3 A0 옛날 여행 이야기 2");
+  same("나누지 못한 나머지를 알림", [seen(half), missedOf(half)], [[[S1, "자료구조 A0"]], ["옛날 여행 이야기 2"]]);
+  const mixed = lines(H, "고급 자료구조 3 알고리즘 3");
+  same("앞 과목을 찾지 못한 줄도 알림", [seen(mixed), missedOf(mixed)], [[[S1, "알고리즘 -"]], ["고급 자료구조 3"]]);
+  same("성적 뒤의 교수 이름과 비고는 과목이 아님", [seen(lines(H, "자료구조 3 A0 담당교수", "알고리즘 3 F (재수강)")), missedOf(lines(H, "자료구조 3 A0 담당교수"))], [[[S1, "자료구조 A0", "알고리즘 F fail"]], []]);
+}
+
+// 17) 전각 글자와 꼬리가 붙은 성적
+{
+  const read = (grade: string, sep = "\t") => rowsOf(lines("2025학년도 1학기", ["자료구조", "3", grade].join(sep))).map((x) => [x.course?.name, x.grade, x.off ?? "담음"])[0];
+  for (const [g, want] of [["Ｆ", "F"], ["F(재)", "F"], ["F*", "F"], ["F (재수강)", "F"], ["F*(재)", "F"], ["f", "F"], ["np", "NP"], ["Np", "NP"], ["ＮＰ", "NP"], ["NP(불합격)", "NP"], ["NP (불합격)", "NP"], ["불합격", "NP"], ["F\u200b", "F"], ["FA", "FA"]] as const)
+    same(`낙제로 읽음: ${JSON.stringify(g)}`, [read(g), read(g, " ")], [["자료구조", want, "fail"], ["자료구조", want, "fail"]]);
+  for (const [g, want] of [["Ａ＋", "A+"], ["a+", "A+"], ["B0*", "B0"], ["C+(재)", "C+"], ["P(합격)", "P"], ["Ｐ", "P"]] as const) same(`통과로 읽음: ${g}`, [read(g), read(g, " ")], [["자료구조", want, "담음"], ["자료구조", want, "담음"]]);
+  same("철회는 빼고 읽음: W", [read("W"), read("W", " ")], [["자료구조", "W", "drop"], ["자료구조", "W", "drop"]]);
+  same("전각 학기 줄과 전각 성적", seen(lines("2025학년도 1학기", "자료구조　３　Ｆ", "２０２５학년도　２학기", "알고리즘　３　Ａ０")), [[S1, "자료구조 F fail"], [S2, "알고리즘 A0"]]);
+  same("머리 줄이 있는 표의 꼬리 붙은 성적", seen(lines("2025학년도 1학기", "교과목명\t학점\t성적\t비고", "자료구조\t3\tF (재)\tP", "알고리즘\t3\tnp\t")), [[S1, "자료구조 F fail", "알고리즘 NP fail"]]);
+}
+
+// 18) 성적처럼 생긴 이름
+{
+  const read = (line: string) => rowsOf(lines("2025학년도 1학기", line)).map((x) => [x.draft.name, x.draft.credits, x.grade ?? "-", x.off ?? "담음"]);
+  same("이름이 B로 끝나는 과목", [read("옛날 회화 B 2 A0"), read("옛날 회화 B\t2\tA0"), read("옛날 회화 B\t2")], [[["옛날 회화", 2, "A0", "담음"]], [["옛날 회화 B", 2, "A0", "담음"]], [["옛날 회화 B", 2, "-", "담음"]]]);
+  same("이름에 붙은 괄호와 별표", [read("옛날 회화(F)\t2\tA0"), read("옛날 회화 (F) 2 A0"), read("옛날 회화*\t2\tB+"), read("옛날 C(심화) 2 A0")], [[["옛날 회화(F)", 2, "A0", "담음"]], [["옛날 회화 (F)", 2, "A0", "담음"]], [["옛날 회화*", 2, "B+", "담음"]], [["옛날 C(심화)", 2, "A0", "담음"]]]);
+  same("로마 숫자는 그대로", [read("옛날 수학 Ⅰ 3 A0"), read("옛날 수학Ⅱ\t3\tＦ")], [[["옛날 수학 Ⅰ", 3, "A0", "담음"]], [["옛날 수학Ⅱ", 3, "F", "fail"]]]);
+  same("단계가 붙은 이름을 앞부분만 떼어 맞추지 않음", read("자료구조 Ⅱ 3 A0"), [["자료구조 Ⅱ", 3, "A0", "담음"]]);
+  same("분반 F는 낙제가 아님", read("옛날 회화\tF\t2\tA0"), [["옛날 회화", 2, "A0", "담음"]]);
+  same("이름이 숫자로 끝나는 과목이 이어짐", seen(lines("2025학년도 1학기", "옛날 실습 1 3 A0 옛날 실습 2 3 F")), [[S1, "?옛날 실습 A0", "?옛날 실습 F fail"]]);
+  // 모든 과목을 둘씩 이어 붙여도 서로 섞이지 않는다
+  const names = [...new Map(courses.map((c) => [normName(c.name), c])).values()];
+  const wrong = { tab: 0, space: 0 };
+  names.forEach((a, i) => {
+    const b = names[(i + 1) % names.length]!;
+    for (const [key, sep] of [["tab", "\t"], ["space", " "]] as const) {
+      const got = rowsOf(lines("2025학년도 1학기", [a.name, a.credits, "F", b.name, b.credits, "A0"].join(sep)));
+      if (JSON.stringify(got.map((x) => [normName(x.course?.name ?? ""), x.grade, x.off ?? ""])) !== JSON.stringify([[normName(a.name), "F", "fail"], [normName(b.name), "A0", ""]])) wrong[key] += 1;
+    }
+  });
+  same(`과목 ${names.length}개를 둘씩 이어 붙여도 이름과 성적이 맞음`, wrong, { tab: 0, space: 0 });
 }
 
 console.log(failed ? `\n실패 ${failed}건` : "\n모두 통과");

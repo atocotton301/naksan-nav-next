@@ -182,6 +182,9 @@
   font-size: var(--fs-1);
   color: var(--ink-3);
 }
+.pi-term__note--warn {
+  color: var(--red);
+}
 .pi-line {
   padding: 4px 16px;
   border-top: 1px solid rgba(0, 0, 0, 0.055);
@@ -286,6 +289,11 @@
 .pi-skip[open] .i {
   transform: rotate(180deg);
 }
+.pi-skip p {
+  padding-bottom: 6px;
+  font-size: var(--fs-1);
+  color: var(--ink-2);
+}
 .pi-skip li {
   padding: 6px 0;
   border-top: 1px solid var(--line);
@@ -343,6 +351,10 @@
   }
   .pi-term__hd .sem__name small {
     display: block;
+  }
+  .pi-term__hd--ask .sem__name {
+    flex-basis: 100%;
+    white-space: normal;
   }
   .pi-term__hd .field {
     flex: 1 1 156px;

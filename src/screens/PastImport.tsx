@@ -7,6 +7,7 @@ import { normName } from "../data/hansung";
 import {
   CREDITS_MAX,
   defaultTargets,
+  groupName,
   kindChoices,
   kindKey,
   parsePaste,
@@ -19,7 +20,7 @@ import {
   type PasteResult,
   type PasteRow,
 } from "../lib/pasteImport";
-import { idsOf, isFilled, isOwn, seasonName } from "../lib/termPlan";
+import { AWAY_LABEL, idsOf, isFilled, isOwn, seasonName } from "../lib/termPlan";
 import { useApp, type App } from "../state/store";
 import type { Course } from "../types";
 import { Icon } from "../ui/icons";
@@ -162,6 +163,9 @@ export function PastImport() {
   // 지난 학기를 비우고 담을 때 비울 마지막 학기. 지금 학기에도 담으면 지금 학기까지 비운다
   const emptied = clear ? Math.max(current - 1, ...(result?.groups ?? []).map((g, i) => (g.rows.some((r) => picks[r.line]!.on) ? targets[i]! : -1))) : -1;
   const filled = plans.map((_, i) => i).filter((i) => i < Math.max(current, emptied + 1) && isFilled(plans[i]));
+  const awayGone = filled.reduce((acc, i) => acc + (plans[i]!.away?.credits ?? 0), 0);
+  const missed = (result?.ignored ?? []).filter((x) => x.missed);
+  const skipped = (result?.ignored ?? []).filter((x) => !x.missed);
   const groups = (result?.groups ?? []).map((group, gi) => {
     const target = targets[gi]!;
     const items = group.rows.map((row): Item => {
@@ -229,6 +233,7 @@ export function PastImport() {
       p.courseIds.forEach((id) => app.removeCourse(i, id));
       if (p.free) app.setFree(i, 0);
       if (p.season) app.setSeason(i, false);
+      if (p.away) app.setAway([i], null);
     }
     for (const m of moved) idsOf(plans[m.at]).forEach((id) => normName(byId.get(id)?.name ?? "") === m.name && app.removeCourse(m.at, id));
     setJob({ entries, want: live.length, kept: clearing.length + moved.length > 0 });
@@ -438,6 +443,7 @@ export function PastImport() {
                       count={list.length}
                       credits={list.reduce((acc, x) => acc + x.credits, 0)}
                       tried={tried}
+                      kept={!clear}
                       onTarget={(to) => setTargets((prev) => prev.map((t, k) => (k === gi ? to : t)))}
                     >
                       {items.map((x) => (
@@ -449,15 +455,29 @@ export function PastImport() {
               </div>
             ))}
           </div>
-          {result.ignored.length > 0 && (
+          {missed.length > 0 && (
+            <details className="pi-skip" open>
+              <summary>
+                나누어 읽지 못해 넘긴 줄 {missed.length}개
+                <Icon name="down" />
+              </summary>
+              <p>과목이면 표 고치기에서 한 줄에 하나씩 적습니다.</p>
+              <ul>
+                {missed.map((x, i) => (
+                  <li key={i}>{plain(x.raw)}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {skipped.length > 0 && (
             <details className="pi-skip">
               <summary>
-                과목이 아니라고 보고 넘긴 줄 {result.ignored.length}개
+                과목이 아니라고 보고 넘긴 줄 {skipped.length}개
                 <Icon name="down" />
               </summary>
               <ul>
-                {result.ignored.map((x) => (
-                  <li key={x.line}>{plain(x.raw)}</li>
+                {skipped.map((x, i) => (
+                  <li key={i}>{plain(x.raw)}</li>
                 ))}
               </ul>
             </details>
@@ -472,7 +492,7 @@ export function PastImport() {
                 <small>
                   {clear ? (
                     <>
-                      {filled.length > 1 ? `${labelOf(filled[0]!)} ~ ${labelOf(filled[filled.length - 1]!)}` : labelOf(filled[0]!)}의 {pastIsExample(saved) && "예시 "}과목 {filled.reduce((acc, i) => acc + idsOf(plans[i]).length, 0)}개 삭제
+                      {filled.length > 1 ? `${labelOf(filled[0]!)} ~ ${labelOf(filled[filled.length - 1]!)}` : labelOf(filled[0]!)}의 {pastIsExample(saved) && "예시 "}과목 {filled.reduce((acc, i) => acc + idsOf(plans[i]).length, 0)}개{awayGone > 0 && `와 인정 ${awayGone}학점`} 삭제
                     </>
                   ) : (
                     "지금 담긴 과목에 더합니다"
@@ -510,6 +530,7 @@ function TermBox({
   count,
   credits,
   tried,
+  kept,
   onTarget,
   children,
 }: {
@@ -519,15 +540,18 @@ function TermBox({
   count: number;
   credits: number;
   tried: boolean;
+  /** 담을 학기에 이미 있는 것을 비우지 않고 더하는지 */
+  kept: boolean;
   onTarget: (target: number) => void;
   children: ReactNode;
 }) {
   const id = useId();
-  const name = termName(group.term);
+  const name = groupName(group);
   const need = target === TARGET_ASK && count > 0;
+  const away = kept && count > 0 ? app.plans[target]?.away : undefined;
   return (
     <section className="sem pi-term" aria-labelledby={id}>
-      <header className="pi-term__hd">
+      <header className={`pi-term__hd ${group.either ? "pi-term__hd--ask" : ""}`}>
         <h3 className="sem__name" id={id}>
           {name}
           <small>
@@ -546,7 +570,13 @@ function TermBox({
           </select>
         </div>
       </header>
-      {!group.term && <p className="pi-term__note">표 위에 「{termName({ cal: app.calOf(0), season: false })}」처럼 적으면 학기별로 나뉩니다.</p>}
+      {group.either && <p className="pi-term__note">학기가 나란히 있어 어느 학기인지 고릅니다.</p>}
+      {!!away?.credits && (
+        <p className="pi-term__note pi-term__note--warn">
+          {app.labelOf(target)}에 {AWAY_LABEL[away.kind]} 인정 {away.credits}학점이 이미 있습니다. 같은 과목이면 두 번 세어집니다.
+        </p>
+      )}
+      {!group.term && !group.either && <p className="pi-term__note">표 위에 「{termName({ cal: app.calOf(0), season: false })}」처럼 적으면 학기별로 나뉩니다.</p>}
       <ul className="sem__list">{children}</ul>
     </section>
   );
