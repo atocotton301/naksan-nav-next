@@ -2,7 +2,7 @@
 // 숫자는 compare-data의 BarGroup과 LineData 그대로다. 표가 같은 값을 읽는다.
 // 트랙의 색은 cp-s0(지금, 파랑)과 cp-s1·cp-s2(후보, 보라)가 --cp로 정하고 그림과 이름표는 그 값만 쓴다. 계획분은 공용 그래프의 약속대로 빗금과 점선으로 그린다.
 import { Fragment } from "react";
-import { Hatch, r1, textWidth, useUid, useWidth } from "../ui/draw";
+import { r1, textWidth, useWidth } from "../ui/draw";
 import { stateOf, type BarRow, type LineData, type Series, type TermName } from "./compare-data";
 
 /* ───────── 트랙 이름 ───────── */
@@ -31,20 +31,18 @@ export function TrackName({ name }: { name: string }) {
 /* ───────── 요건 막대 ───────── */
 
 /**
- * 비교표의 한 칸에 들어가는 막대. 채운 부분은 이수, 빗금은 지금 학기부터의 계획, 회색은 기준까지 모자란 만큼이다.
+ * 비교표의 한 칸에 들어가는 막대. 진한 부분은 이수, 옅은 부분은 지금 학기부터의 계획, 회색은 기준까지 모자란 만큼이다.
  * 같은 요건의 막대는 max를 같이 써서 옆 트랙과 길이로 견줄 수 있다. 숫자는 표의 칸에 글로 있어서 그림은 읽어 주지 않는다.
  */
 export function ReqBar({ row, need, max }: { row: BarRow; need: number; max: number }) {
-  const uid = useUid();
   const pct = (v: number) => `${r1((v / Math.max(1, max)) * 100)}%`;
   return (
     <svg className={`cp-bar cp-s${row.series.slot}`} width="100%" height="10" aria-hidden="true" focusable="false">
-      <defs>
-        <Hatch id={uid} cls="cp-f" />
-      </defs>
       <rect width={pct(need)} height="100%" className="st-rest" />
+      {/* 옅은 색은 비쳐 보이므로 회색 바탕을 흰색으로 덮고 그 위에 칠한다 */}
+      <rect width={pct(row.end)} height="100%" className="st-paper" />
       {row.now > 0 && <rect width={pct(row.now)} height="100%" className="cp-f" />}
-      {row.end > row.now && <rect x={pct(row.now)} width={pct(row.end - row.now)} height="100%" fill={`url(#${uid})`} />}
+      {row.end > row.now && <rect x={pct(row.now)} width={pct(row.end - row.now)} height="100%" className="cp-f is-plan" />}
       {[...new Set([row.now, row.end])].map((v) => (v > 0 && v < max ? <line key={v} x1={pct(v)} x2={pct(v)} y1="0" y2="100%" className="bar__gap" /> : null))}
     </svg>
   );
@@ -52,7 +50,6 @@ export function ReqBar({ row, need, max }: { row: BarRow; need: number; max: num
 
 /** 막대 채움 설명. 두 트랙의 색이 달라서 채움만 회색으로 보인다 */
 export function FillKey({ planFrom }: { planFrom: string }) {
-  const uid = useUid();
   return (
     <ul className="key cp-key" aria-label="막대 채움">
       <li>
@@ -63,10 +60,7 @@ export function FillKey({ planFrom }: { planFrom: string }) {
       </li>
       <li>
         <svg className="sw" width="20" height="8" aria-hidden="true" focusable="false">
-          <defs>
-            <Hatch id={uid} cls="cp-f" />
-          </defs>
-          <rect width="20" height="8" fill={`url(#${uid})`} />
+          <rect width="20" height="8" className="cp-f is-plan" />
         </svg>
         수강 중·계획 ({planFrom}부터)
       </li>

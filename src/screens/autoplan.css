@@ -178,6 +178,10 @@
 .au-bar .is-now {
   background: var(--sky);
 }
+.au-bar .is-plan {
+  background: var(--blue);
+  opacity: 0.26;
+}
 .au-bar .is-rest {
   background: var(--track);
 }

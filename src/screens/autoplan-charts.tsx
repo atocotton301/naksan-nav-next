@@ -3,7 +3,7 @@
 // 숫자는 lib/chartData의 CreditSplit과 RequirementItem 그대로다. 색은 공용 그래프의 약속을 따른다 (이수 진한 파랑, 수강 중 하늘, 계획 빗금, 빈 자리 옅은 회색).
 import type { CreditSplit, RequirementItem } from "../lib/chartData";
 import { Swatch } from "../ui/charts";
-import { Hatch, r1, useUid } from "../ui/draw";
+import { r1 } from "../ui/draw";
 import { Icon } from "../ui/icons";
 import type { ReqPair } from "./autoplan-data";
 
@@ -19,7 +19,6 @@ const sameSplit = (a: CreditSplit, b: CreditSplit) => a.done === b.done && a.now
  * max는 막대의 오른쪽 끝이다. 기준을 넘는 학점까지 그리려면 기준보다 큰 값을 준다.
  */
 function SegBar({ split, max, label, thin }: { split: CreditSplit; max: number; label: string; thin?: boolean }) {
-  const hatch = useUid();
   // 앞 조각부터 채우고 max를 넘는 만큼은 자른다 (숫자 칸에 다 적혀 있다)
   const ends: [Part, number][] = [
     ["done", split.done],
@@ -38,16 +37,7 @@ function SegBar({ split, max, label, thin }: { split: CreditSplit; max: number; 
   return (
     <span className={thin ? "au-bar au-bar--thin" : "au-bar"} role="img" aria-label={label}>
       {parts.map((p, i) => (
-        <i key={p.key} className={`is-${p.key}`} style={{ left: `${pct(p.from)}%`, width: i < parts.length - 1 ? `calc(${r1(pct(p.to) - pct(p.from))}% - 2px)` : `${r1(100 - pct(p.from))}%` }}>
-          {p.key === "plan" && (
-            <svg width="100%" height="100%" aria-hidden="true" focusable="false">
-              <defs>
-                <Hatch id={hatch} cls="st-plan" />
-              </defs>
-              <rect width="100%" height="100%" fill={`url(#${hatch})`} />
-            </svg>
-          )}
-        </i>
+        <i key={p.key} className={`is-${p.key}`} style={{ left: `${pct(p.from)}%`, width: i < parts.length - 1 ? `calc(${r1(pct(p.to) - pct(p.from))}% - 2px)` : `${r1(100 - pct(p.from))}%` }} />
       ))}
     </span>
   );

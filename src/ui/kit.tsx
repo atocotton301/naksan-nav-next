@@ -526,8 +526,8 @@ export function Board({ children }: { children: ReactNode }) {
   return <div className="board">{children}</div>;
 }
 
-/** 학년 열. 머리에 학년 이름, 「34 / 36학점」, 구성 막대(charts의 YearBar)를 두고 아래에 SemBox를 쌓는다 */
-export function YearCol({ title, credits, cap, bar, children }: { title: string; credits: number; cap: number; bar?: ReactNode; children: ReactNode }) {
+/** 학년 열. 머리에 학년 이름, 「34 / 36학점」(계절학기는 한도 밖이라 따로), 구성 막대(charts의 YearBar)를 두고 아래에 SemBox를 쌓는다 */
+export function YearCol({ title, credits, cap, season = 0, bar, children }: { title: string; credits: number; cap: number; season?: number; bar?: ReactNode; children: ReactNode }) {
   const id = useId();
   return (
     <section className="yr" aria-labelledby={id}>
@@ -536,6 +536,7 @@ export function YearCol({ title, credits, cap, bar, children }: { title: string;
           <h3 id={id}>{title}</h3>
           <span className="yr__num">
             <b>{credits}</b> / {cap}학점
+            {season > 0 && <small> 계절 {season}</small>}
           </span>
         </div>
         {bar}

@@ -1,30 +1,20 @@
 // 그래프 부품. 모두 인라인 SVG이고 자료는 props로만 받는다. 자료를 만드는 함수는 lib/chartData.ts 한곳에 있다 (표와 그래프가 같은 값을 쓴다).
-// 색과 글자는 styles/app.css의 「그래프」 대목에 있다. 상태는 이수(남색) / 수강 중(하늘) / 계획(빗금) / 빈 자리(옅은 회청색)로 나눈다.
-// 계획분은 색이 아니라 빗금이라서 흑백 인쇄에서도 갈린다. 그래프마다 role="img"와 숫자가 든 aria-label이 있고 같은 숫자를 표로도 보인다 (TableView).
+// 색과 글자는 styles/app.css의 「그래프」 대목에 있다. 상태는 이수(진한 파랑) / 수강 중(하늘) / 계획(옅은 파랑) / 빈 자리(회색)로 나눈다.
+// 계획분은 같은 색을 옅게 칠한다. 흑백으로 찍어도 네 단계의 회색으로 갈린다. 그래프마다 role="img"와 숫자가 든 aria-label이 있고 같은 숫자를 표로도 보인다 (TableView).
 import { useId, useState, type ReactNode } from "react";
 import { barParts, CATS, catTotals, TERM_STATE_LABEL, stateTotals, type CatKey, type CreditSplit, type RequirementItem, type TermDatum, type TermState, type YearDatum } from "../lib/chartData";
-import { Hatch, r1, textWidth, useUid, useWidth } from "./draw";
+import { r1, textWidth, useWidth } from "./draw";
 import { Icon } from "./icons";
 
 /* ───────── 색 칸과 범례 ───────── */
 
 export type SwatchKind = "done" | "now" | "plan" | "rest";
 
-/** 범례의 색 칸. 그래프와 같은 채움을 그린다 (계획은 빗금) */
+/** 범례의 색 칸. 그래프와 같은 채움을 그린다 */
 export function Swatch({ kind }: { kind: SwatchKind }) {
-  const id = useUid();
   return (
     <svg className="sw" width="12" height="12" aria-hidden="true" focusable="false">
-      {kind === "plan" ? (
-        <>
-          <defs>
-            <Hatch id={id} cls="st-plan" />
-          </defs>
-          <rect width="12" height="12" fill={`url(#${id})`} />
-        </>
-      ) : (
-        <rect width="12" height="12" className={`st-${kind}`} />
-      )}
+      <rect width="12" height="12" className={`st-${kind}`} />
     </svg>
   );
 }
@@ -50,8 +40,8 @@ export function StateKey({ split, rest = "부족", label = "막대 색" }: { spl
   );
 }
 
-/** 이수구분 범례: 막대와 같은 색의 점, 이름, 학점. 쌓은 막대 아래에 둔다. hatch면 「빗금 계획」 한 칸을 덧붙인다 */
-export function CatLegend({ totals, hatch }: { totals: Record<CatKey, number>; hatch?: boolean }) {
+/** 이수구분 범례: 막대와 같은 색의 점, 이름, 학점. 쌓은 막대 아래에 둔다. plan이면 「옅은 색은 계획」 한 칸을 덧붙인다 */
+export function CatLegend({ totals, plan }: { totals: Record<CatKey, number>; plan?: boolean }) {
   const sum = CATS.reduce((acc, c) => acc + totals[c.key], 0);
   return (
     <ul className="legend" aria-label="이수구분별 학점">
@@ -61,10 +51,10 @@ export function CatLegend({ totals, hatch }: { totals: Record<CatKey, number>; h
           {c.category} <b>{totals[c.key]}</b>
         </li>
       ))}
-      {hatch && (
+      {plan && (
         <li>
           <Swatch kind="plan" />
-          빗금은 계획
+          옅은 색은 계획
         </li>
       )}
       <li className="legend__sum">
@@ -83,7 +73,6 @@ const G = { w: 300, h: 146, cx: 150, cy: 132, r: 104, sw: 22 };
  * 가운데 숫자는 취득(이수 + 수강 중)이다. 아래의 색 설명 줄에 네 값을 숫자로 적는다 (showKey={false}면 뺀다).
  */
 export function Gauge({ split, name = "졸업학점", unit = "학점", showKey = true }: { split: CreditSplit; name?: string; unit?: string; showKey?: boolean }) {
-  const hatch = useUid();
   const need = Math.max(1, split.need);
   const p = barParts(split);
   const parts: { kind: SwatchKind; value: number }[] = [
@@ -119,11 +108,8 @@ export function Gauge({ split, name = "졸업학점", unit = "학점", showKey =
     <figure className="gauge">
       <div className="gauge__dial">
         <svg viewBox={`0 0 ${G.w} ${G.h}`} role="img" aria-label={text}>
-          <defs>
-            <Hatch id={hatch} cls="st-plan" />
-          </defs>
           {arcs.map((arc) => (
-            <path key={arc.kind} d={arc.d} fill="none" strokeWidth={G.sw} className={arc.kind === "plan" ? undefined : `sk-${arc.kind}`} stroke={arc.kind === "plan" ? `url(#${hatch})` : undefined}>
+            <path key={arc.kind} d={arc.d} fill="none" strokeWidth={G.sw} className={`sk-${arc.kind}`}>
               <title>{title[arc.kind]}</title>
             </path>
           ))}
@@ -144,14 +130,12 @@ export function Gauge({ split, name = "졸업학점", unit = "학점", showKey =
 
 /* ───────── 가로 막대 ───────── */
 
-type BarSeg = { key: string; value: number; cls?: string; hatch?: string };
+type BarSeg = { key: string; value: number; cls: string };
 
 /** 가로 막대 하나. 폭은 놓인 칸을 다 채우고 높이는 CSS의 .bar가 정한다. 조각 끝마다 흰 틈을 둔다 */
 function Bar({ segs, max, label }: { segs: BarSeg[]; max: number; label: string }) {
-  const uid = useUid();
   const total = Math.max(1, max);
   const pct = (v: number) => `${r1((v / total) * 100)}%`;
-  const hatches = [...new Set(segs.flatMap((s) => (s.hatch && s.value > 0 ? [s.hatch] : [])))];
   let acc = 0;
   const drawn = segs
     .filter((s) => s.value > 0)
@@ -162,16 +146,11 @@ function Bar({ segs, max, label }: { segs: BarSeg[]; max: number; label: string 
     });
   return (
     <svg className="bar" width="100%" height="8" role="img" aria-label={label} focusable="false">
-      {hatches.length > 0 && (
-        <defs>
-          {hatches.map((h) => (
-            <Hatch key={h} id={`${uid}-${h}`} cls={h} />
-          ))}
-        </defs>
-      )}
       <rect width="100%" height="100%" className="st-rest" />
+      {/* 옅은 색은 비쳐 보이므로 회색 바탕을 흰색으로 덮고 그 위에 칠한다 */}
+      {drawn.length > 0 && <rect width={pct(drawn[drawn.length - 1]!.to)} height="100%" className="st-paper" />}
       {drawn.map((s) => (
-        <rect key={s.key} x={pct(s.from)} width={pct(s.value)} height="100%" className={s.hatch ? undefined : s.cls} fill={s.hatch ? `url(#${uid}-${s.hatch})` : undefined} />
+        <rect key={s.key} x={pct(s.from)} width={pct(s.value)} height="100%" className={s.cls} />
       ))}
       {drawn.map((s) => (s.to < total ? <line key={s.key} x1={pct(s.to)} x2={pct(s.to)} y1="0" y2="100%" className="bar__gap" /> : null))}
     </svg>
@@ -188,15 +167,15 @@ export function SplitBar({ split, label }: { split: CreditSplit; label: string }
       segs={[
         { key: "done", value: p.done, cls: "st-done" },
         { key: "now", value: p.now, cls: "st-now" },
-        { key: "plan", value: p.plan, hatch: "st-plan" },
+        { key: "plan", value: p.plan, cls: "st-plan" },
       ]}
     />
   );
 }
 
-/** 한도 가운데 얼마를 채웠는지 보이는 막대 (이번 학기 신청 학점). state가 plan이면 빗금이다 */
+/** 한도 가운데 얼마를 채웠는지 보이는 막대 (이번 학기 신청 학점). state가 plan이면 옅은 색이다 */
 export function LoadBar({ value, max, label, state = "now" }: { value: number; max: number; label: string; state?: TermState }) {
-  return <Bar max={Math.max(max, value)} label={label} segs={[state === "plan" ? { key: "v", value, hatch: "st-plan" } : { key: "v", value, cls: `st-${state}` }]} />;
+  return <Bar max={Math.max(max, value)} label={label} segs={[{ key: "v", value, cls: `st-${state}` }]} />;
 }
 
 /**
@@ -230,19 +209,19 @@ export function Meters({ items }: { items: RequirementItem[] }) {
   );
 }
 
-/** 학년 구성 막대 하나. 이수구분별로 쌓고 계획 학점은 같은 색의 빗금으로 그린다. 기준은 그 학년 학기들의 한도 합이다 */
+/** 학년 구성 막대 하나. 이수구분별로 쌓고 계획 학점은 같은 색을 옅게 그린다. 기준은 그 학년 학기들의 한도 합이다 */
 export function YearBar({ year }: { year: YearDatum }) {
   const segs: BarSeg[] = CATS.flatMap((c) => [
     { key: `${c.key}-t`, value: year.credits[c.key] - year.planned[c.key], cls: `cf-${c.key}` },
-    { key: `${c.key}-p`, value: year.planned[c.key], hatch: `cf-${c.key}` },
+    { key: `${c.key}-p`, value: year.planned[c.key], cls: `cf-${c.key} is-plan` },
   ]);
   const parts = CATS.filter((c) => year.credits[c.key] > 0).map((c) => `${c.category} ${year.credits[c.key]}`);
   const planned = CATS.reduce((acc, c) => acc + year.planned[c.key], 0);
-  const label = `${year.title} ${year.total}학점. 한도 ${year.cap}학점.${parts.length ? ` ${parts.join(", ")}.` : ""}${planned > 0 ? ` 이 가운데 계획 ${planned}학점.` : ""}`;
+  const label = `${year.title} ${year.load}학점. 한도 ${year.cap}학점.${year.season > 0 ? ` 계절학기 ${year.season}학점 별도.` : ""}${parts.length ? ` ${parts.join(", ")}.` : ""}${planned > 0 ? ` 이 가운데 계획 ${planned}학점.` : ""}`;
   return <Bar max={Math.max(year.cap, year.total)} label={label} segs={segs} />;
 }
 
-/** 학년 구성 막대 줄. 학년마다 이름, 막대, 「34 / 36학점」 */
+/** 학년 구성 막대 줄. 학년마다 이름, 막대, 「34 / 36학점」. 계절학기는 한도 밖이라 따로 적는다 */
 export function YearBars({ years }: { years: YearDatum[] }) {
   return (
     <div className="yrbars" role="list">
@@ -251,7 +230,8 @@ export function YearBars({ years }: { years: YearDatum[] }) {
           <span className="yrbar__name">{y.title}</span>
           <YearBar year={y} />
           <span className="yrbar__num">
-            <b>{y.total}</b> / {y.cap}학점
+            <b>{y.load}</b> / {y.cap}학점
+            {y.season > 0 && <small> 계절 {y.season}</small>}
           </span>
         </div>
       ))}
@@ -377,25 +357,19 @@ const roundTop = (x: number, y: number, w: number, h: number) => {
 };
 
 function BarsSvg({ terms, width }: { terms: TermDatum[]; width: number }) {
-  const uid = useUid();
-  const cap = Math.max(1, ...terms.map((t) => t.cap));
-  const most = Math.max(cap, ...terms.map((t) => t.total));
+  const cap = Math.max(1, terms[0]?.baseCap ?? 1);
+  const most = Math.max(cap, ...terms.map((t) => Math.max(t.total, t.cap)));
   const g = geo(width, 214, 76, most);
   const { slot, cx } = axisOf(terms, g);
-  // 한도선이 그림의 맨 위다. 한도를 넘긴 학기가 있을 때만 그 위로 자리를 낸다.
+  // 기본 한도선이 그림의 맨 위다. 한도를 늘린 학기나 계절학기가 있을 때만 그 위로 자리를 낸다.
   const yMax = most > cap ? Math.ceil(most / 3) * 3 : cap;
   const y = (v: number) => g.base - (v / yMax) * (g.base - g.top);
   const step = cap <= 12 ? 3 : 6;
   const ticks = Array.from({ length: Math.floor((cap - 1) / step) }, (_, k) => (k + 1) * step);
   const bw = Math.max(10, Math.min(24, Math.round(slot * 0.56)));
-  const label = `학기별 학점. ${terms.map((t) => `${t.label} ${t.total}학점 ${TERM_STATE_LABEL[t.state]}`).join(", ")}. 학기당 한도 ${cap}학점.`;
+  const label = `학기별 학점. ${terms.map((t) => `${t.label} ${t.total}학점 ${TERM_STATE_LABEL[t.state]}`).join(", ")}. 학기당 기본 한도 ${cap}학점.`;
   return (
     <svg viewBox={`0 0 ${g.w} ${g.h}`} role="img" aria-label={label}>
-      <defs>
-        {CATS.map((c) => (
-          <Hatch key={c.key} id={`${uid}-${c.key}`} cls={`cf-${c.key}`} />
-        ))}
-      </defs>
       <PlanZone terms={terms} g={g} />
       <text x={g.left - 7} y={g.base + 4.5} textAnchor="end" className="c-t c-num">
         0
@@ -424,8 +398,7 @@ function BarsSvg({ terms, width }: { terms: TermDatum[]; width: number }) {
           acc += v;
           const top = y(acc) + (k === segs.length - 1 ? 0 : 1);
           const h = Math.max(1, y0 - (k === 0 ? 0 : 1) - top);
-          const plan = t.state === "plan";
-          const paint = plan ? { fill: `url(#${uid}-${c.key})` } : { className: `cf-${c.key}` };
+          const paint = { className: `cf-${c.key}${t.state === "plan" ? " is-plan" : ""}` };
           const tip = `${t.label} ${c.category} ${v}학점 ${TERM_STATE_LABEL[t.state]}`;
           return k === segs.length - 1 ? (
             <path key={`${t.index}-${c.key}`} d={roundTop(x, top, bw, h)} {...paint}>
@@ -443,9 +416,17 @@ function BarsSvg({ terms, width }: { terms: TermDatum[]; width: number }) {
       <text x={g.right - 2} y={r1(y(cap) - 7)} textAnchor="end" className="c-ref c-num c-halo">
         {`한도 ${cap}학점`}
       </text>
+      {/* 한도를 따로 정한 학기에는 그 학기의 한도를 짧은 줄로 긋는다 */}
+      {terms.map((t, i) =>
+        t.cap !== cap && t.state !== "done" ? (
+          <line key={t.index} x1={r1(cx(i) - slot / 2 + 2)} x2={r1(cx(i) + slot / 2 - 2)} y1={r1(y(t.cap))} y2={r1(y(t.cap))} className="c-refline">
+            <title>{`${t.label} 한도 ${t.cap}학점`}</title>
+          </line>
+        ) : null,
+      )}
       {/* 학기 합계는 막대 위가 아니라 학기 이름 아래에 적는다. 막대 위에 적으면 한도선 위에 놓여 한도를 넘은 것처럼 읽힌다. */}
       {terms.map((t, i) => (
-        <text key={t.index} x={r1(cx(i))} y={g.base + 36} textAnchor="middle" className={`c-num ${t.total > t.cap ? "c-bad" : t.total === 0 ? "c-z" : t.state === "now" ? "c-v c-b" : "c-v"}`}>
+        <text key={t.index} x={r1(cx(i))} y={g.base + 36} textAnchor="middle" className={`c-num ${t.load > t.cap ? "c-bad" : t.total === 0 ? "c-z" : t.state === "now" ? "c-v c-b" : "c-v"}`}>
           {t.total}
         </text>
       ))}
@@ -456,7 +437,7 @@ function BarsSvg({ terms, width }: { terms: TermDatum[]; width: number }) {
 
 /**
  * 학기별 쌓은 막대. 학기마다 이수구분별 학점을 쌓고 학기당 한도를 점선으로 긋는다.
- * 이수와 수강 중은 채운 막대, 계획은 같은 색의 빗금 막대다. 학기 수는 초과학기만큼 늘어난다.
+ * 이수와 수강 중은 진한 막대, 계획은 같은 색의 옅은 막대다. 학기 수는 초과학기만큼 늘어난다.
  * 아래에 CatLegend(이수구분 색)와 TableView(SemesterTable)를 함께 둔다.
  */
 export function SemesterBars({ terms, caption }: { terms: TermDatum[]; caption?: ReactNode }) {

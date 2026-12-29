@@ -9,6 +9,7 @@ import { MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
 import { requirementVersion } from "../lib/requirements";
 import { clearReceived } from "../lib/share";
 import { clearTalk, dropTalk } from "../lib/talk";
+import { idsOf, looseOf } from "../lib/termPlan";
 import { calIndex, REGULAR, trackOf, useApp, useRoot, type Saved, type Version } from "../state/store";
 import { Swatch, TableView } from "../ui/charts";
 import { Icon } from "../ui/icons";
@@ -32,28 +33,20 @@ interface Row {
 
 /**
  * 학기별 학점 막대. 한 칸이 한 학기이고 윗선이 학기당 한도다. current는 지금 학기의 칸이다.
- * 채움은 다른 그래프와 같다: 이수 진한 파랑, 수강 중 하늘, 계획 옅은 빗금 (막대가 가늘어 무늬만 촘촘하다). 숫자는 label과 「표로 보기」에 그대로 있다.
+ * 채움은 다른 그래프와 같다: 이수 진한 파랑, 수강 중 하늘, 계획 옅은 파랑. 숫자는 label과 「표로 보기」에 그대로 있다.
  */
 function Spark({ credits, current, cap, label }: { credits: number[]; current: number; cap: number; label: string }) {
-  const hatch = `s${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const W = credits.length * 10 - 2;
   const H = 28;
   const top = Math.max(cap, ...credits);
   const at = (c: number) => Math.round((c / top) * 24);
   return (
     <svg className="me-spark" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} focusable="false">
-      <defs>
-        <pattern id={hatch} patternUnits="userSpaceOnUse" width="4" height="4" patternTransform="rotate(45)">
-          <rect className="st-paper" width="4" height="4" />
-          <rect className="st-plan" width="4" height="4" opacity="0.2" />
-          <rect className="st-plan" width="2" height="4" opacity="0.42" />
-        </pattern>
-      </defs>
       <path className="me-spark__cap" d={`M0 ${H - at(cap) - 1}H${W}`} />
       {credits.map((c, i) => {
         if (c <= 0) return <rect key={i} x={i * 10} y={H - 2} width="8" height="2" className="st-rest" />;
         const box = { x: i * 10, y: H - at(c), width: 8, height: at(c) };
-        return i > current ? <rect key={i} {...box} fill={`url(#${hatch})`} /> : <rect key={i} {...box} className={i === current ? "st-now" : "st-done"} />;
+        return <rect key={i} {...box} className={i > current ? "st-plan" : i === current ? "st-now" : "st-done"} />;
       })}
     </svg>
   );
@@ -91,7 +84,7 @@ export function Me() {
   const nameOf = (trackId: string | null) => (trackId ? (trackOf(trackId)?.track.name ?? trackId) : "없음");
   const cap = app.capOf(saved.current);
   // 트랙을 다시 바꾸면 전공으로 돌아간 과목도 extraCourses에 남는다. 학업계획에 놓여 있는 것만 일반선택으로 남은 과목이다.
-  const generals = saved.extraCourses.filter((c) => saved.plans.some((p) => p.courseIds.includes(c.id)));
+  const generals = saved.extraCourses.filter((c) => saved.plans.some((p) => idsOf(p).includes(c.id)));
 
   const toggle = (tag: string) => {
     const has = saved.interests.includes(tag);
@@ -118,7 +111,7 @@ export function Me() {
       const table = tableOf(data.track2);
       const extra = new Map(data.extraCourses.map((c) => [c.id, c.credits]));
       const of = (id: string) => table.get(id) ?? extra.get(id) ?? 0;
-      return data.plans.map((p) => p.free + p.courseIds.reduce((acc, id) => acc + of(id), 0));
+      return data.plans.map((p) => looseOf(p) + idsOf(p).reduce((acc, id) => acc + of(id), 0));
     };
     const sum = (list: number[]) => list.reduce((acc, c) => acc + c, 0);
     const nowCredits = saved.plans.map((_, i) => app.creditsOf(i));

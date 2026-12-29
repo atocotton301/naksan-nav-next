@@ -1723,7 +1723,7 @@ svg {
 }
 
 /* ───────── 그래프 (ui/charts.tsx) ───────── */
-/* 채움 색. 상태: 이수 / 수강 중 / 계획(빗금) / 빈 자리 */
+/* 채움 색. 상태: 이수 / 수강 중 / 계획(옅은 색) / 빈 자리. 계획은 투명도로 옅게 해서 색을 바꾸거나 인쇄용 회색으로 바꿔도 따라간다 */
 .st-done {
   fill: var(--navy);
 }
@@ -1732,6 +1732,11 @@ svg {
 }
 .st-plan {
   fill: var(--blue);
+  fill-opacity: 0.26;
+}
+.is-plan[class*="cf-"],
+.cp-f.is-plan {
+  fill-opacity: 0.42;
 }
 .st-rest {
   fill: var(--track);
@@ -1744,6 +1749,10 @@ svg {
 }
 .sk-now {
   stroke: var(--sky);
+}
+.sk-plan {
+  stroke: var(--blue);
+  stroke-opacity: 0.26;
 }
 .sk-rest {
   stroke: var(--track);
@@ -1772,10 +1781,6 @@ svg {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-}
-/* 빗금 점은 작아서 조각처럼 보이므로 테두리를 두른다 */
-.sw:has(pattern) {
-  border: 1.5px solid var(--blue);
 }
 /* 색 설명 줄 */
 .key {

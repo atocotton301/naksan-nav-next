@@ -330,14 +330,13 @@
   background: var(--navy);
 }
 .bs-seg--partial {
-  background: repeating-linear-gradient(-45deg, var(--bs-hatch-a) 0 4px, var(--bs-hatch-b) 4.7px 9.3px, var(--bs-hatch-a) 10px);
+  background: var(--bs-mid);
 }
 .bs-seg--sample {
   background: var(--track);
 }
 .bs {
-  --bs-hatch-a: #9fd0ff;
-  --bs-hatch-b: #cfe6ff;
+  --bs-mid: #9fc6ee;
 }
 /* 표에서 적용되는 묶음의 칸을 옅은 파랑 기둥 하나로 잇는다 */
 .tbl.bs-spec__tbl {
@@ -659,8 +658,7 @@
 
 @media print {
   .bs {
-    --bs-hatch-a: #1a1a1a;
-    --bs-hatch-b: #fff;
+    --bs-mid: #a8a8a8;
     grid-template-columns: minmax(0, 1fr);
   }
   .bs-toc {

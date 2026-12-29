@@ -1,19 +1,19 @@
 // 학업계획 화면의 작은 조각들: 졸업학점 고리 그래프, 공용 아이콘 묶음에 없는 선 아이콘, 과목을 놓을 수 있는지 미리 알려 주는 값.
 import { barParts, type CreditSplit } from "../lib/chartData";
+import { isAbroad, isOwn } from "../lib/termPlan";
 import type { App } from "../state/store";
 import type { Course } from "../types";
-import { Hatch, r1, useUid } from "../ui/draw";
+import { r1 } from "../ui/draw";
 
 /* ───────── 졸업학점 고리 ───────── */
 
 const RING = { size: 148, r: 65, sw: 16 };
 
 /**
- * 졸업학점 고리. 기준 가운데 이수 / 수강 중 / 계획을 얼마나 놓았는지 보인다. 색과 빗금, 각진 끝과 조각 사이의 틈은 게이지(charts의 Gauge)와 같다.
+ * 졸업학점 고리. 기준 가운데 이수 / 수강 중 / 계획을 얼마나 놓았는지 보인다. 색과 각진 끝, 조각 사이의 틈은 게이지(charts의 Gauge)와 같다.
  * 가운데는 배정한 비율이다. 내려서 적는다 (한 학점이라도 모자라면 100%가 되지 않게). 학점은 곁의 큰 숫자와 요약 칸이 말한다.
  */
 export function Ring({ split }: { split: CreditSplit }) {
-  const hatch = useUid();
   const need = Math.max(1, split.need);
   const p = barParts(split);
   const len = 2 * Math.PI * RING.r;
@@ -31,9 +31,6 @@ export function Ring({ split }: { split: CreditSplit }) {
   return (
     <div className="rm-ring">
       <svg viewBox={`0 0 ${RING.size} ${RING.size}`} role="img" aria-label={text}>
-        <defs>
-          <Hatch id={hatch} cls="st-plan" />
-        </defs>
         <g transform={`rotate(-90 ${RING.size / 2} ${RING.size / 2})`}>
           {arcs.map((it) => (
             <circle
@@ -42,8 +39,7 @@ export function Ring({ split }: { split: CreditSplit }) {
               strokeWidth={RING.sw}
               strokeDasharray={`${it.size} ${r1(len * 2)}`}
               strokeDashoffset={-it.from}
-              className={it.kind === "plan" ? undefined : `sk-${it.kind}`}
-              stroke={it.kind === "plan" ? `url(#${hatch})` : undefined}
+              className={`sk-${it.kind}`}
             />
           ))}
         </g>
@@ -84,10 +80,11 @@ export const offTerm = (app: App, semester: number, course: Course) =>
 
 /**
  * 그 학기에 과목을 놓지 못하는 까닭. 화면에서 미리 알려 주는 데만 쓴다.
- * 판정은 스토어(addCourse, moveCourse)가 하고 여기 조건은 그것과 같다: 개설 학기가 다르거나 학기당 한도를 넘는다.
+ * 판정은 스토어(addCourse, moveCourse)가 하고 여기 조건은 그것과 같다: 교환학생 학기이거나, 개설 학기가 다르거나, 그 학기의 한도를 넘는다.
  */
-export function blockOf(app: App, semester: number, course: Course): "미개설" | "한도 초과" | null {
+export function blockOf(app: App, semester: number, course: Course): "교환학생" | "미개설" | "한도 초과" | null {
+  if (semester >= app.saved.current && isAbroad(app.saved.plans[semester]) && !isOwn(course.id)) return "교환학생";
   if (offTerm(app, semester, course)) return "미개설";
-  if (app.creditsOf(semester) + course.credits > app.capOf(semester)) return "한도 초과";
+  if (app.loadOf(semester) + course.credits > app.limitOf(semester)) return "한도 초과";
   return null;
 }
