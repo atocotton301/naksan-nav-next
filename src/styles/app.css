@@ -1582,6 +1582,10 @@ svg {
   font-weight: 800;
   color: var(--ink);
 }
+.yr__num small {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
 /* 학기 칸: 회색 상자 */
 .sem {
   display: flex;
