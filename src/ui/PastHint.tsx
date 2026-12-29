@@ -46,7 +46,7 @@ export function PastHint({ at }: { at: "home" | "plan" | "auto" }) {
       <Icon name={empty ? "alert" : "info"} />
       <p>
         <b>{empty ? "지난 학기가 비어 있습니다" : "지난 학기는 예시 과목입니다"}</b>
-        {empty && <span>{at === "auto" ? "들은 과목 없이 설계합니다" : "담으면 남은 학점이 맞습니다"}</span>}
+        {empty && <span>{at === "auto" ? "들은 과목 없이 설계합니다" : "들은 과목을 담아야 남은 학점이 정확합니다"}</span>}
       </p>
       <Button size="sm" variant="pri" href="#/import">
         {empty ? "과목 담기" : "내 과목으로"}

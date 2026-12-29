@@ -56,6 +56,8 @@ interface Lane {
 }
 
 const STATES = ["done", "now", "plan"] as const;
+/** 과목을 아직 담지 않은 계절학기는 이름만 적는다 */
+const seasonText = (s: NonNullable<RoadStop["season"]>) => (s.credits > 0 ? `${s.name} ${s.credits}학점` : s.name);
 
 /** 상자 색과 모양의 뜻. 이수체계도와 영역별 표가 같이 쓴다. 색은 영역이고 진하기와 테두리는 학기의 상태다 */
 export function RoadKey({ road, marks }: { road: Road; marks?: boolean }) {
@@ -343,8 +345,9 @@ export function RoadFlow({ road }: { road: Road }) {
         {stops.map((s) => (
           <p key={s.index} data-term className={`rf-term ${s.state === "now" ? "is-now" : ""}`} style={{ gridColumn: s.index + 2, gridRow: 2 }}>
             <b>{s.short}</b> {TERM_STATE_LABEL[s.state]}
-            {s.rest && <small>{` ${s.rest.then ? "휴학" : REST_LABEL[s.rest.kind]} ${s.rest.n}학기\u00A0뒤`}</small>}
+            {s.rest && <small>{` ${s.rest.then ? "휴학" : REST_LABEL[s.rest.kind]} ${s.rest.n}개\u00A0학기\u00A0뒤`}</small>}
             {s.away && <small> {AWAY_LABEL[s.away.kind]}</small>}
+            {s.season && <small> {seasonText(s.season)}</small>}
           </p>
         ))}
         {lanes.map((l, i) => (
@@ -419,6 +422,7 @@ export function RoadFlow({ road }: { road: Road }) {
             <p className="rf-term" data-term>
               <b>{longName(s)}</b> {TERM_STATE_LABEL[s.state]}
               {s.away && ` · ${AWAY_LABEL[s.away.kind]}`}
+              {s.season && ` · ${seasonText(s.season)}`}
               <span>
                 <b>{s.total}</b>학점
               </span>

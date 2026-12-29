@@ -299,7 +299,7 @@ export function Roadmap() {
       {split.total > 0 && (
         <Panel title="학기별 학점">
           <div className="charts__grid">
-            <SemesterBars terms={terms} caption="학기별 신청 학점" />
+            <SemesterBars terms={terms} caption={terms.some((t) => t.season?.credits) ? "학기별 신청 학점 (계절학기 포함)" : "학기별 신청 학점"} />
             <CumulativeLine terms={terms} need={split.need} caption="누적 학점" />
           </div>
           <CatLegend totals={catTotals(terms)} plan={split.plan > 0} />

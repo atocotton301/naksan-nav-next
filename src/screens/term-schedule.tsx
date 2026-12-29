@@ -156,6 +156,13 @@ export function Schedule({ app }: { app: App }) {
     setSaid(null);
     setForm(next);
   };
+  // 첫 일정을 넣으면 위에 그래프 카드가 새로 생겨 알림이 화면 밖으로 밀린다. 그래프는 폭을 잰 뒤에 키가 정해져서 그다음에 옮긴다
+  const saidBox = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!said) return;
+    const timer = window.setTimeout(() => saidBox.current?.scrollIntoView({ block: "center" }), 80);
+    return () => window.clearTimeout(timer);
+  }, [said]);
   const close = () => {
     setForm(null);
     // 지우거나 옮긴 일정은 누른 칸이 없어진다
@@ -178,7 +185,7 @@ export function Schedule({ app }: { app: App }) {
         </button>
       }
     >
-      <p className="said ts-said" role="status">
+      <p ref={saidBox} className="said ts-said" role="status">
         {said && (
           <>
             <b>{said.text}</b>
@@ -799,7 +806,7 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
                   ))}
                 </select>
               ),
-              <small id={`${id}-sf-n`}>{seasonCourses ? `담은 과목 ${seasonCourses}개는 따로 셉니다.` : "과목은 저장한 뒤 담습니다."}</small>,
+              <small id={`${id}-sf-n`}>{seasonCourses ? `담은 과목 ${seasonCourses}개는 따로 셉니다.` : "과목은 학기별 과목 배치의 계절학기 칸에서 담습니다."}</small>,
             )}
           </div>
         )}
