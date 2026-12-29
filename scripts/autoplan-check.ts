@@ -182,7 +182,7 @@ async function main() {
     const filler: Course = { id: "free-taken", name: "자유 선택(이수)", category: "일반선택", credits: first.semesters.slice(0, 4).reduce((a, x) => a + x.free, 0), grade: 0, tags: [] };
     const takenNow = [...first.semesters.slice(0, 4).flatMap((x) => x.courseIds.map((id) => lookup.get(id)!)), filler];
     const student: Student = { studentId: "2491234", entryYear: 2024, track1, track2, interests: ["인공지능"] };
-    const ctx: SwitchContext = { student, taken: takenNow, startCourses: [], extraCourses: [], start: 4, startLimit: 18, regular: 8, termOf, light: false };
+    const ctx: SwitchContext = { student, taken: takenNow, startCourses: [], extraCourses: [], start: 4, semesters: [4, 5, 6, 7], capOf: () => 18, regular: 8, termOf };
     const tally = { ok: 0, extra: 0, blocked: 0, short: 0, error: 0 };
     let bad = 0;
     let reassignedCases = 0;

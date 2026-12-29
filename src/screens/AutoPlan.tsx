@@ -584,7 +584,7 @@ function Designer() {
                 }
               />
             </div>
-            <CatLegend totals={catTotals(view.terms)} hatch={split.plan > 0} />
+            <CatLegend totals={catTotals(view.terms)} plan={split.plan > 0} />
             <TableView>
               <SemesterTable terms={view.terms} caption="설계 뒤 학기별 이수구분 학점과 누적 학점" />
             </TableView>
@@ -604,7 +604,7 @@ function Designer() {
             <div className="au-board" data-cols={years.length} style={{ "--n": lastTerms } as CSSProperties}>
               <Board>
                 {years.map((y) => (
-                  <YearCol key={y.key} title={y.title} credits={y.total} cap={y.cap} bar={<YearBar year={y} />}>
+                  <YearCol key={y.key} title={y.title} credits={y.load} cap={y.cap} season={y.season} bar={<YearBar year={y} />}>
                     {y.terms.map((t) => (
                       <Term key={t.index} app={app} view={view} t={t} narrow={narrow} showWhy={showWhy} tagFresh={tagFresh} />
                     ))}

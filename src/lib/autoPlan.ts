@@ -43,6 +43,8 @@ export interface AutoPlanInput {
   interests: string[];
   /** 학기별로 그대로 둘 과목 id (예: 이번 학기에 이미 담은 과목) */
   pinned?: Record<number, string[]>;
+  /** 정규 학기 수. 마지막 정규 학기가 교환학생이라 semesters에서 빠져 있어도 초과학기는 그 뒤에 붙는다 */
+  regular?: number;
   /** 권장 학년보다 먼저 듣는 것을 허용할지. 기본은 허용하지 않는다 */
   allowEarly?: boolean;
   /** 이미 들은 과목 가운데 두 트랙에 모두 있는 과목의 인정 트랙을 다시 고르게 할지. 기본은 허용한다 */
@@ -496,7 +498,7 @@ export function planToGraduate(input: AutoPlanInput, solver: LpSolver, maxExtra 
   if (!result.solved || result.ok) return { result, extended: null, extraSemesters: result.ok ? 0 : null };
   const onlyData = (r: AutoPlanResult) => r.shortfalls.every((s) => s.cause !== "capacity");
   if (onlyData(result)) return { result, extended: null, extraSemesters: null };
-  let last = input.semesters[input.semesters.length - 1]!;
+  let last = Math.max((input.regular ?? 0) - 1, ...input.semesters);
   let semesters = input.semesters;
   for (let extra = 1; extra <= maxExtra; extra++) {
     last += 1;

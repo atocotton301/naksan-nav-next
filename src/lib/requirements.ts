@@ -63,7 +63,8 @@ const SPEC_15: RequirementSpec = {
   version: "15학번 이전",
   totalCredits: 140,
   extraPoints: 0,
-  maxCreditsPerSemester: 20,
+  baseCreditsPerSemester: 20,
+  maxCreditsPerSemester: 23,
   note: "15학번 이전은 졸업 140학점, 비교과 요건 없음. 교양·전공 세부 요건은 조사 중입니다.",
 };
 

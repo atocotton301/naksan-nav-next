@@ -2,11 +2,12 @@
 // 주소에 담는 것은 입학년도 두 자리, 트랙, 학기별 과목, 별명, 한마디뿐이다. 학번 전체와 관심 분야는 담지 않는다.
 import { buildCatalog, sharedTrack2Courses } from "../data/curriculum";
 import { normName } from "../data/hansung";
-import { calFrom, calIndex, trackOf, type App, type SemesterPlan } from "../state/store";
-import type { Course, Student } from "../types";
+import { calIndex, trackOf, type App, type SemesterPlan } from "../state/store";
+import type { Category, Course, Student } from "../types";
 import { planView, REGULAR, type PlanView } from "./planView";
 import { withRequirement } from "./requirements";
 import { roadData, type AreaKey, type Road } from "./roadmapData";
+import { AWAY_LABEL, RECORD_MAX, REST_KINDS, REST_MAX, type AwayKind } from "./termPlan";
 
 export interface SharedRoadmap {
   id: string;
@@ -19,13 +20,24 @@ export interface SharedRoadmap {
   /** 1-1이 열린 달력 학기 (calIndex). 휴학이 끼면 졸업하는 달이 달라져서 함께 담는다 */
   firstCal: number;
   plans: SemesterPlan[];
-  /** 교육과정에 없는 과목 (트랙을 바꾸면서 일반선택이 된 과목). plans에는 `x:순번`으로 들어간다 */
-  extra: { name: string; credits: number }[];
+  /** 교육과정에 없는 과목 (트랙을 바꾸면서 일반선택이 된 과목, 직접 적은 과목). plans에는 `x:순번`으로 들어간다 */
+  extra: SharedExtra[];
   name: string;
   note: string;
   /** 자동 설계로 만든 예시 */
   sample?: { interests: string[] };
 }
+
+/** 일반선택이면 이름과 학점만 있다 */
+export interface SharedExtra {
+  name: string;
+  credits: number;
+  category?: Category;
+  trackSlot?: 1 | 2;
+  group?: string;
+}
+const CATEGORIES: Category[] = ["일반선택", "전공기초", "전공필수", "전공선택", "필수교양", "선택필수교양"];
+const AWAYS = Object.keys(AWAY_LABEL) as AwayKind[];
 
 /** 「25학번」. 입학년도 두 자리로 적는다 (2009년 입학은 09학번) */
 export const entryText = (entry: number) => `${String(entry % 100).padStart(2, "0")}학번`;
@@ -33,18 +45,29 @@ export const entryText = (entry: number) => `${String(entry % 100).padStart(2, "
 export const NAME_MAX = 12;
 export const NOTE_MAX = 80;
 const EXTRA = "x:";
+/** 공유 코드의 길이. 서버도 이만큼까지 받는다 (server/talk.sql) */
+const ROAD_MAX = 6000;
 
 /** 내 계획에서 공유할 것만 꺼낸다 */
 export function shareOf(app: App, name: string, note: string): SharedRoadmap {
   const extra: SharedRoadmap["extra"] = [];
   const known = new Set([...buildCatalog(app.student).courses, ...sharedTrack2Courses(app.student)].map((c) => c.id));
-  const plans = app.plans.map((p) => ({
-    free: p.free,
-    courseIds: p.courseIds.flatMap((id) => {
+  const idsOf = (ids: string[]) =>
+    ids.flatMap((id) => {
       if (known.has(id)) return [id];
       const c = app.byId.get(id);
-      return c ? [`${EXTRA}${extra.push({ name: c.name, credits: c.credits }) - 1}`] : [];
-    }),
+      if (!c) return [];
+      const more = c.category === "일반선택" ? {} : { category: c.category, trackSlot: c.trackSlot, group: c.group };
+      return [`${EXTRA}${extra.push({ name: clip(c.name, 40), credits: c.credits, ...more }) - 1}`];
+    });
+  // 교환학생으로 간 학교 이름은 담지 않는다
+  const plans = app.plans.map((p) => ({
+    free: p.free,
+    courseIds: idsOf(p.courseIds),
+    cap: p.cap,
+    rest: p.rest,
+    away: p.away && { kind: p.away.kind, credits: p.away.credits },
+    season: p.season && { free: p.season.free, courseIds: idsOf(p.season.courseIds) },
   }));
   const body = {
     entry: app.student.entryYear % 100,
@@ -89,7 +112,14 @@ const unpack = (text: string) => (text[0] === "_" ? text.slice(1) : (HEADS.find(
 
 export function encodeShare(s: SharedRoadmap): string {
   const terms = s.plans.map((p) => [p.free, ...p.courseIds.map(pack)].join(","));
-  const json = JSON.stringify([1, s.entry, s.track1, s.track2, s.current, s.firstCal, terms, s.extra.map((e) => [e.name, e.credits]), s.name, s.note]);
+  // 한도, 휴학, 교환학생, 계절학기가 있는 학기만 맨 뒤에 따로 적는다. 없으면 예전 주소와 똑같다
+  const more = s.plans.flatMap((p, i) =>
+    p.cap || p.rest || p.away || p.season
+      ? [[i, p.cap ?? 0, p.rest ? [p.rest.n, REST_KINDS.indexOf(p.rest.kind)] : 0, p.away ? [AWAYS.indexOf(p.away.kind), p.away.credits] : 0, p.season ? [p.season.free, ...p.season.courseIds.map(pack)] : 0]]
+      : [],
+  );
+  const extra = s.extra.map((e) => (e.category ? [e.name, e.credits, CATEGORIES.indexOf(e.category), e.trackSlot ?? 0, e.group ?? ""] : [e.name, e.credits]));
+  const json = JSON.stringify([1, s.entry, s.track1, s.track2, s.current, s.firstCal, terms, extra, s.name, s.note, ...(more.length ? [more] : [])]);
   const bytes = new TextEncoder().encode(json);
   return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""))
     .replace(/\+/g, "-")
@@ -102,11 +132,11 @@ const int = (v: unknown, min: number, max: number) => typeof v === "number" && N
 /** 주소에서 꺼낸 값은 남이 만든 것이라 모양과 크기를 모두 확인한다. 하나라도 어긋나면 null */
 export function decodeShare(code: string): SharedRoadmap | null {
   try {
-    if (code.length > 6000) return null;
+    if (code.length > ROAD_MAX) return null;
     const bytes = Uint8Array.from(atob(code.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
     const v = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown[];
     if (!Array.isArray(v) || v[0] !== 1) return null;
-    const [, entry, track1, track2, current, firstCal, terms, extra, name, note] = v;
+    const [, entry, track1, track2, current, firstCal, terms, extra, name, note, more = []] = v;
     if (!int(entry, 0, 99) || !int(current, 0, 12) || !int(firstCal, 4000, 4200)) return null;
     if (typeof track1 !== "string" || !trackOf(track1)) return null;
     if (track2 !== null && (typeof track2 !== "string" || !trackOf(track2) || track2 === track1)) return null;
@@ -118,6 +148,25 @@ export function decodeShare(code: string): SharedRoadmap | null {
       if (!int(n, 0, 24) || ids.length > 15) throw new Error("모양이 다름");
       return { free: n, courseIds: [...new Set(ids.filter(Boolean).map(unpack))] };
     });
+    if (!Array.isArray(more) || more.length > plans.length) return null;
+    for (const row of more as unknown[]) {
+      const [i, cap, rest, away, season] = row as [number, unknown, unknown, unknown, unknown];
+      const p = int(i, 0, plans.length - 1) ? plans[i] : undefined;
+      if (!p || !int(cap, 0, RECORD_MAX)) return null;
+      if (cap) p.cap = cap as number;
+      if (Array.isArray(rest)) {
+        if (!int(rest[0], 1, REST_MAX) || !int(rest[1], 0, REST_KINDS.length - 1)) return null;
+        p.rest = { n: rest[0], kind: REST_KINDS[rest[1]]! };
+      }
+      if (Array.isArray(away)) {
+        if (!int(away[0], 0, AWAYS.length - 1) || !int(away[1], 0, RECORD_MAX)) return null;
+        p.away = { kind: AWAYS[away[0]]!, credits: away[1] };
+      }
+      if (Array.isArray(season)) {
+        if (!int(season[0], 0, RECORD_MAX) || season.length > 10) return null;
+        p.season = { free: season[0], courseIds: [...new Set(season.slice(1).map((id) => unpack(String(id))))] };
+      }
+    }
     const body = {
       entry: entry as number,
       track1,
@@ -126,9 +175,12 @@ export function decodeShare(code: string): SharedRoadmap | null {
       firstCal: firstCal as number,
       plans,
       extra: extra.map((e) => {
-        const [n, c] = e as [unknown, unknown];
+        const [n, c, cat, slot, group] = e as unknown[];
         if (typeof n !== "string" || !int(c, 0, 9)) throw new Error("모양이 다름");
-        return { name: clip(n, 40), credits: c as number };
+        const base = { name: clip(n, 40), credits: c as number };
+        if (cat === undefined) return base;
+        if (!int(cat, 1, CATEGORIES.length - 1) || !int(slot, 0, 2)) throw new Error("모양이 다름");
+        return { ...base, category: CATEGORIES[cat as number]!, trackSlot: (slot || undefined) as 1 | 2 | undefined, group: group ? clip(String(group), 20) : undefined };
       }),
       name: clip(String(name ?? ""), NAME_MAX),
       note: clip(String(note ?? ""), NOTE_MAX),
@@ -151,9 +203,9 @@ export function viewOfShare(s: SharedRoadmap): PlanView {
   const hit = views.get(s.id);
   if (hit) return hit;
   const student: Student = { studentId: String(s.entry), entryYear: 2000 + s.entry, track1: trackOf(s.track1)!, track2: trackOf(s.track2), interests: s.sample?.interests ?? [] };
-  const extra = s.extra.map((e, i): Course => ({ id: `${EXTRA}${i}`, name: e.name, credits: e.credits, category: "일반선택", grade: 0, tags: [] }));
+  const extra = s.extra.map((e, i): Course => ({ id: `${EXTRA}${i}`, name: e.name, credits: e.credits, category: e.category ?? "일반선택", trackSlot: e.trackSlot, group: e.group, grade: 0, tags: [] }));
   const byId = new Map([...buildCatalog(student).courses, ...sharedTrack2Courses(student), ...extra].map((c) => [c.id, c]));
-  const view = withRequirement(student.entryYear, () => planView({ student, byId, plans: s.plans, current: s.current, anchor: calFrom(s.firstCal + s.current) }));
+  const view = withRequirement(student.entryYear, () => planView({ student, byId, plans: s.plans, current: s.current, firstCal: s.firstCal }));
   views.set(s.id, view);
   return view;
 }

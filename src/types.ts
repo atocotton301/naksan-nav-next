@@ -58,8 +58,8 @@ export interface Course {
   grade: number;
   /** 개설 학기. 없으면 매 학기 개설(교양·일반선택) */
   term?: 1 | 2;
-  /** official: 학과 공식 교육과정 · book: 수강신청책자 개설 과목 · sample: 데모 샘플 */
-  source?: "official" | "book" | "sample" | "transcript";
+  /** official: 학과 공식 교육과정 · book: 수강신청책자 개설 과목 · sample: 데모 샘플 · own: 학생이 직접 적은 과목 */
+  source?: "official" | "book" | "sample" | "transcript" | "own";
   code?: string;
   /** 2026학년도에 실제로 분반이 열린 과목 */
   open?: boolean;

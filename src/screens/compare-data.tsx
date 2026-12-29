@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Shortfall } from "../lib/autoPlan";
 import type { TakenMove, TrackCase } from "../lib/trackSwitch";
+import { looseOf } from "../lib/termPlan";
 import { REGULAR, type App } from "../state/store";
 import type { Course } from "../types";
 
@@ -202,10 +203,13 @@ export function caseCredits(app: App, c: TrackCase, start: number): number[] {
   let at = 0;
   for (let i = 0; i < start; i++) {
     const count = app.coursesOf(i).length;
-    out.push(sumCredits(c.taken.slice(at, at + count)) + (app.saved.plans[i]?.free ?? 0));
+    out.push(sumCredits(c.taken.slice(at, at + count)) + looseOf(app.saved.plans[i]));
     at += count;
   }
-  for (const s of c.final.semesters) out[s.semester] = s.credits + s.free;
+  const planned = new Map(c.final.semesters.map((s) => [s.semester, s.credits + s.free]));
+  // 설계가 넣지 않는 학점(교환학생, 계절학기)이 더 뒤에 있으면 거기까지 센다
+  const end = app.plans.reduce((acc, _, i) => (app.fixedOf(i) > 0 ? Math.max(acc, i) : acc), c.lastSemester);
+  for (let i = start; i <= end; i++) out[i] = (planned.get(i) ?? 0) + app.fixedOf(i);
   return Array.from(out, (v) => v ?? 0);
 }
 

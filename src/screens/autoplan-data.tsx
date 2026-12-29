@@ -5,25 +5,18 @@ import { normName } from "../data/hansung";
 import type { AutoPlanResult, GraduationPlan, Shortfall } from "../lib/autoPlan";
 import { requirementItems, termData, yearData, type RequirementItem, type TermDatum, type YearDatum } from "../lib/chartData";
 import { planView, REGULAR } from "../lib/planView";
-import type { App, SemesterPlan } from "../state/store";
+import { idsOf, mergePlan } from "../lib/termPlan";
+import type { App } from "../state/store";
 
 /**
  * 설계 결과를 학업계획에 담았을 때의 앱 값.
- * 학기 계획은 스토어의 applyPlan과 같은 방법으로 만든다: 설계한 학기는 결과로 바꾸고, 그 앞 학기는 그대로 두되 인정 트랙을 바꿔 센 과목만 바꾼 쪽으로 적고, 설계 범위 뒤는 비운다.
+ * 학기 계획은 스토어의 applyPlan과 같은 함수(lib/termPlan의 mergePlan)로 만든다.
  * 학점과 요건은 스토어와 같은 lib/planView로 다시 센다. 화면은 이 값을 lib/chartData의 함수에 그대로 넘긴다.
  */
 export function previewApp(app: App, result: AutoPlanResult): App {
   const { saved, student, byId } = app;
   const swap = new Map(result.reassigned.map((r) => [r.takenId, r.altId]));
-  const planned = new Map(result.semesters.map((s) => [s.semester, s]));
-  const first = result.semesters[0]?.semester ?? saved.current;
-  const last = result.semesters[result.semesters.length - 1]?.semester ?? REGULAR - 1;
-  const plans: SemesterPlan[] = Array.from({ length: Math.max(REGULAR, last + 1) }, (_, i) => {
-    const s = planned.get(i);
-    if (s) return { courseIds: [...s.courseIds], free: s.free };
-    const old = saved.plans[i] ?? { courseIds: [], free: 0 };
-    return i < first ? { courseIds: old.courseIds.map((id) => swap.get(id) ?? id), free: old.free } : { courseIds: [], free: 0 };
-  });
+  const plans = mergePlan(saved.plans, result, saved.current, REGULAR, (id) => swap.get(id) ?? id);
   return { ...app, saved: { ...saved, plans }, ...planView({ student, byId, plans, current: saved.current, anchor: saved.anchor }) };
 }
 
@@ -83,7 +76,7 @@ export function changeOf(app: App, semester: number, courseId: string): Change {
     const old = app.byId.get(id);
     return !!old && !!name && normName(old.name) === name;
   };
-  const has = (i: number) => !!app.saved.plans[i]?.courseIds.some(same);
+  const has = (i: number) => idsOf(app.saved.plans[i]).some(same);
   if (has(semester)) return { kind: "same" };
   const from = app.saved.plans.findIndex((_, i) => has(i));
   return from < 0 ? { kind: "new" } : { kind: "moved", from };

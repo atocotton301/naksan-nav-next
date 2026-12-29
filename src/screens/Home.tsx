@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { ACADEMIC_OFFICE, normName } from "../data/hansung";
 import { catTotals, creditSplit, requirementItems, termData, verdictCounts, type RequirementItem } from "../lib/chartData";
 import { isMet, REQ, requirementVersion, type RequirementStatus } from "../lib/requirements";
+import { idsOf } from "../lib/termPlan";
 import { REGULAR, useApp } from "../state/store";
 import type { Category, Course, Student, TrackRef } from "../types";
 import { CatLegend, CumulativeLine, Gauge, LoadBar, Meters, SemesterBars, SemesterTable, TableView } from "../ui/charts";
@@ -72,7 +73,7 @@ const gradeNote = (c: Course) => (c.grade > 0 ? `${c.grade}학년` : "전 학년
 
 export function Home() {
   const app = useApp();
-  const { saved, student, courses, byId, labelOf, gradOf, capOf, coursesOf, creditsOf, statusPlan: plan, lastPlanned } = app;
+  const { saved, student, courses, byId, labelOf, gradOf, capOf, coursesOf, statusPlan: plan, lastPlanned } = app;
   const [open, setOpen] = useState<string | null>(null);
   const narrow = useNarrow();
 
@@ -87,7 +88,7 @@ export function Home() {
   const fill = useMemo(() => {
     const gap = gaps.find((g) => g.item.key === open);
     if (!gap || gap.item.pickTrack) return null;
-    const placed = new Set(saved.plans.flatMap((p) => p.courseIds.flatMap((id) => byId.get(id) ?? [])).map((c) => normName(c.name)));
+    const placed = new Set(saved.plans.flatMap((p) => idsOf(p).flatMap((id) => byId.get(id) ?? [])).map((c) => normName(c.name)));
     const wanted = new Set(student.interests);
     const match = (c: Course) => c.tags.filter((t) => wanted.has(t)).length;
     const sample = (c: Course) => Number(c.source === "sample");
@@ -127,7 +128,7 @@ export function Home() {
   // 이번 학기
   const nowCourses = coursesOf(current);
   const nowFree = saved.plans[current]?.free ?? 0;
-  const nowTotal = creditsOf(current);
+  const nowTotal = app.loadOf(current);
   const nowMajor = sumCredits(nowCourses.filter((c) => c.trackSlot));
   const nowLiberal = sumCredits(nowCourses.filter((c) => !c.trackSlot && (c.category === "필수교양" || c.category === "선택필수교양")));
   const nowOther = sumCredits(nowCourses) - nowMajor - nowLiberal;
@@ -370,7 +371,7 @@ export function Home() {
               <SemesterBars terms={terms} caption="학기별 학점" />
               <CumulativeLine terms={terms} need={split.need} caption="누적 학점" />
             </div>
-            <CatLegend totals={catTotals(terms)} hatch={split.plan > 0} />
+            <CatLegend totals={catTotals(terms)} plan={split.plan > 0} />
             <TableView>
               <SemesterTable terms={terms} />
             </TableView>

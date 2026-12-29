@@ -1,0 +1,83 @@
+// 학기 한 칸의 모양. 과목과 자유 선택 학점에 신청 한도, 앞에 낀 휴학, 교환학생과 학점교류, 뒤 방학의 계절학기를 더한 것이다.
+// 여기에는 모양과 이름, 두 계획을 합치는 함수만 둔다. 학점과 달력은 lib/planView가 센다.
+import type { AutoPlanResult } from "./autoPlan";
+
+export type RestKind = "leave" | "army" | "care" | "startup" | "sick";
+export const REST_LABEL: Record<RestKind, string> = { leave: "일반휴학", army: "군휴학", care: "출산·육아휴학", startup: "창업휴학", sick: "질병휴학" };
+export const REST_KINDS = Object.keys(REST_LABEL) as RestKind[];
+/** 이 학기를 시작하기 바로 전에 쉬는 학기 */
+export interface Rest {
+  n: number;
+  kind: RestKind;
+}
+/** 한 자리에 이어서 넣을 수 있는 휴학 학기 수 */
+export const REST_MAX = 8;
+
+/** exchange: 해외 교환학생. 그 학기에는 본교 과목을 듣지 않는다 · domestic: 국내 대학 학점교류. 본교 과목과 함께 듣는다 */
+export type AwayKind = "exchange" | "domestic";
+export const AWAY_LABEL: Record<AwayKind, string> = { exchange: "교환학생", domestic: "학점교류" };
+export interface Away {
+  kind: AwayKind;
+  /** 인정받을 것으로 잡아 둔 학점. 과목으로 적은 것은 빼고 센다 */
+  credits: number;
+  /** 학교나 나라 이름. 이 기기에만 두고 공유하지 않는다 */
+  place?: string;
+}
+export const PLACE_MAX = 20;
+
+/** 이 학기가 끝난 방학의 계절학기. 학기당 신청 한도와 따로 센다 */
+export interface Season {
+  courseIds: string[];
+  free: number;
+}
+/** 1학기 뒤는 여름, 2학기 뒤는 겨울이다 */
+export const seasonName = (term: 1 | 2) => (term === 1 ? "여름학기" : "겨울학기");
+
+export interface SemesterPlan {
+  courseIds: string[];
+  /** 과목을 정하지 않고 잡아 둔 자유 선택(일반선택) 학점 */
+  free: number;
+  /** 이 학기만의 신청 한도. 없으면 학번의 기본 한도다 */
+  cap?: number;
+  rest?: Rest;
+  away?: Away;
+  season?: Season;
+}
+
+/** 지난 학기는 실제로 들은 기록이라 한도 대신 이만큼까지 적을 수 있다 */
+export const RECORD_MAX = 24;
+/** 계절학기 한 번에 신청할 수 있는 학점 */
+export const SEASON_MAX = 6;
+
+/** 학생이 직접 적어 넣은 과목. 2026학년도 목록에 없는 옛 과목이나 다른 학교에서 인정받은 과목이다 */
+export const OWN = "my-";
+export const isOwn = (id: string) => id.startsWith(OWN);
+
+export const emptyTerm = (): SemesterPlan => ({ courseIds: [], free: 0 });
+/** 그 학기와 뒤 계절학기에 놓인 과목의 id */
+export const idsOf = (p: SemesterPlan | undefined): string[] => (p ? (p.season ? [...p.courseIds, ...p.season.courseIds] : p.courseIds) : []);
+/** 과목으로 정하지 않은 학점의 합 (자유 선택, 인정 예정, 계절학기 자유 선택) */
+export const looseOf = (p: SemesterPlan | undefined): number => (p ? p.free + (p.away?.credits ?? 0) + (p.season?.free ?? 0) : 0);
+/** 담은 것이 하나라도 있는지. 계절학기 칸만 열어 둔 것은 빈 것으로 본다 */
+export const isFilled = (p: SemesterPlan | undefined) => !!p && (idsOf(p).length > 0 || looseOf(p) > 0 || !!p.away);
+/** 자동 설계가 과목을 넣지 않는 학기 */
+export const isAbroad = (p: SemesterPlan | undefined) => p?.away?.kind === "exchange";
+
+/**
+ * 자동 설계 결과를 지금 계획에 합친다. 설계한 학기의 과목만 바꾸고 휴학, 교환학생, 계절학기, 한도는 그대로 둔다.
+ * 설계 범위 앞의 학기와 교환학생 학기는 과목도 그대로다. map은 인정 트랙이나 제2트랙이 바뀐 과목의 id를 바꾼다.
+ */
+export function mergePlan(old: SemesterPlan[], result: AutoPlanResult, current: number, regular: number, map: (id: string) => string): SemesterPlan[] {
+  const planned = new Map(result.semesters.map((s) => [s.semester, s]));
+  const first = result.semesters[0]?.semester ?? current;
+  const last = result.semesters[result.semesters.length - 1]?.semester ?? regular - 1;
+  const kept = old.reduce((acc, p, i) => (p.season && (p.season.courseIds.length || p.season.free) ? i : acc), -1);
+  return Array.from({ length: Math.max(regular, last + 1, kept + 1) }, (_, i) => {
+    const p = old[i] ?? emptyTerm();
+    const base: SemesterPlan = p.season ? { ...p, season: { ...p.season, courseIds: p.season.courseIds.map(map) } } : p;
+    const s = planned.get(i);
+    if (s) return { ...base, courseIds: [...s.courseIds], free: s.free };
+    if (i < first || isAbroad(p)) return { ...base, courseIds: p.courseIds.map(map) };
+    return { ...base, courseIds: [], free: 0 };
+  });
+}

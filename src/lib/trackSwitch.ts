@@ -11,6 +11,7 @@ import { buildCatalog, majorCourses, sharedTrack2Courses } from "../data/curricu
 import { normName } from "../data/hansung";
 import { applyReassigned, autoPlan, planToGraduate, type AutoPlanInput, type AutoPlanResult, type GraduationPlan, type LpSolver } from "./autoPlan";
 import { REQ } from "./requirements";
+import { isOwn } from "./termPlan";
 import type { Course, Student, TrackRef } from "../types";
 
 /** 일반선택으로 바뀐 이전 트랙 과목의 id 앞에 붙인다 */
@@ -27,7 +28,7 @@ export interface TakenMove {
 
 export interface SwitchContext {
   student: Student;
-  /** 시작 학기 전에 들은 과목 (지금 트랙 기준) */
+  /** 시작 학기 전에 들은 과목 (지금 트랙 기준). 앞으로의 교환학생과 계절학기에서 받을 과목은 맨 뒤에 붙는다 */
   taken: Course[];
   /** 시작 학기에 담아 둔 과목 (지금 트랙 기준) */
   startCourses: Course[];
@@ -35,12 +36,13 @@ export interface SwitchContext {
   extraCourses: Course[];
   /** 계획을 시작할 학기 (0 = 1-1) */
   start: number;
-  startLimit: number;
+  /** 자동 설계로 채울 학기 (교환학생 학기는 빠져 있다) */
+  semesters: number[];
+  /** 그 학기에 자동 설계가 넣을 수 있는 학점 */
+  capOf: (semester: number) => number;
   /** 정규 학기 수 */
   regular: number;
   termOf: (semester: number) => 1 | 2;
-  /** 학기당 15학점까지만 들을지 */
-  light: boolean;
 }
 
 export interface Progress2 {
@@ -153,16 +155,14 @@ function prepare(ctx: SwitchContext, ref: TrackRef, anchor?: Record<string, numb
     ),
   ];
 
-  const semesters = Array.from({ length: ctx.regular }, (_, i) => i).filter((i) => i >= ctx.start);
   const input: AutoPlanInput = {
-    courses,
+    // 직접 적어 넣은 과목은 다시 고르지 않는다. 시작 학기에 담아 둔 것만 그대로 둔다
+    courses: courses.filter((c) => !isOwn(c.id) || pinned.includes(c.id)),
     taken,
-    semesters,
+    semesters: ctx.semesters,
+    regular: ctx.regular,
     termOf: ctx.termOf,
-    capOf: (i) => {
-      const base = i === ctx.start ? ctx.startLimit : REQ.baseCreditsPerSemester;
-      return ctx.light ? Math.min(15, base) : base;
-    },
+    capOf: ctx.capOf,
     req: REQ,
     hasTrack2: true,
     interests: ctx.student.interests,

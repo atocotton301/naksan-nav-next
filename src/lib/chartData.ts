@@ -4,6 +4,7 @@ import type { Category } from "../types";
 import { STUDY_LABELS } from "./terms";
 import type { PlanView } from "./planView";
 import { REQ, type Progress, type RequirementStatus, type TrackProgress } from "./requirements";
+import { looseOf, seasonName, type Away, type Rest } from "./termPlan";
 
 /* ───────── 이수구분 ───────── */
 
@@ -186,15 +187,27 @@ export interface TermDatum {
   credits: Record<CatKey, number>;
   /** 이수구분별 과목 수 (자유 선택 학점은 과목이 아니라서 세지 않는다) */
   counts: Record<CatKey, number>;
-  /** 그 학기 학점 합 (스토어의 creditsOf와 같은 값) */
+  /** 그 학기 학점 합 (스토어의 creditsOf와 같은 값). 뒤 방학의 계절학기까지 넣는다 */
   total: number;
-  /** 학기당 한도 */
+  /** 신청 한도에 드는 학점. 계절학기를 뺀 것이다 */
+  load: number;
+  /** 이 학기의 신청 한도 */
   cap: number;
+  /** 그 학번의 기본 한도 */
+  baseCap: number;
   /** 이 학기까지의 누적 학점 */
   cumulative: number;
   courseCount: number;
-  /** 과목 미지정 자유 선택 학점 */
+  /** 과목 미지정 자유 선택 학점 (계절학기의 것은 season에 있다) */
   free: number;
+  /** 이 학기 바로 앞의 휴학 */
+  rest?: Rest;
+  /** 교환학생이나 학점교류 */
+  away?: Away;
+  /** 뒤 방학의 계절학기. name은 「여름학기」 */
+  season?: { name: string; courses: number; free: number; credits: number };
+  /** 엇학기 (1학기 순서의 학기가 달력으로는 2학기이거나 그 반대) */
+  offbeat: boolean;
 }
 
 /** 학기마다 한 줄. 학기 수는 초과학기를 더한 만큼이다 (8~12) */
@@ -209,7 +222,7 @@ export function termData(app: PlanView): TermDatum[] {
       credits[key] += c.credits;
       counts[key] += 1;
     }
-    credits.is += p.free;
+    credits.is += looseOf(p);
     const total = app.creditsOf(index);
     cumulative += total;
     const cal = app.calOf(index);
@@ -228,10 +241,21 @@ export function termData(app: PlanView): TermDatum[] {
       credits,
       counts,
       total,
+      load: app.loadOf(index),
       cap: app.capOf(index),
+      baseCap: REQ.baseCreditsPerSemester,
       cumulative,
       courseCount: list.length,
       free: p.free,
+      rest: index > 0 ? p.rest : undefined,
+      away: p.away,
+      season: p.season && {
+        name: seasonName(cal.term),
+        courses: p.season.courseIds.length,
+        free: p.season.free,
+        credits: total - app.loadOf(index),
+      },
+      offbeat: app.offbeat(index),
     };
   });
 }
@@ -260,8 +284,11 @@ export interface YearDatum {
   /** 그 가운데 계획 학기(지금 학기 뒤)의 학점 */
   planned: Record<CatKey, number>;
   total: number;
-  /** 그 학년 학기들의 한도 합 */
+  /** 신청 한도에 드는 학점과 그 학년 학기들의 한도 합 */
+  load: number;
   cap: number;
+  /** 한도 밖의 계절학기 학점 */
+  season: number;
   extra: boolean;
 }
 
@@ -274,7 +301,9 @@ export function yearData(terms: TermDatum[]): YearDatum[] {
     credits: catTotals(list),
     planned: catTotals(list.filter((t) => t.state === "plan")),
     total: list.reduce((acc, t) => acc + t.total, 0),
+    load: list.reduce((acc, t) => acc + t.load, 0),
     cap: list.reduce((acc, t) => acc + t.cap, 0),
+    season: list.reduce((acc, t) => acc + (t.season?.credits ?? 0), 0),
     extra,
   });
   const regular = terms.filter((t) => !t.extra);

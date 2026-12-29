@@ -123,7 +123,7 @@ export function PlanBoards({
       const planned = zeroCats();
       for (const cell of g.cells) {
         if (!cell.s) continue;
-        // 지금 학기는 수강 중이라 채운 막대, 그 뒤 학기는 계획이라 빗금이다.
+        // 지금 학기는 수강 중이라 채운 막대, 그 뒤 학기는 계획이라 옅은 막대다.
         const later = cell.semester > start;
         for (const { course } of cell.items) {
           const k = catOf(course.category).key;
@@ -135,7 +135,7 @@ export function PlanBoards({
       }
       const total = g.cells.reduce((acc, cell) => acc + (cell.s ? cell.s.credits + cell.s.free : 0), 0);
       const cap = g.cells.reduce((acc, cell) => acc + (cell.s?.cap ?? 0), 0);
-      const datum: YearDatum = { key, title: g.title, terms: [], credits, planned, total, cap, extra: g.extra };
+      const datum: YearDatum = { key, title: g.title, terms: [], credits, planned, total, load: total, cap, season: 0, extra: g.extra };
       return { ...g, key, datum };
     });
   };

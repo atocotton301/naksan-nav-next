@@ -4,6 +4,7 @@ import type { Category, Course } from "../types";
 import { creditSplit, requirementItems, termData, verdictCounts, type CreditSplit, type TermDatum } from "./chartData";
 import type { PlanView } from "./planView";
 import { evaluate, isMet, type Progress, type RequirementStatus } from "./requirements";
+import { AWAY_LABEL } from "./termPlan";
 
 export type AreaKey = "lib" | "t1" | "t2" | "gen";
 
@@ -113,7 +114,12 @@ export function roadData(app: PlanView): Road {
     ...lane("gen", "일반선택", (c) => areaOf(c) === "gen"),
     label: "자유 선택",
   };
-  for (const t of terms) if (t.free > 0) general.cells[t.index]!.push({ id: `free-${t.index}`, name: FREE, credits: t.free });
+  for (const t of terms) {
+    const put = (key: string, name: string, credits: number) => credits > 0 && general.cells[t.index]!.push({ id: `free-${key}${t.index}`, name, credits });
+    put("", FREE, t.free);
+    if (t.away) put("away-", `${AWAY_LABEL[t.away.kind]} 인정 학점`, t.away.credits);
+    if (t.season) put("season-", `${t.season.name} ${FREE}`, t.season.free);
+  }
   general.total = general.cells.flat().reduce((acc, b) => acc + b.credits, 0);
 
   const { track1, track2 } = app.student;

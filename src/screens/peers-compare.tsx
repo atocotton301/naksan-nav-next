@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { requirementVersion } from "../lib/requirements";
 import { roadData, type Road } from "../lib/roadmapData";
 import { entryText as entryName, type SharedRoadmap } from "../lib/share";
+import { idsOf } from "../lib/termPlan";
 import { useApp, type App } from "../state/store";
 import { Icon } from "../ui/icons";
 import { Button, CatTag, countsAs, Empty, Note, Notes, Panel } from "../ui/kit";
@@ -180,7 +181,7 @@ function Picks({ app, picks, others, added, onAdded }: { app: App; picks: Pick[]
   useEffect(() => {
     if (all) listRef.current?.children[FIRST_PICKS]?.querySelector<HTMLElement>(".btn")?.focus();
   }, [all]);
-  const placed = (p: Pick) => app.plans.findIndex((t) => t.courseIds.includes(p.course.id));
+  const placed = (p: Pick) => app.plans.findIndex((t) => idsOf(t).includes(p.course.id));
 
   const add = (p: Pick) => {
     if (quick(p.key)) return;

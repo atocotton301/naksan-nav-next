@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { normName } from "../data/hansung";
 import type { TermDatum } from "../lib/chartData";
+import { idsOf } from "../lib/termPlan";
 import type { App } from "../state/store";
 import type { Category, Course } from "../types";
 import { LoadBar } from "../ui/charts";
@@ -83,7 +84,7 @@ export function Picker({ app, term, onClose }: { app: App; term: TermDatum; onCl
 
   // 아직 어느 학기에도 놓지 않은 과목 (이름 기준)
   const offered = useMemo(() => {
-    const placed = new Set(saved.plans.flatMap((p) => p.courseIds).map((id) => normName(byId.get(id)?.name ?? "")));
+    const placed = new Set(saved.plans.flatMap(idsOf).map((id) => normName(byId.get(id)?.name ?? "")));
     return courses
       .filter((c) => (past || !c.term || c.term === term.term) && !placed.has(normName(c.name)))
       .sort((a, b) => rank(a.category) - rank(b.category) || a.grade - b.grade || a.name.localeCompare(b.name, "ko"));

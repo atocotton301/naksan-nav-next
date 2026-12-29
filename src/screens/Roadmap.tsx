@@ -267,7 +267,7 @@ export function Roadmap() {
             <SemesterBars terms={terms} caption="학기별 신청 학점" />
             <CumulativeLine terms={terms} need={split.need} caption="누적 학점" />
           </div>
-          <CatLegend totals={catTotals(terms)} hatch={split.plan > 0} />
+          <CatLegend totals={catTotals(terms)} plan={split.plan > 0} />
           <TableView>
             <SemesterTable terms={terms} />
           </TableView>
@@ -301,7 +301,7 @@ export function Roadmap() {
       >
         <Board>
           {shown.map((y) => (
-            <YearCol key={y.key} title={y.title} credits={y.total} cap={y.cap} bar={<YearBar year={y} />}>
+            <YearCol key={y.key} title={y.title} credits={y.load} cap={y.cap} season={y.season} bar={<YearBar year={y} />}>
               {y.terms.map((t) => (
                 <Term
                   key={t.index}
