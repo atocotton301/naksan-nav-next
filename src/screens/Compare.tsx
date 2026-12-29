@@ -12,6 +12,7 @@ import type { TrackRef } from "../types";
 import { TableView } from "../ui/charts";
 import { Icon } from "../ui/icons";
 import { Button, CatTag, Empty, Note, Panel, Seg, Stat, Tabs, useNarrow } from "../ui/kit";
+import { TrackPicker } from "../ui/TrackPicker";
 import { PlanBoards } from "./compare-board";
 import { FillKey, ReqBar, Role, TrackLines, TrackName } from "./compare-charts";
 import { barGroups, broken, CAUSE, factsOf, fullTitle, graduates, landed, lineData, seriesOf, signed, stateOf, sumCredits, termNames, viewOf, withRo, type LineData, type Series, type TermName } from "./compare-data";
@@ -33,15 +34,10 @@ export function Compare() {
   const hasTrack2 = !!student.track2;
   const narrow = useNarrow();
 
-  const groups = useMemo(
-    () =>
-      TRACK_GROUPS.map((g) => ({
-        name: g.name,
-        refs: g.refs.filter((r) => r.track.id !== student.track1.track.id && r.track.id !== student.track2?.track.id),
-      })).filter((g) => g.refs.length),
+  const all = useMemo(
+    () => TRACK_GROUPS.flatMap((g) => g.refs).filter((r) => r.track.id !== student.track1.track.id && r.track.id !== student.track2?.track.id),
     [student.track1, student.track2],
   );
-  const all = useMemo(() => groups.flatMap((g) => g.refs), [groups]);
 
   const [picks, setPicks] = useState<[string, string]>(() => {
     // 제1트랙과 같은 학부의 다른 트랙부터. 없으면 같은 단과대학의 트랙.
@@ -179,21 +175,17 @@ export function Compare() {
       <Panel title="비교 조건" level="sub" className="cp-cond">
         <div className="query">
           {([0, 1] as const).map((slot) => (
-            <label key={slot} className="field">
-              <span>{slot === 0 ? "후보 트랙" : "후보 트랙 2 (선택)"}</span>
-              <select value={picks[slot]} onChange={(e) => pick(slot, e.target.value)}>
-                {slot === 1 && <option value="">선택 안 함</option>}
-                {groups.map((g) => (
-                  <optgroup key={g.name} label={g.name}>
-                    {g.refs.map((r) => (
-                      <option key={r.track.id} value={r.track.id} disabled={picks[1 - slot] === r.track.id}>
-                        {r.track.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
+            <div key={slot} className="field">
+              <span aria-hidden="true">{slot === 0 ? "후보 트랙" : "후보 트랙 2 (선택)"}</span>
+              <TrackPicker
+                title={slot === 0 ? "후보 트랙" : "후보 트랙 2"}
+                value={picks[slot]}
+                empty="선택 안 함"
+                required={slot === 0}
+                blocked={(t) => (t === student.track1.track.id ? "제1트랙" : t === student.track2?.track.id ? "지금 제2트랙" : t === picks[1 - slot] ? "다른 후보로 선택함" : null)}
+                onChange={(t) => pick(slot, t)}
+              />
+            </div>
           ))}
           <div className="field query__fit">
             <span>학기당 학점</span>

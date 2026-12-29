@@ -1,7 +1,7 @@
 // 시작 화면. 학사 DB와 이어져 있지 않아서 학번과 트랙을 직접 고른다.
 // 놓는 순서: 첫머리(하는 일 한 문장, 예시 학생, 성곽 선 그림) → 학생 정보 입력 목록과 적용 졸업요건 → 관심 분야 → 시작.
 // 예시 학생으로 둘러보면 자동 설계로 지난 학기를 채운 상태에서 시작한다.
-// 입력 목록의 고르기 부품(TrackSelect, TermPair, InterestPicker)은 내 정보 화면도 같이 쓴다.
+// 입력 목록의 고르기 부품(TermPair, InterestPicker)은 내 정보 화면도 같이 쓴다.
 import "./setup.css";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { INTEREST_GROUPS, MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
@@ -10,8 +10,9 @@ import { autoPlan } from "../lib/autoPlan";
 import { loadSolver } from "../lib/highsSolver";
 import { STUDY_LABELS } from "../lib/terms";
 import { applyRequirementVersion, entryYearOf, REQ, requirementVersion } from "../lib/requirements";
-import { calFrom, calIndex, REGULAR, TRACK_GROUPS, trackOf, upcomingCalendar, useRoot, type Calendar, type SemesterPlan, type SetupInput } from "../state/store";
+import { calFrom, calIndex, REGULAR, trackOf, upcomingCalendar, useRoot, type Calendar, type SemesterPlan, type SetupInput } from "../state/store";
 import { Note, Panel } from "../ui/kit";
+import { TrackPicker } from "../ui/TrackPicker";
 import { SpecBars } from "./Basis";
 
 // 예시 학생은 지어낸 학번이다. 25학번이 휴학 없이 다니면 2027년 1학기가 3-1이다.
@@ -58,41 +59,6 @@ const studyName = (i: number) => {
 };
 
 /* ───────── 고르기 부품 (내 정보 화면도 쓴다) ───────── */
-
-/** 트랙 고르기. 단과대학과 학부로 묶어 보여 준다. disabledId는 고를 수 없는 트랙(다른 쪽에서 이미 고른 트랙)이다 */
-export function TrackSelect({
-  id,
-  value,
-  onChange,
-  empty,
-  disabledId,
-  invalid,
-  describedBy,
-}: {
-  id?: string;
-  value: string;
-  onChange: (trackId: string) => void;
-  /** 고르지 않은 상태의 글 */
-  empty: string;
-  disabledId?: string | null;
-  invalid?: boolean;
-  describedBy?: string;
-}) {
-  return (
-    <select id={id} value={value} aria-invalid={invalid || undefined} aria-describedby={describedBy} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{empty}</option>
-      {TRACK_GROUPS.map((g) => (
-        <optgroup key={g.name} label={g.name}>
-          {g.refs.map((r) => (
-            <option key={r.track.id} value={r.track.id} disabled={r.track.id === disabledId}>
-              {r.track.name}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-    </select>
-  );
-}
 
 /** 지금 학기 고르기: 학년과 학기, 그 학기가 열리는 연도와 학기. cals는 고를 수 있는 달력 학기(calIndex)다 */
 export function TermPair({
@@ -385,10 +351,12 @@ export function Setup() {
                   <small>입학한 학과 · 트랙</small>
                 </label>
                 <div className="su-v field">
-                  <TrackSelect
+                  <TrackPicker
                     id={ids.track1}
+                    title="제1트랙"
                     value={track1}
-                    empty="선택"
+                    empty="단과대학과 트랙 선택"
+                    required
                     invalid={error?.at === "track1"}
                     describedBy={error?.at === "track1" ? ids.error : undefined}
                     onChange={(v) => {
@@ -406,11 +374,12 @@ export function Setup() {
                   <small>없으면 비워 둠</small>
                 </label>
                 <div className="su-v field">
-                  <TrackSelect
+                  <TrackPicker
                     id={ids.track2}
+                    title="제2트랙"
                     value={track2}
                     empty="아직 없음"
-                    disabledId={track1}
+                    blocked={(t) => (t === track1 ? "제1트랙으로 선택함" : null)}
                     invalid={error?.at === "track2"}
                     describedBy={error?.at === "track2" ? ids.error : undefined}
                     onChange={(v) => {

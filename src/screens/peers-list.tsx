@@ -3,9 +3,10 @@ import { useMemo, useState } from "react";
 import { PEERS } from "../lib/peers";
 import { roadData, type Road } from "../lib/roadmapData";
 import type { SharedRoadmap } from "../lib/share";
-import { TRACK_GROUPS, trackOf, useApp } from "../state/store";
+import { trackOf, useApp } from "../state/store";
 import { Icon } from "../ui/icons";
 import { Button, Empty, Note, PageTools, Panel } from "../ui/kit";
+import { TrackPicker } from "../ui/TrackPicker";
 import { CourseName } from "../ui/words";
 import { SAMPLE_NOTE } from "./peers-compare";
 import { AreaTotals, StackKey, TermStack } from "./peers-charts";
@@ -130,7 +131,11 @@ export function PeerList({ received, onDrop, picked, onPick }: { received: Share
     ? [{ label: trackOf(track)!.track.name, total: list.length, rows: view }]
     : [3, 2, 1, 0].map((level) => ({ label: closeLabel(level, student), total: list.filter((r) => r.level === level).length, rows: view.filter((r) => r.level === level) }));
   // 자료에 없는 트랙은 고르기에 두지 않는다
-  const tracks = useMemo(() => new Set(PEERS.flatMap((p) => [p.track1, p.track2])), []);
+  const tracks = useMemo(() => {
+    const out = new Map<string, number>();
+    for (const p of PEERS) for (const t of [p.track1, p.track2]) if (t) out.set(t, (out.get(t) ?? 0) + 1);
+    return out;
+  }, []);
 
   const got = <Received list={received} mine={mine} onDrop={onDrop} />;
   return (
@@ -158,24 +163,17 @@ export function PeerList({ received, onDrop, picked, onPick }: { received: Share
               })}
             </div>
           </div>
-          <label className="field">
-            트랙
-            <select value={track} onChange={(e) => onPick({ ...picked, track: e.target.value, shown: FIRST })}>
-              <option value="">내 트랙과 가까운 순</option>
-              {TRACK_GROUPS.map((g) => {
-                const refs = g.refs.filter((r) => tracks.has(r.track.id));
-                return refs.length === 0 ? null : (
-                  <optgroup key={g.name} label={g.name}>
-                    {refs.map((r) => (
-                      <option key={r.track.id} value={r.track.id}>
-                        {r.track.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                );
-              })}
-            </select>
-          </label>
+          <div className="field">
+            <span aria-hidden="true">트랙</span>
+            <TrackPicker
+              title="트랙"
+              value={track}
+              empty="내 트랙과 가까운 순"
+              include={(r) => tracks.has(r.track.id)}
+              note={(t) => `예시 ${tracks.get(t)}개`}
+              onChange={(t) => onPick({ ...picked, track: t, shown: FIRST })}
+            />
+          </div>
         </div>
         {list.length === 0 ? (
           <Empty title={`${entry ? `${entry}학번 ` : ""}예시 없음`}>

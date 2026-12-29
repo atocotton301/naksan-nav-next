@@ -14,7 +14,8 @@ import { calIndex, REGULAR, trackOf, useApp, useRoot, type Saved, type Version }
 import { Swatch, TableView } from "../ui/charts";
 import { Icon } from "../ui/icons";
 import { Button, CatTag, Empty, Note, Panel } from "../ui/kit";
-import { InterestPicker, TermPair, TrackSelect } from "./Setup";
+import { TrackPicker } from "../ui/TrackPicker";
+import { InterestPicker, TermPair } from "./Setup";
 
 type Design = Version["data"];
 
@@ -182,11 +183,12 @@ export function Me() {
               </Button>
             </div>
             <div className="su-v field">
-              <TrackSelect
+              <TrackPicker
                 id={ids.track2}
+                title="제2트랙"
                 value={pick ?? current2}
                 empty="아직 없음"
-                disabledId={saved.track1}
+                blocked={(t) => (t === saved.track1 ? "제1트랙" : null)}
                 onChange={(v) => {
                   setPick(v);
                   setMoved(null);
