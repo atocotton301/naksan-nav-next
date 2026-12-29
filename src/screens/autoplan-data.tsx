@@ -5,8 +5,8 @@ import { normName } from "../data/hansung";
 import type { AutoPlanResult, GraduationPlan, Shortfall } from "../lib/autoPlan";
 import { requirementItems, termData, yearData, type RequirementItem, type TermDatum, type YearDatum } from "../lib/chartData";
 import { planView, REGULAR } from "../lib/planView";
-import { idsOf, mergePlan } from "../lib/termPlan";
-import type { App } from "../state/store";
+import { idsOf, isAbroad, mergePlan } from "../lib/termPlan";
+import { LIGHT_CAP, type App } from "../state/store";
 
 /**
  * 설계 결과를 학업계획에 담았을 때의 앱 값.
@@ -18,6 +18,14 @@ export function previewApp(app: App, result: AutoPlanResult): App {
   const swap = new Map(result.reassigned.map((r) => [r.takenId, r.altId]));
   const plans = mergePlan(saved.plans, result, saved.current, REGULAR, (id) => swap.get(id) ?? id);
   return { ...app, saved: { ...saved, plans }, ...planView({ student, byId, plans, current: saved.current, anchor: saved.anchor }) };
+}
+
+/** 설계할 학기의 한도. 학기마다 다르면 가장 작은 것과 큰 것을 적는다 */
+export function capText(app: App, start: number, light: boolean): string {
+  const open = app.plans.flatMap((p, i) => (i >= start && i < REGULAR && !isAbroad(p) ? [i] : []));
+  const caps = (open.length ? open : [start]).map((i) => (light ? Math.min(LIGHT_CAP, app.capOf(i)) : app.capOf(i)));
+  const [low, high] = [Math.min(...caps), Math.max(...caps)];
+  return low === high ? `${low}학점` : `${low}~${high}학점`;
 }
 
 /** 요건 한 줄의 지금(저장된 계획)과 설계 뒤 */

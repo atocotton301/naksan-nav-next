@@ -15,6 +15,7 @@ import { Button, CatTag, Empty, Note, Panel, Seg, Stat, Tabs, useNarrow } from "
 import { TrackPicker } from "../ui/TrackPicker";
 import { PlanBoards } from "./compare-board";
 import { FillKey, ReqBar, Role, TrackLines, TrackName } from "./compare-charts";
+import { capText } from "./autoplan-data";
 import { barGroups, broken, CAUSE, endAt, factsOf, fullTitle, graduates, landed, lineData, seriesOf, signed, stateOf, sumCredits, termNames, viewOf, withRo, type LineData, type Series, type TermName } from "./compare-data";
 import { Finder } from "./compare-finder";
 
@@ -58,11 +59,11 @@ export function Compare() {
   const seq = useRef(0);
 
   // app은 저장 값이 조금만 바뀌어도 새로 만들어진다. 계산에 실제로 쓰는 값이 바뀔 때만 다시 계산한다.
-  // switchContext가 읽는 것: 학생, 학기별 계획, 교육과정 밖 과목, 과목 찾기 표.
+  // switchContext가 읽는 것: 학생, 학기별 계획, 지금 학기의 달력, 교육과정 밖 과목, 과목 찾기 표.
   const { plans, extraCourses } = saved;
   const { byId } = app;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const ctx = useMemo(() => app.switchContext(start, light), [student, plans, extraCourses, byId, start, light]);
+  const ctx = useMemo(() => app.switchContext(start, light), [student, plans, app.saved.anchor, extraCourses, byId, start, light]);
 
   useEffect(() => {
     let alive = true;
@@ -193,12 +194,12 @@ export function Compare() {
               label="학기당 학점"
               value={light}
               options={[
-                { value: false, label: `한도 ${app.capOf(start)}학점` },
-                { value: true, label: "15학점" },
+                { value: false, label: `한도 ${capText(app, start, false)}` },
+                { value: true, label: capText(app, start, true) },
               ]}
               onChange={setLight}
             />
-            <b className="printonly">{light ? "15학점" : `한도 ${app.capOf(start)}학점`}</b>
+            <b className="printonly">{light ? capText(app, start, true) : `한도 ${capText(app, start, false)}`}</b>
           </div>
         </div>
         <dl className="cp-facts" aria-label="계산 기준">

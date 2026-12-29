@@ -10,13 +10,13 @@ import { catTotals, creditSplit, TERM_STATE_LABEL, type TermDatum } from "../lib
 import { loadSolver, resetSolver } from "../lib/highsSolver";
 import { requirementVersion } from "../lib/requirements";
 import { AWAY_LABEL, isAbroad } from "../lib/termPlan";
-import { calIndex, LIGHT_CAP, REGULAR, useApp, type App } from "../state/store";
+import { calIndex, REGULAR, useApp, type App } from "../state/store";
 import { CatLegend, CumulativeLine, SemesterBars, SemesterTable, TableView, YearBar } from "../ui/charts";
 import { Icon } from "../ui/icons";
 import { Board, Button, CourseRow, Empty, Note, Notes, OfficeNote, Panel, Seg, SemBox, useNarrow, YearCol } from "../ui/kit";
 import { PastHint } from "../ui/PastHint";
 import { LeadFigure, ReqCompareTable, ReqFigure } from "./autoplan-charts";
-import { CAUSE, changeOf, designView, reasonText, type DesignView } from "./autoplan-data";
+import { capText, CAUSE, changeOf, designView, reasonText, type DesignView } from "./autoplan-data";
 
 type Run = { state: "loading" } | { state: "done" } | { state: "none" } | { state: "error"; message: string };
 
@@ -314,12 +314,6 @@ function Designer() {
   /** 휴학으로 달력이 밀려 시작 학기에 열리지 않게 된 과목 */
   const closed = isAbroad(plans[start]) ? 0 : app.mainOf(start).length - app.ownOf(start).length - startCount;
   const draft: Cond = { start, light, keepStart: keep && startCount > 0 };
-  /** 설계할 학기의 한도. 학기마다 다르면 가장 작은 것과 큰 것을 적는다 */
-  const capText = (from: number, less: boolean) => {
-    const caps = starts.filter((i) => i >= from && !isAbroad(plans[i])).map((i) => (less ? Math.min(LIGHT_CAP, app.capOf(i)) : app.capOf(i)));
-    const [low, high] = caps.length ? [Math.min(...caps), Math.max(...caps)] : [app.capOf(from), app.capOf(from)];
-    return low === high ? `${low}학점` : `${low}~${high}학점`;
-  };
 
   // 설계에 쓴 조건. 처음 열 때 한 번 설계하고 그 뒤에는 「설계」를 눌러야 바뀐다.
   const [used, setUsed] = useState<Cond>(draft);
@@ -378,9 +372,9 @@ function Designer() {
     return () => {
       alive = false;
     };
-    // app은 저장할 때마다 새로 만들어진다. planInput이 실제로 읽는 과목 목록과 학기 계획이 바뀔 때만 다시 계산한다.
+    // app은 저장할 때마다 새로 만들어진다. planInput이 실제로 읽는 과목 목록과 학기 계획, 달력이 바뀔 때만 다시 계산한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [courses, plans, used, tries]);
+  }, [courses, plans, saved.anchor, used, tries]);
 
   const busy = run.state === "loading";
   // 풀이가 준 계획을 담았을 때의 값. 요건과 학기 값은 lib의 계산 함수로 다시 센다.
@@ -402,7 +396,7 @@ function Designer() {
     go("plan", "자동 설계한 과목을 담았습니다.");
   };
 
-  const usedText = [`${labelOf(used.start)}부터`, `학기당 ${capText(used.start, used.light)}`, ...(used.keepStart ? [`${labelOf(used.start)} 담은 과목 유지`] : [])].map((text, i, list) => (
+  const usedText = [`${labelOf(used.start)}부터`, `학기당 ${capText(app, used.start, used.light)}`, ...(used.keepStart ? [`${labelOf(used.start)} 담은 과목 유지`] : [])].map((text, i, list) => (
     <Fragment key={i}>
       {i > 0 && " "}
       <span>
@@ -467,8 +461,8 @@ function Designer() {
               label="학기당 학점"
               value={light}
               options={[
-                { value: false, label: `한도 ${capText(start, false)}` },
-                { value: true, label: capText(start, true) },
+                { value: false, label: `한도 ${capText(app, start, false)}` },
+                { value: true, label: capText(app, start, true) },
               ]}
               onChange={setLight}
             />
@@ -618,7 +612,7 @@ function Designer() {
 
       {view && split && (
         <>
-          <Panel title="학기별 학점" meta={`졸업 기준 ${split.need}학점 · 학기당 한도 ${capText(used.start, used.light)}`} className={`au-chart ${stale}`}>
+          <Panel title="학기별 학점" meta={`졸업 기준 ${split.need}학점 · 학기당 한도 ${capText(app, used.start, used.light)}`} className={`au-chart ${stale}`}>
             <div className="charts__grid">
               <SemesterBars terms={view.terms} caption="학기별 학점" />
               <CumulativeLine
