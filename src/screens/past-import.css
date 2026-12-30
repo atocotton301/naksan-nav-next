@@ -222,6 +222,12 @@
   font-size: var(--fs-1);
   color: var(--ink-3);
 }
+/* 다른 학기에서 빼 오는 과목은 담기 전에 눈에 띄게 한다 */
+.pi-pick__name small b {
+  display: block;
+  font-weight: 700;
+  color: var(--blue);
+}
 .is-off .pi-pick {
   color: var(--ink-3);
 }

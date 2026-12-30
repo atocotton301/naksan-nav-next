@@ -7,19 +7,23 @@ import { entryOf, FREE_ENTRY_ID } from "../src/data/entries";
 import { attendedFrom, attendedOf, lastWent, standingOf, withAttended } from "../src/lib/attended";
 import { readGradePdf, sheetBlank, sheetGaps, sheetShort, sheetSlots, sheetText, sheetZero, type GradeSheet } from "../src/lib/gradePdf";
 import {
+  clashOf,
   defaultTargets,
   groupName,
   kindChoices,
   kindKey,
   NOW_HEAD,
   parsePaste,
+  placeAll,
   recentGaps,
   splitAgain,
+  spotOf,
   TARGET_ASK,
   targetsInOrder,
   termName,
   tidyPaste,
   type PasteResult,
+  type PlaceEntry,
 } from "../src/lib/pasteImport";
 import { PdfError } from "../src/lib/pdfText";
 import { planView } from "../src/lib/planView";
@@ -666,6 +670,39 @@ const NOW_ROWS = [
   // F를 받고 다시 들은 과목. 표시가 한쪽에만 있어도 같은 과목이다
   const again = lines("2025학년도 1학기", "자료구조\t전공선택\t3\tF", "알고리즘\t전공선택\t3\tD+", "2025학년도 2학기", "(R)자료구조\t전공선택\t3\tB+", "알고리즘\t전공선택\t3\tA0");
   same("같은 표의 두 학기에 나온 과목", rowsOf(again).map((x) => [x.draft.name, x.off ?? "담음", !!x.again]), [["자료구조", "fail", false], ["알고리즘", "repeat", false], ["자료구조", "담음", true], ["알고리즘", "담음", true]]);
+}
+
+// 28) 담기: 재수강한 과목은 앞 학기에서 빼고 뒤 학기에 담는다
+{
+  const c = (id: string, name = id, credits = 3): Course => ({ id, name, credits, category: "전공선택", grade: 0, tags: [], ...(id.startsWith("my-") && { source: "own" }) });
+  const all = new Map(["가나", "다라", "마바", "사아"].map((n) => [n, c(n)]));
+  const old = [c("my-old", "옛날 회화", 2), c("gen:x", "이전 트랙 과목")];
+  for (const x of old) all.set(x.id, x);
+  const nameOf = (id: string) => all.get(id)?.name ?? id;
+  const plan = (put: Record<number, string[]>, season: Record<number, string[]> = {}): SemesterPlan[] => Array.from({ length: 8 }, (_, i) => ({ ...emptyTerm(), courseIds: put[i] ?? [], ...(season[i] && { season: { courseIds: season[i]!, free: 0 } }) }));
+  /** 담은 뒤의 자리. 「3: 가나」, 계절학기는 「3+: 가나」 */
+  const after = (plans: SemesterPlan[], entries: PlaceEntry[], current = 6) => {
+    const got = placeAll(plans, entries, nameOf, current);
+    return [got.plans.flatMap((p, i) => [...p.courseIds.map((id) => `${i}: ${id}`), ...(p.season?.courseIds ?? []).map((id) => `${i}+: ${id}`)]), got.added.length, got.gone];
+  };
+  const at = (semester: number, ids: string[], season = false): PlaceEntry => ({ semester, season, courses: ids.map((id) => all.get(id) ?? c(id)) });
+  const base = plan({ 3: ["가나", "다라"], 4: ["마바"] });
+  same("재수강: 2-2에서 빼고 3-2에 담음", after(base, [at(5, ["가나", "사아"])]), [["3: 다라", "4: 마바", "5: 가나", "5: 사아"], 2, []]);
+  check("재수강: 담기 전 계획은 그대로", base[3]!.courseIds.length === 2 && base[5]!.courseIds.length === 0);
+  same("재수강: 학점은 한 번만", placeAll(base, [at(5, ["가나"])], nameOf, 6).plans.flatMap((p) => p.courseIds).filter((id) => id === "가나").length, 1);
+  same("더 앞 학기의 표면 옮기지 않음", after(plan({ 5: ["가나"] }), [at(3, ["가나"])]), [["5: 가나"], 0, []]);
+  same("같은 학기에 있으면 건너뜀", after(plan({ 5: ["가나"] }), [at(5, ["가나"])]), [["5: 가나"], 0, []]);
+  same("아직 듣지 않은 계획에 있으면 옮겨 옴", after(plan({ 7: ["가나"], 6: ["다라"] }), [at(3, ["가나", "다라"])]), [["3: 가나", "3: 다라"], 2, []]);
+  same("앞 학기의 계절학기에서 옮김", after(plan({}, { 2: ["가나"] }), [at(5, ["가나"])]), [["5: 가나"], 1, []]);
+  same("같은 학기 뒤의 계절학기로 옮김", after(plan({ 3: ["가나"] }), [at(3, ["가나"], true)]), [["3+: 가나"], 1, []]);
+  same("계절학기가 더 뒤면 그대로", after(plan({}, { 3: ["가나"] }), [at(3, ["가나"])]), [["3+: 가나"], 0, []]);
+  const own = c("my-new", "옛날  회화", 3);
+  same("직접 입력 과목은 이름으로 견주고 앞의 것을 지움", after(plan({ 3: ["my-old"] }), [{ semester: 5, courses: [own] }]), [["5: my-new"], 1, ["my-old"]]);
+  same("이전 트랙 과목은 옮겨도 목록에 남음", after(plan({ 3: ["gen:x"] }), [at(5, ["gen:x"])]), [["5: gen:x"], 1, []]);
+  same("한 번에 두 학기에 담으면 뒤의 것만", after(plan({}), [at(3, ["가나"]), at(5, ["가나"])]), [["5: 가나"], 1, []]);
+  same("앞 학기 두 곳에 있으면 모두 뺌", after(plan({ 1: ["가나"], 3: ["가나"] }), [at(5, ["가나"])]), [["5: 가나"], 1, []]);
+  same("없는 학기에는 담지 않음", after(plan({}), [at(12, ["가나"])]), [[], 0, []]);
+  same("겹침 판정", [clashOf([], 10, 6), clashOf([spotOf(3)], spotOf(5), 6), clashOf([spotOf(5)], spotOf(3), 6), clashOf([spotOf(5)], spotOf(5), 6), clashOf([spotOf(6)], spotOf(3), 6), clashOf([spotOf(1), spotOf(5)], spotOf(3), 6)], [null, "again", "keep", "keep", "pull", "keep"]);
 }
 
 // 29) 최근 학기가 빈 것을 알림. 22학번이 쉬지 않고 다녀 2027년 1학기에 5학년이 되는 대신 2025년을 쉰 것으로 둔다

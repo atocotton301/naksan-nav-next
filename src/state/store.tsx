@@ -9,6 +9,7 @@ import { lastWent, withAttended, type AttendedSave } from "../lib/attended";
 import type { AutoPlanInput, AutoPlanResult } from "../lib/autoPlan";
 import { withTopic } from "../lib/josa";
 import { todayOf } from "../lib/days";
+import { placeAll } from "../lib/pasteImport";
 import { FREE_ID, planView, REGULAR, type PlanView } from "../lib/planView";
 import { applyRequirementVersion, entryYearOf, REQ } from "../lib/requirements";
 import { cleanRecord, type SchoolKept, type StudyRecord, type Points } from "../lib/schoolLink";
@@ -183,7 +184,8 @@ export interface App extends PlanView {
   /** 목록에 없는 과목을 직접 적어 담는다. 담지 못하면 이유를 돌려준다 */
   addOwn: (semester: number, input: OwnCourse, season?: boolean) => string | null;
   /**
-   * 여러 학기의 과목을 한 번에 담는다 (지난 학기 이수 내역). 이미 담은 과목은 건너뛰고 담은 수를 돌려준다.
+   * 여러 학기의 과목을 한 번에 담는다 (지난 학기 이수 내역). 담은 수를 돌려준다.
+   * 앞 학기에 담겨 있던 과목은 재수강이라 뒤 학기로 옮기고, 같은 학기나 더 뒤의 지난 학기에 있으면 건너뛴다 (pasteImport의 placeAll).
    * 학생이 확인한 기록이라 개설 학기와 한도는 따지지 않는다. 담기 전 설계는 버전으로 남긴다
    */
   importCourses: (entries: { semester: number; courseIds: string[]; own?: OwnCourse[]; season?: boolean }[], kept?: boolean) => number;
@@ -430,24 +432,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return null;
       },
       importCourses: (entries, kept = false) => {
-        const placed = new Set(plans.flatMap(idsOf).map((id) => normName(byId.get(id)?.name ?? id)));
         const made: Course[] = [];
-        const next = plans.map((p) => p);
-        let count = 0;
-        for (const e of entries) {
-          if (!next[e.semester]) continue;
+        const list = entries.map((e) => {
           const own = (e.own ?? []).map(ownCourse);
-          for (const c of [...e.courseIds.flatMap((id) => byId.get(id) ?? []), ...own]) {
-            const key = normName(c.name);
-            if (!key || placed.has(key)) continue;
-            placed.add(key);
-            next[e.semester] = put(next[e.semester]!, c.id, e.season);
-            if (own.includes(c)) made.push(c);
-            count += 1;
-          }
-        }
-        if (count) update((prev) => ({ ...prev, versions: kept ? prev.versions : [...prev.versions, version(prev, "과목 가져오기 전")], extraCourses: [...prev.extraCourses, ...made], plans: next }));
-        return count;
+          made.push(...own);
+          return { semester: e.semester, season: e.season, courses: [...e.courseIds.flatMap((id) => byId.get(id) ?? []), ...own] };
+        });
+        const { plans: next, added, gone } = placeAll(plans, list, (id) => byId.get(id)?.name ?? id, saved.current);
+        if (added.length)
+          update((prev) => ({
+            ...prev,
+            versions: kept ? prev.versions : [...prev.versions, version(prev, "과목 가져오기 전")],
+            extraCourses: [...prev.extraCourses.filter((c) => !gone.includes(c.id)), ...made.filter((c) => added.includes(c))],
+            plans: next,
+          }));
+        return added.length;
       },
       removeCourse: (semester, courseId) =>
         update((prev) => ({
