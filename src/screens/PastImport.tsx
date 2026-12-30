@@ -4,6 +4,7 @@
 import "./past-import.css";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { normName } from "../data/hansung";
+import { attendedFrom, attendedOf, standingOf } from "../lib/attended";
 import {
   CREDITS_MAX,
   defaultTargets,
@@ -20,9 +21,10 @@ import {
   type PasteResult,
   type PasteRow,
 } from "../lib/pasteImport";
+import { trackCount } from "../lib/planView";
 import { getSchool, readRecords, recordsTable, SCHOOL, SYSTEMS, type StudyRecord } from "../lib/schoolLink";
 import { AWAY_LABEL, idsOf, isFilled, isOwn, seasonName } from "../lib/termPlan";
-import { useApp, type App } from "../state/store";
+import { calIndex, upcomingCalendar, useApp, type App } from "../state/store";
 import type { Course } from "../types";
 import { Icon } from "../ui/icons";
 import { Button, CatTag, countsAs, Notice, Panel, Stat } from "../ui/kit";
@@ -135,7 +137,7 @@ export function PastImport() {
   const placed = useMemo(() => new Map(plans.flatMap((p, i) => idsOf(p).map((id): [string, number] => [normName(byId.get(id)?.name ?? id), i]))), [plans, byId]);
 
   const find = (source = text) => {
-    const next = parsePaste(source, courses);
+    const next = parsePaste(source, courses, app.student.entryYear);
     const rows = next.groups.flatMap((g) => g.rows);
     if (rows.length === 0) {
       setError("과목을 찾지 못했습니다. 줄마다 과목코드나 과목 이름이 있어야 합니다.");
@@ -148,6 +150,14 @@ export function PastImport() {
     setTried(false);
     setSay(`과목 ${rows.length}개를 읽었습니다.`);
   };
+  /** 성적이 있는 학기에 맞춰 다닌 학기를 고친 뒤 담을 학기를 다시 맞춘다 */
+  const [refit, setRefit] = useState(false);
+  useEffect(() => {
+    if (!refit || !result) return;
+    setRefit(false);
+    setTargets(defaultTargets(result.groups, current, calOf));
+    setSay("다닌 학기를 성적표에 맞췄습니다.");
+  }, [refit, result, current, calOf]);
   /** 학교와 이어져 있으면 이수 내역을 받아 붙여 넣은 표와 똑같이 읽는다 */
   const [busy, setBusy] = useState(false);
   const [login, setLogin] = useState(false);
@@ -211,6 +221,12 @@ export function PastImport() {
   const todo = groups.filter((g) => g.target === TARGET_ASK && g.live.length).length + live.filter((x) => x.lack).length;
   /** 달력에 맞는 학기가 없는 묶음 */
   const lost = groups.filter((g) => g.target === TARGET_ASK && g.group.term);
+  // 표에 적힌 학기만 다닌 것으로 보면 쉰 학기가 나온다. 그대로 고치면 묶음이 모두 제 학기를 찾을 때만 권한다
+  const now = calIndex(upcomingCalendar());
+  const graded = groups.flatMap(({ group: { term } }) => (term?.cal && !term.season ? [calIndex(term.cal)] : []));
+  const { entryYear } = app.student;
+  const fitted = lost.length && graded.length ? standingOf(entryYear, attendedFrom(entryYear, graded, now, attendedOf(entryYear, plans, calOf, current, now).base), now) : null;
+  const canFit = !!fitted?.save && graded.every((s) => fitted.stepOf(s) !== undefined);
   const inOrder = result ? targetsInOrder(result.groups, current) : [];
   const canOrder = groups.every((g, i) => !g.group.term || inOrder[i] !== TARGET_ASK);
   // 넓은 화면에서는 한 해가 한 줄이고 왼쪽이 1학기, 오른쪽이 2학기다. 계절학기는 앞 학기 아래에 쌓는다
@@ -222,7 +238,7 @@ export function PastImport() {
     if (last?.key === key) last.at.push(i);
     else halves.push({ key, second, at: [i] });
   });
-  const kinds = useMemo(() => kindChoices(!!app.student.track2), [app.student]);
+  const kinds = useMemo(() => kindChoices(trackCount(app.student)), [app.student]);
   const kindOf = (key: string) => kinds.flatMap((g) => g.kinds).find((k) => k.key === key)?.kind;
 
   const edit = (line: number, patch: Partial<Pick>) => setPicks((prev) => ({ ...prev, [line]: { ...prev[line]!, ...patch } }));
@@ -395,7 +411,7 @@ export function PastImport() {
           </Panel>
           <Panel title="복사하는 곳" level="sub">
             <ol className="pi-how">
-              <li>종합정보시스템에서 성적이나 수강 내역 열기</li>
+              <li>종합정보시스템의 「성적」에서 「성적조회(누적)」 열기</li>
               <li>표를 끌어서 복사</li>
               <li>「복사한 표」 칸에 붙여 넣기</li>
             </ol>
@@ -411,10 +427,10 @@ export function PastImport() {
               </li>
               {saved.demo && (
                 <li>
-                  <a href="#/me">
+                  <a href="#/start">
                     <span>
                       <b>내 학번으로 새로 시작</b>
-                      <small>내 정보에서 자료를 지우면 시작 화면이 열립니다</small>
+                      <small>시작 화면에서 학번과 트랙을 적습니다</small>
                     </span>
                     <Icon name="right" />
                   </a>
@@ -452,9 +468,21 @@ export function PastImport() {
           {lost.length > 0 && (
             <div className="confirm" role="group" aria-label="학기 맞추기">
               <b>맞는 학기가 없는 묶음 {lost.length}개</b>
-              <p>휴학한 학기는 학업계획의 학기 일정에 넣습니다. 여기서 바로 골라도 됩니다.</p>
+              <p>{canFit ? "성적이 없는 학기를 휴학으로 바꾸면 모두 맞습니다." : "휴학한 학기를 빼면 맞습니다. 여기서 바로 골라도 됩니다."}</p>
               <div className="confirm__btns">
-                {canOrder && (
+                {canFit && (
+                  <Button
+                    size="sm"
+                    variant="pri"
+                    onClick={() => {
+                      app.setAttended(fitted!.save!);
+                      setRefit(true);
+                    }}
+                  >
+                    휴학 {fitted!.rested}학기로 맞추기
+                  </Button>
+                )}
+                {!canFit && canOrder && (
                   <Button
                     size="sm"
                     onClick={() => {
@@ -657,7 +685,11 @@ function Line({
     !already && !pick.on && row.off ? OFF[row.off] : "",
   ].filter(Boolean);
   // 교육과정은 해마다 바뀐다. 표와 다르면 둘 다 보이고 고르게 한다
-  const differs = row.differs.map((d) => (d === "credits" ? `교육과정 ${course!.credits}학점, 표 ${draft.credits}학점` : `교육과정 ${course!.category}, 표 ${draft.category}`));
+  const differs = row.differs.map((d) => {
+    if (d === "credits") return `교육과정 ${course!.credits}학점, 표 ${draft.credits}학점`;
+    if (d === "category") return `교육과정 ${course!.category}, 표 ${draft.category}`;
+    return `교육과정 ${countsAs(course!)}, 표 ${draft.kind ? countsAs({ ...draft.kind } as Course) : "다름"}`;
+  });
   const guessed = (key: Draft["guess"][number]) => pick.guess.includes(key) && <em className="pi-guess">짐작</em>;
   const set = (key: Draft["guess"][number], patch: Partial<Pick>) => onEdit({ ...patch, guess: pick.guess.filter((g) => g !== key) });
   const need = (empty: boolean) => ({ "data-need": empty || undefined, "aria-invalid": empty && tried, className: empty ? "is-need" : undefined });
@@ -677,6 +709,7 @@ function Line({
           <p>
             {pick.own && <span className="badge">직접 입력</span>}
             {pick.own && kind && <span>{countsAs({ ...kind } as Course)}</span>}
+            {pick.own && draft.retired && kind?.group === draft.retired && <span>없어진 교양필수라 이 분야 학점으로 인정</span>}
             {pick.own && !open && pick.guess.length > 0 && <em className="pi-guess">짐작</em>}
             {differs.map((d) => (
               <span key={d}>{d}</span>
