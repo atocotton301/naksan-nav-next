@@ -13,6 +13,7 @@ import {
   kindKey,
   NOW_HEAD,
   parsePaste,
+  recentGaps,
   splitAgain,
   TARGET_ASK,
   targetsInOrder,
@@ -665,6 +666,28 @@ const NOW_ROWS = [
   // F를 받고 다시 들은 과목. 표시가 한쪽에만 있어도 같은 과목이다
   const again = lines("2025학년도 1학기", "자료구조\t전공선택\t3\tF", "알고리즘\t전공선택\t3\tD+", "2025학년도 2학기", "(R)자료구조\t전공선택\t3\tB+", "알고리즘\t전공선택\t3\tA0");
   same("같은 표의 두 학기에 나온 과목", rowsOf(again).map((x) => [x.draft.name, x.off ?? "담음", !!x.again]), [["자료구조", "fail", false], ["알고리즘", "repeat", false], ["자료구조", "담음", true], ["알고리즘", "담음", true]]);
+}
+
+// 29) 최근 학기가 빈 것을 알림. 22학번이 쉬지 않고 다녀 2027년 1학기에 5학년이 되는 대신 2025년을 쉰 것으로 둔다
+{
+  const now = 2027 * 2;
+  const me: Student = { ...student, studentId: "2291234", entryYear: 2022 };
+  const filled = { courseIds: ["x"], free: 0 };
+  const view = (cells: string, more: Partial<Record<number, Partial<SemesterPlan>>> = {}, current = 6, anchor = { year: 2027, term: 1 as 1 | 2 }, who = me) =>
+    planView({ student: who, byId: new Map(), current, anchor, plans: Array.from({ length: Math.max(8, cells.length) }, (_, i) => ({ ...(cells[i] === "o" ? filled : emptyTerm()), ...more[i] })) });
+  const gaps = (v: ReturnType<typeof view>, f?: (i: number) => boolean) => recentGaps(v, now, f);
+  same("바로 앞 학기만 비면 그 학기", gaps(view("ooooo.")), [5]);
+  same("앞 학기를 포함해 비면 모두", gaps(view("ooo.o.")), [3, 5]);
+  same("바로 앞 학기가 차 있으면 알리지 않음", [gaps(view("oooooo")), gaps(view("ooo.oo"))], [[], []]);
+  same("지난 학기가 통째로 비었으면 따로 알림", gaps(view("......")), []);
+  same("교환학생 학기는 빈 것이 아님", gaps(view("ooooo.", { 5: { away: { kind: "exchange", credits: 0 } } })), []);
+  same("인정 학점만 적은 학기도 빈 것이 아님", gaps(view("ooooo.", { 5: { free: 15 } })), []);
+  same("휴학은 학기 칸이 없음", gaps(view("oooooo", { 6: { rest: { n: 1, kind: "leave" } } })), []);
+  same("편입하기 전 학기는 빈 것이 맞음", gaps(view("o...", {}, 4, { year: 2027, term: 1 }, { ...me, entryYear: 2027 })), []);
+  same("첫 학기에는 지난 학기가 없음", gaps(view("", {}, 0)), []);
+  same("담을 과목까지 세어 봄", [gaps(view("ooooo."), (i) => i <= 5), gaps(view("......"), (i) => i < 5)], [[], [5]]);
+  // 초과학기에 다니면 4-2가 막 끝난 학기다
+  same("초과학기면 4-2", gaps(view("ooooooo..", {}, 7, { year: 2026, term: 2 })), [7]);
 }
 
 // 30) 「성적조회(현학기)」를 저장한 PDF. 칸이 모두 맞을 때만 읽고 아니면 까닭과 할 일을 알린다
