@@ -21,12 +21,14 @@ create table if not exists talk.posts (
   extra jsonb,
   nick text not null,
   entry smallint not null,
-  track1 text not null,
+  -- 트랙을 정하지 않은 1학년의 글이면 비어 있다
+  track1 text,
   track2 text,
   at timestamptz not null default now()
 );
--- extra가 생기기 전의 파일을 실행해 둔 서버에도 칸을 더한다
+-- 앞서 이 파일을 실행해 둔 서버도 같은 모양으로 맞춘다
 alter table talk.posts add column if not exists extra jsonb;
+alter table talk.posts alter column track1 drop not null;
 create index if not exists posts_room on talk.posts (room, kind, at desc);
 create index if not exists posts_owner on talk.posts (owner);
 
@@ -38,10 +40,11 @@ create table if not exists talk.replies (
   body text not null,
   nick text not null,
   entry smallint not null,
-  track1 text not null,
+  track1 text,
   track2 text,
   at timestamptz not null default now()
 );
+alter table talk.replies alter column track1 drop not null;
 create index if not exists replies_post on talk.replies (post, at);
 create index if not exists replies_owner on talk.replies (owner);
 
@@ -193,12 +196,13 @@ begin
   end loop;
 end $$;
 
-/** 글쓴이로 적는 것. 별명, 입학년도 두 자리, 앱에 있는 트랙 */
+/** 글쓴이로 적는 것. 별명, 입학년도 두 자리, 앱에 있는 트랙. 트랙을 정하지 않은 1학년이면 트랙이 둘 다 비어 있다 */
 create or replace function talk.check_writer(p_nick text, p_entry int, p_track1 text, p_track2 text) returns void language plpgsql set search_path = '' as $$
 begin
   perform talk.check_text(p_nick, 12);
   if p_entry is null or p_entry not between 0 and 99
-    or talk.is_track(p_track1) is not true
+    or (p_track1 is null and p_track2 is not null)
+    or (p_track1 is not null and not talk.is_track(p_track1))
     or (p_track2 is not null and (not talk.is_track(p_track2) or p_track2 = p_track1))
   then raise exception 'TALK_BAD'; end if;
 end $$;
@@ -258,8 +262,10 @@ declare
   v_me text := talk.owner_of(p_me);
   v_at timestamptz;
   -- 올릴 수 있는 창구. 후기와 질문은 글쓴이의 트랙 창구 셋, 팀원 모집과 포트폴리오는 함께 쓰는 창구 하나다 (앱의 lib/talk readPost와 같은 규칙)
+  -- 트랙을 정하지 않은 학생은 어느 트랙 창구에나 질문만 올린다
   v_rooms text[] := case
     when p_kind in ('team', 'work') then array['all']
+    when p_track1 is null then case when p_kind = 'ask' and talk.is_track(p_room) then array[p_room] end
     when p_kind in ('review', 'ask') then array[p_track1, p_track2, case when p_track1 collate "C" < p_track2 collate "C" then p_track1 || '+' || p_track2 else p_track2 || '+' || p_track1 end]
   end;
 begin

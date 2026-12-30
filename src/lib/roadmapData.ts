@@ -1,9 +1,9 @@
 // 로드맵 화면의 자료. 학기 줄은 chartData의 termData를 그대로 쓰고 여기서는 과목을 영역으로 묶고 요건이 채워지는 학기를 찾는다.
 // 요건이 채워지는 학기는 학기 끝마다 lib/requirements의 evaluate를 다시 돌려서 찾는다. 새로 정한 기준은 없다.
 import type { Category, Course } from "../types";
-import { creditSplit, requirementItems, termData, verdictCounts, type CreditSplit, type TermDatum } from "./chartData";
+import { creditSplit, requirementItems, termData, UNDECIDED, verdictCounts, type CreditSplit, type TermDatum } from "./chartData";
 import type { PlanView } from "./planView";
-import { evaluate, isMet, type Progress, type RequirementStatus } from "./requirements";
+import { evaluate, isMet, REQ, type Progress, type RequirementStatus } from "./requirements";
 import { AWAY_LABEL } from "./termPlan";
 
 export type AreaKey = "lib" | "t1" | "t2" | "gen";
@@ -75,11 +75,11 @@ function findMarks(app: PlanView, count: number): RoadMark[] {
   const checks: { key: string; label: string; of: (s: RequirementStatus) => Progress[] }[] = [
     { key: "liberal", label: "필수교양 충족", of: (s) => [s.liberalBasicTotal] },
     { key: "area", label: "선택필수교양 충족", of: (s) => [s.areaCredits, s.areaCount].filter((p) => p.need > 0) },
-    { key: "t1", label: "제1트랙 전공 충족", of: (s) => both(s, 1) },
+    { key: "t1", label: REQ.solo ? "전공 충족" : "제1트랙 전공 충족", of: (s) => both(s, 1) },
     { key: "t2", label: "제2트랙 전공 충족", of: (s) => both(s, 2) },
     { key: "total", label: "졸업학점 충족", of: (s) => [s.totalCredits] },
   ];
-  const ends = Array.from({ length: count }, (_, i) => evaluate(app.takenBefore(i + 1), 0, !!app.student.track2));
+  const ends = Array.from({ length: count }, (_, i) => evaluate(app.takenBefore(i + 1), 0, !!app.student.track2, !!app.student.track1));
   return checks.flatMap(({ key, label, of }) => {
     const semester = ends.findIndex((s) => {
       const list = of(s);
@@ -132,7 +132,10 @@ export function roadData(app: PlanView): Road {
         lane("area-credits", "선택필수", (c) => !c.trackSlot && c.category === "선택필수교양", "area-credits"),
       ],
     },
-    { key: "t1", label: AREA_LABEL.t1, note: track1.track.name, lanes: major(1) },
+    // 제1트랙을 정하기 전에는 전공기초만 듣는다
+    track1
+      ? { key: "t1", label: REQ.solo ? "전공" : AREA_LABEL.t1, note: track1.track.name, lanes: major(1) }
+      : { key: "t1", label: AREA_LABEL.t1, note: UNDECIDED, lanes: major(1).slice(0, 1).map((l) => ({ ...l, need: undefined })) },
     ...(track2 ? [{ key: "t2" as const, label: AREA_LABEL.t2, note: track2.track.name, lanes: major(2) }] : []),
     { key: "gen", label: AREA_LABEL.gen, lanes: [general] },
   ] as Omit<RoadArea, "have">[]).map((a): RoadArea => ({ ...a, have: a.lanes.reduce((acc, l) => acc + l.total, 0), need: needOf.get(`${a.key}-total`)?.need }));

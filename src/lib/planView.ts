@@ -1,5 +1,6 @@
 // 학기마다 놓인 과목에서 학점과 졸업요건을 세는 곳. 내 계획(store)과 공유받은 로드맵(share)이 같은 계산을 쓴다.
 import type { Calendar } from "../state/store";
+import { soloOf } from "../data/entries";
 import type { Course, Student } from "../types";
 import { STUDY_LABELS } from "./terms";
 import { evaluate, REQ, type RequirementStatus } from "./requirements";
@@ -66,6 +67,11 @@ export interface PlanView {
   gradAt: number;
 }
 
+/** 더 고를 트랙이 남지 않은 것까지 센 수. 학과나 전공 하나로 졸업하는 학생은 제2트랙이 없어도 2다 */
+export const tracksSettled = (s: Pick<Student, "track1" | "track2">) => (soloOf(s) ? 2 : trackCount(s));
+/** 정한 트랙의 수 (0~2). 1학년은 트랙이 없을 수 있다 */
+export const trackCount = (s: Pick<Student, "track1" | "track2">) => (s.track2 ? 2 : s.track1 ? 1 : 0);
+
 /** firstCal은 1-1이 열린 달력 학기다. 공유받은 로드맵은 이것을 알고, 내 계획은 지금 학기의 달력(anchor)에서 거꾸로 센다 */
 export function planView(input: { student: Student; byId: Map<string, Course>; plans: SemesterPlan[]; current: number; anchor?: Calendar; firstCal?: number }): PlanView {
   const { student, byId, plans, current, anchor } = input;
@@ -108,7 +114,7 @@ export function planView(input: { student: Student; byId: Map<string, Course>; p
   const early = !!plans[EARLY_AT]?.early && current !== EARLY_AT + 1;
   const lastTerm = early ? EARLY_AT : REGULAR - 1;
   const lastPlanned = plans.reduce((acc, p, i) => (isFilled(p) ? i : acc), -1);
-  const status = (end: number) => evaluate(takenBefore(end), 0, !!student.track2);
+  const status = (end: number) => evaluate(takenBefore(end), 0, !!student.track2, !!student.track1);
   return {
     student,
     current,

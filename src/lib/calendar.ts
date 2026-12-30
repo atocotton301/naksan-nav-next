@@ -164,8 +164,8 @@ export interface MyEvent extends CalEvent {
   why?: string;
 }
 
-/** 그 일정이 이 학생에게 어떤 것인지. 계획에 없는 때(졸업 뒤, 입학 전)의 일정은 other다 */
-export function reachOf(view: PlanView, entryYear: number, hasTrack2: boolean, e: CalEvent): { reach: Reach; why?: string } {
+/** 그 일정이 이 학생에게 어떤 것인지. tracks는 정한 트랙의 수(0~2)다. 계획에 없는 때(졸업 뒤, 입학 전)의 일정은 other다 */
+export function reachOf(view: PlanView, entryYear: number, tracks: number, e: CalEvent): { reach: Reach; why?: string } {
   const term = termOfEvent(e);
   const cals = Array.from({ length: Math.max(view.termCount, view.gradAt + 1) }, (_, i) => view.calOf(i).year * 2 + view.calOf(i).term - 1);
   const at = cals.indexOf(term);
@@ -188,11 +188,12 @@ export function reachOf(view: PlanView, entryYear: number, hasTrack2: boolean, e
   if (grade) return Number(grade[1]) === Math.min(4, Math.floor(at / 2) + 1) && !(at === 0 && term % 2 === 0) ? mine(`${view.labelOf(at)} 신청`) : other;
   // 입학하는 학기에는 1차 정정이 끝난 뒤에 처음 신청하고 그 앞의 방학은 없다
   if (/수강신청\(1차\) 정정|방학 종료/.test(t) && at === 0) return other;
-  if (/트랙선택/.test(t)) return hasTrack2 ? other : mine("제2트랙 미선택");
+  // 신입생은 1학년 2학기에 처음 신청한다 (학사운영팀 「트랙선택 안내」 2026-04-30)
+  if (/트랙선택/.test(t)) return tracks > 1 || at === 0 ? other : mine(tracks === 0 ? "트랙 미정" : "제2트랙 미선택");
   if (/다전공|트랙변경|졸업/.test(t)) return other;
   return { reach: "all" };
 }
-export const myEvents = (view: PlanView, entryYear: number, hasTrack2: boolean, events: CalEvent[]): MyEvent[] => events.map((e) => ({ ...e, ...reachOf(view, entryYear, hasTrack2, e) }));
+export const myEvents = (view: PlanView, entryYear: number, tracks: number, events: CalEvent[]): MyEvent[] => events.map((e) => ({ ...e, ...reachOf(view, entryYear, tracks, e) }));
 
 /** 그 학기의 일정 가운데 이름이 맞는 첫 일정. 학교가 아직 내지 않은 해면 없다 */
 export const eventIn = (events: CalEvent[], cal: { year: number; term: 1 | 2 }, name: RegExp) => events.find((e) => name.test(e.title) && termOfEvent(e) === cal.year * 2 + cal.term - 1);

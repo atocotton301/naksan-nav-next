@@ -1,0 +1,100 @@
+// 다닌 학기 고르기의 계산. 입학한 해부터 이번 학기까지 쉰 학기만 빼면 지금이 몇 학년 몇 학기인지, 1-1이 언제였는지, 휴학이 어디에 몇 학기 끼었는지가 모두 정해진다.
+// 학기는 모두 calIndex(연도 * 2 + 학기 - 1)로 센다.
+import type { Calendar } from "../state/store";
+import { REGULAR } from "./planView";
+import { emptyTerm, REST_MAX, type SemesterPlan } from "./termPlan";
+
+/** 초과학기를 넣을 수 있는 칸 수 */
+const EXTRA_MAX = 4;
+const at = (c: Calendar) => c.year * 2 + (c.term - 1);
+const cal = (n: number): Calendar => ({ year: Math.floor(n / 2), term: ((n % 2) + 1) as 1 | 2 });
+
+/** 입학 구분마다 건너뛴 학기 수. 2학년 편입은 2-1부터, 3학년 편입은 3-1부터 다닌다 */
+export const ENTRY_BASES = [
+  { base: 0, name: "신입학" },
+  { base: 2, name: "2학년 편입" },
+  { base: 4, name: "3학년 편입" },
+] as const;
+
+/** 학생이 고른 값 */
+export interface Attended {
+  base: number;
+  /** 쉰 학기 */
+  off: number[];
+}
+
+export interface Standing {
+  /** 고를 수 있는 학기. 입학한 해 1학기부터 이번 학기까지 */
+  slots: number[];
+  /** 그 달력 학기가 몇 번째 재학 학기인지 (0 = 1-1). 쉰 학기는 없다 */
+  stepOf: (slot: number) => number | undefined;
+  /** 이번 학기(쉬고 있으면 복학할 학기)가 몇 번째 재학 학기인지. 8 이상이면 초과학기다 */
+  step: number;
+  /** 그 학기가 열리는 달력 학기 */
+  slot: number;
+  /** 이번 학기에 쉬는지 */
+  resting: boolean;
+  /** 지금까지 쉰 학기 수 */
+  rested: number;
+  /** 저장할 값. 앱은 지금 학기를 4-2까지만 두므로 초과학기에 다니면 4-2가 지금 학기가 되고 그 뒤에 초과학기 칸을 연다 */
+  save: AttendedSave | null;
+}
+export interface AttendedSave {
+  current: number;
+  anchor: Calendar;
+  /** 학기마다 바로 앞에 쉰 학기 수. 적지 않은 학기는 0이다. step까지만 정한다 */
+  rests: Record<number, number>;
+  /** 정해진 마지막 재학 학기 */
+  last: number;
+}
+
+/** now는 이번 학기다 (store의 upcomingCalendar) */
+export function standingOf(entryYear: number, { base, off }: Attended, now: number): Standing {
+  const first = entryYear * 2;
+  const slots = Array.from({ length: Math.max(1, now - first + 1) }, (_, i) => first + i);
+  const gone = new Set(off);
+  const went = slots.filter((s) => !gone.has(s));
+  const resting = gone.has(slots[slots.length - 1]!);
+  // 이번 학기에 쉬면 다음 학기에 돌아오는 것으로 본다. 더 쉬면 학기 일정에서 휴학을 더한다
+  const all = resting ? [...went, slots[slots.length - 1]! + 1] : went;
+  const step = base + all.length - 1;
+  const slot = all[all.length - 1]!;
+  const rests: Record<number, number> = {};
+  all.forEach((s, i) => {
+    const gap = i ? s - all[i - 1]! - 1 : 0;
+    if (gap > 0) rests[base + i] = Math.min(gap, REST_MAX);
+  });
+  const current = Math.min(step, REGULAR - 1);
+  // 편입한 첫 학기가 4-2보다 뒤일 수는 없어서 all[current - base]는 늘 있다
+  const save = step < REGULAR + EXTRA_MAX ? { current, anchor: cal(all[current - base]!), rests, last: step } : null;
+  return { slots, stepOf: (s) => (went.includes(s) ? base + went.indexOf(s) : undefined), step, slot, resting, rested: slots.length - went.length, save };
+}
+
+/** 고른 학기대로 휴학을 다시 놓는다. 담은 과목은 학기 이름(1-1, 1-2)을 따라가고 앞으로의 휴학은 그대로다. 학기 수가 같은 휴학은 종류도 남긴다 */
+export function withAttended(plans: SemesterPlan[], { rests, last }: AttendedSave): SemesterPlan[] {
+  const more = Array.from({ length: Math.max(0, last + 1 - plans.length) }, emptyTerm);
+  return [...plans, ...more].map((p, i) => {
+    const n = rests[i] ?? 0;
+    if (i === 0 || i > last || (p.rest?.n ?? 0) === n) return p;
+    return { ...p, rest: n > 0 ? { n, kind: p.rest?.kind ?? "leave" } : undefined };
+  });
+}
+
+/** 저장된 계획에서 거꾸로 읽는다. 창을 다시 열었을 때의 첫 값이다 */
+export function attendedOf(entryYear: number, plans: SemesterPlan[], calOf: (semester: number) => Calendar, current: number, now: number): Attended {
+  const first = entryYear * 2;
+  // 지금 학기 뒤에 계획해 둔 학기도 달력이 이미 왔으면 다닌 것으로 본다. 초과학기에 다니면 지금 학기(4-2)보다 뒤다
+  const slots = plans.flatMap((_, i) => (i <= current || at(calOf(i)) <= now ? [at(calOf(i))] : []));
+  const before = slots.filter((s) => s < first).length;
+  const base = ENTRY_BASES.reduce((hit, e) => (Math.abs(e.base - before) < Math.abs(hit - before) ? e.base : hit), 0);
+  const off: number[] = [];
+  for (let s = first; s <= now; s++) if (!slots.includes(s)) off.push(s);
+  return { base, off };
+}
+
+/** 성적이 있는 학기로 다닌 학기를 고른다. 바로 앞 학기는 성적이 아직 안 나왔을 수 있어 다닌 것으로 둔다 */
+export function attendedFrom(entryYear: number, graded: number[], now: number, base = 0): Attended {
+  const off: number[] = [];
+  for (let s = entryYear * 2; s < now - 1; s++) if (!graded.includes(s)) off.push(s);
+  return { base, off };
+}

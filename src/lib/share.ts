@@ -55,7 +55,7 @@ function openRest({ n, kind, then }: Rest): Rest {
   return then && show(then.kind) !== show(kind) ? { n, kind: show(kind), then: { n: then.n, kind: show(then.kind) } } : { n, kind: show(kind) };
 }
 
-/** 내 계획에서 공유할 것만 꺼낸다 */
+/** 내 계획에서 공유할 것만 꺼낸다. 트랙을 정하지 않았으면 열리지 않는 코드가 되므로 부르기 전에 막는다 */
 export function shareOf(app: App, name: string, note: string): SharedRoadmap {
   const extra: SharedRoadmap["extra"] = [];
   const known = new Set([...buildCatalog(app.student).courses, ...sharedTrack2Courses(app.student)].map((c) => c.id));
@@ -80,7 +80,7 @@ export function shareOf(app: App, name: string, note: string): SharedRoadmap {
   }));
   const body = {
     entry: app.student.entryYear % 100,
-    track1: app.student.track1.track.id,
+    track1: app.student.track1?.track.id ?? "",
     track2: app.student.track2?.track.id ?? null,
     current: app.current,
     firstCal: calIndex(app.calOf(0)),
@@ -223,12 +223,12 @@ export function viewOfShare(s: SharedRoadmap): PlanView {
   const student: Student = { studentId: String(s.entry), entryYear: 2000 + s.entry, track1: trackOf(s.track1)!, track2: trackOf(s.track2), interests: s.sample?.interests ?? [] };
   const extra = s.extra.map((e, i): Course => ({ id: `${EXTRA}${i}`, name: e.name, credits: e.credits, category: e.category ?? "일반선택", trackSlot: e.trackSlot, group: e.group, grade: 0, tags: [] }));
   const byId = new Map([...buildCatalog(student).courses, ...sharedTrack2Courses(student), ...extra].map((c) => [c.id, c]));
-  const view = withRequirement(student.entryYear, () => planView({ student, byId, plans: s.plans, current: s.current, firstCal: s.firstCal }));
+  const view = withRequirement(student, () => planView({ student, byId, plans: s.plans, current: s.current, firstCal: s.firstCal }));
   views.set(s.id, view);
   return view;
 }
 
-export const roadOfShare = (s: SharedRoadmap): Road => withRequirement(2000 + s.entry, () => roadData(viewOfShare(s)));
+export const roadOfShare = (s: SharedRoadmap): Road => withRequirement(viewOfShare(s).student, () => roadData(viewOfShare(s)));
 
 /* ───────── 내 로드맵과 비교 ───────── */
 

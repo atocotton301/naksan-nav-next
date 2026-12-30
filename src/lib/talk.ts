@@ -2,6 +2,7 @@
 // 서버 주소가 없으면 글도 이 기기의 localStorage에 둔다. 화면은 어느 쪽이든 아래의 동작과 useTalk만 쓴다.
 import { useEffect, useSyncExternalStore } from "react";
 import { majorCourses } from "../data/curriculum";
+import { isDept } from "../data/entries";
 import { normName } from "../data/hansung";
 import { trackOf } from "../state/store";
 import type { Course, TrackRef } from "../types";
@@ -18,8 +19,8 @@ export interface Writer {
   nick: string;
   /** 입학년도 두 자리 */
   entry: number;
-  /** 제1트랙과 제2트랙의 id */
-  tracks: [string, string | null];
+  /** 제1트랙과 제2트랙의 id. 트랙을 정하지 않은 1학년이면 둘 다 null이다 */
+  tracks: [string | null, string | null];
 }
 export interface Reply extends Writer {
   id: string;
@@ -84,8 +85,11 @@ export const roomKey = (ids: string[]) => [...ids].sort().join("+");
 /** 내 트랙으로 들어가는 창구. 트랙이 하나면 하나다 */
 export function roomsOf(track1: TrackRef, track2?: TrackRef): Room[] {
   const room = (slot: Room["slot"], label: string, refs: TrackRef[]): Room => ({ slot, label, refs, key: roomKey(refs.map((r) => r.track.id)) });
-  return track2 ? [room("1", "제1트랙", [track1]), room("2", "제2트랙", [track2]), room("both", "두 트랙 함께", [track1, track2])] : [room("1", "제1트랙", [track1])];
+  return track2 ? [room("1", "제1트랙", [track1]), room("2", "제2트랙", [track2]), room("both", "두 트랙 함께", [track1, track2])] : [room("1", isDept(track1) ? (track1.track.name.endsWith("전공") ? "내 전공" : "내 학과") : "제1트랙", [track1])];
 }
+
+/** 제1트랙을 정하지 않은 학생이 들여다보는 후보 트랙의 창구. 같은 트랙 학생의 창구와 같은 곳이다 */
+export const roomFor = (ref: TrackRef): Room => ({ slot: "1", label: "후보 트랙", refs: [ref], key: roomKey([ref.track.id]) });
 
 /** 그 트랙의 실제 전공 과목. 학년과 학기 순서이고 개설 자료가 없어 넣은 예시 과목은 뺀다 */
 export const realCourses = (ref: TrackRef): Course[] =>
@@ -209,9 +213,9 @@ function readReply(v: unknown, max: number): Reply | null {
   const { entry, at } = v;
   if (typeof entry !== "number" || !Number.isInteger(entry) || entry < 0 || entry > 99) return null;
   if (typeof at !== "number" || !Number.isFinite(at) || at <= 0 || at > 8e15) return null;
-  const [one, two = null] = list(v.tracks);
-  if (typeof one !== "string" || !trackOf(one)) return null;
-  if (two !== null && (typeof two !== "string" || !trackOf(two))) return null;
+  const [one = null, two = null] = list(v.tracks);
+  if (one !== null && (typeof one !== "string" || !trackOf(one))) return null;
+  if (two !== null && (typeof two !== "string" || !trackOf(two) || one === null)) return null;
   const nick = line(v.nick, LIMIT.nick);
   const body = para(v.body, max);
   return nick && body ? { id: v.id, nick, entry, tracks: [one, two], body, at } : null;
@@ -236,10 +240,11 @@ function readPost(v: unknown): Post | null {
   if (!base) return null;
   const { room, kind, title, course, road } = v;
   if (typeof room !== "string" || typeof kind !== "string" || !(kind in KIND_LABEL) || typeof title !== "string" || !line(title, LIMIT.title)) return null;
-  // 후기와 질문은 글쓴이의 트랙 창구에, 나머지는 함께 쓰는 창구에만 둔다. 서버의 talk_post도 같은 규칙이다
+  // 후기와 질문은 글쓴이의 트랙 창구에, 나머지는 함께 쓰는 창구에만 둔다. 트랙을 정하지 않은 학생은 어느 트랙 창구에나 질문만 올린다. 서버의 talk_post도 같은 규칙이다
   const shared = kind === "team" || kind === "work";
   const [one, two] = base.tracks;
-  if (!(shared ? [ALL] : two ? [one, two, roomKey([one, two])] : [one]).includes(room)) return null;
+  const rooms = shared ? [ALL] : !one ? (kind === "ask" && trackOf(room) ? [room] : []) : two ? [one, two, roomKey([one, two])] : [one];
+  if (!rooms.includes(room)) return null;
   const team = kind === "team" ? readTeam(v.team) : undefined;
   const work = kind === "work" ? readCard(v.work) : undefined;
   if (team === null || work === null) return null;
