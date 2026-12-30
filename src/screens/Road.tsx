@@ -7,7 +7,7 @@ import { useHashParts } from "../lib/route";
 import { useApp } from "../state/store";
 import { Button, Notes, PageTools, Panel } from "../ui/kit";
 import { Peers } from "./Peers";
-import { RoadFlow, RoadKey } from "./road-flow";
+import { flowLead, RoadFlow, RoadKey } from "./road-flow";
 import { RoadLanes } from "./road-lanes";
 import { ShareButton } from "./ShareDialog";
 
@@ -53,13 +53,13 @@ function MyRoad() {
         </div>
       </PageTools>
 
-      <Panel title="졸업까지의 로드맵" className="rd-panel">
+      <Panel title="졸업까지의 로드맵" lead={flowLead(road)} className="rd-panel">
         <RoadFlow road={road} />
         <RoadKey road={road} />
       </Panel>
 
       {split.total > 0 && (
-        <Panel title="영역별 로드맵" className="rl-panel">
+        <Panel title="영역별 로드맵" lead="같은 과목을 졸업요건별로 다시 묶었습니다. 요건 옆의 숫자는 담은 학점과 필요한 학점이고 빨간 숫자는 아직 모자란 요건입니다." className="rl-panel">
           <RoadLanes road={road} />
           <RoadKey road={road} marks />
         </Panel>

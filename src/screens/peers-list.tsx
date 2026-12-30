@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { CAREERS } from "../data/careers";
 import { PEER_NONE } from "../data/peers";
 import { PEERS } from "../lib/peers";
-import { REQ } from "../lib/requirements";
+import { specFor } from "../lib/requirements";
 import { roadData, type Road } from "../lib/roadmapData";
 import type { SharedRoadmap } from "../lib/share";
 import { trackOf, useApp } from "../state/store";
@@ -35,7 +35,7 @@ function Row({ peer, mine, onDrop }: { peer: SharedRoadmap; mine: Road; onDrop?:
   const { student } = useApp();
   const road = roadOf(peer);
   const same = useMemo(() => pairRoads(mine, road).both.length, [mine, road]);
-  const mineIds = [student.track1.track.id, student.track2?.track.id];
+  const mineIds = [student.track1?.track.id, student.track2?.track.id];
   const refs = refsOf(peer);
   const name = peer.name || entryText(peer);
   return (
@@ -122,8 +122,8 @@ function Received({ list, mine, onDrop }: { list: SharedRoadmap[]; mine: Road; o
 }
 
 /** 예시가 없는 트랙. 개설 과목 자료에서 모자란 전공 학점을 적는다. 계약학과는 자료에 이수구분이 없어서 0학점이 아니라 구분이 없다고 적는다 */
-function NoSample({ track }: { track: string }) {
-  const { basic, required, total } = REQ.major;
+function NoSample({ track, entryYear }: { track: string; entryYear: number }) {
+  const { basic, required, total } = specFor(entryYear).major;
   const have = PEER_NONE[track] ?? [0, 0, 0];
   const unsorted = have[0] + have[1] === 0 && have[2] > 0;
   const lack = ([["전공기초", basic], ["전공필수", required], ["전공 합계", total]] as const).flatMap(([label, need], i) => (have[i]! < need && !(unsorted && i < 2) ? [{ label, need, have: have[i]! }] : []));
@@ -165,7 +165,7 @@ export function PeerList({ received, onDrop, picked, onPick }: { received: Share
     return out;
   }, []);
   const ref = trackOf(track);
-  const jobs = ref ? [ref] : [student.track1, ...(student.track2 ? [student.track2] : [])];
+  const jobs = ref ? [ref] : [student.track1, student.track2].flatMap((r) => r ?? []);
   const found = `${ref ? `${ref.track.name} 진출 분야 ${CAREERS[track]?.careers.length ?? 0}개. ` : ""}${entry ? `${entry}학번 ` : ""}예시 로드맵 ${list.length}개`;
 
   const got = <Received list={received} mine={mine} onDrop={onDrop} />;
@@ -212,13 +212,14 @@ export function PeerList({ received, onDrop, picked, onPick }: { received: Share
           </div>
         )}
         {ofTrack.length === 0 ? (
-          <NoSample track={track} />
+          <NoSample track={track} entryYear={student.entryYear} />
         ) : list.length === 0 ? (
           <Empty title={`${entry}학번 예시 없음`}>
             <ShareButton />
           </Empty>
         ) : (
           <div>
+            <p className="lead pr-lead">작은 막대 하나가 한 학기이고 높이는 학점, 색은 영역입니다. 같은 과목은 내 로드맵과 겹치는 과목 수입니다.</p>
             <RowHead />
             {groups
               .filter((g) => g.rows.length > 0)

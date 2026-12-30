@@ -169,7 +169,7 @@ const trackText = (r: AreaRow): string[] => {
   const [m, t] = [r.mine?.track, r.theirs?.track];
   if (!m && !t) return [];
   if (m === t) return swapped(r) ? [m!, `상대는 ${swapped(r)}`] : [m!];
-  return [`나 ${m ?? "미선택"}`, `상대 ${t ?? "미선택"}${swapped(r) ? ` (${swapped(r)})` : ""}`];
+  return [`나 ${m ?? "없음"}`, `상대 ${t ?? "없음"}${swapped(r) ? ` (${swapped(r)})` : ""}`];
 };
 const sideText = (s: AreaSide | null) => (s ? `${s.track ? `${s.track} ` : ""}${s.have}${s.need !== undefined ? ` / 기준 ${s.need}` : ""}학점` : "없음");
 

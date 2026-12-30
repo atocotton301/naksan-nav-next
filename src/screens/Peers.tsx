@@ -9,7 +9,7 @@ import { CourseName } from "../ui/words";
 import { PeerCompare } from "./peers-compare";
 import { Dots, entryText, readCode, refsOf, roadOf, useQuick, whenText } from "./peers-data";
 import { NO_PICK, PeerList, type Pickers } from "./peers-list";
-import { RoadFlow, RoadKey } from "./road-flow";
+import { flowLead, RoadFlow, RoadKey } from "./road-flow";
 
 const NOT_KEPT = "이 기기의 저장 공간을 쓸 수 없어 저장하지 못했습니다.";
 /** 받은 로드맵에 넣는다. 저장하지 못했으면 kept가 false다 */
@@ -188,7 +188,7 @@ export function SharedOnly() {
         </div>
         <Note>{kept ? "이 로드맵은 이 기기에 저장되며 내 로드맵을 만든 뒤 비교할 수 있습니다." : `${NOT_KEPT} 내 로드맵을 만든 뒤 이 주소를 다시 열면 비교할 수 있습니다.`}</Note>
       </Panel>
-      <Panel title="졸업까지의 로드맵" meta={`배정 ${split.total} / ${split.need}학점`} className="rd-panel">
+      <Panel title="졸업까지의 로드맵" meta={`배정 ${split.total} / ${split.need}학점`} lead={flowLead(road)} className="rd-panel">
         <RoadFlow road={road} />
         <RoadKey road={road} />
       </Panel>

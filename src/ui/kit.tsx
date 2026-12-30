@@ -3,8 +3,8 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { ACADEMIC_OFFICE } from "../data/hansung";
 import { catOf, type RequirementItem } from "../lib/chartData";
-import type { Progress, RequirementStatus, TrackProgress } from "../lib/requirements";
-import type { Category, Course, Student } from "../types";
+import { REQ } from "../lib/requirements";
+import type { Category, Course } from "../types";
 import { Icon, type IconName } from "./icons";
 import { CourseName } from "./words";
 
@@ -20,9 +20,11 @@ export function CatTag({ category, short }: { category: Category; short?: boolea
   );
 }
 
-/** 과목이 어느 쪽에 세어지는지. "제1트랙 전공필수", "필수교양", "선택필수교양 · 분야" */
+/** 과목이 어느 쪽에 세어지는지. "제1트랙 전공필수", "필수교양", "선택필수교양 · 분야". 학과 하나로 졸업하는 학생의 전공에는 트랙을 적지 않는다 */
 export function countsAs(c: Course): string {
-  if (c.trackSlot) return `제${c.trackSlot}트랙 ${c.category}`;
+  // 트랙을 정하기 전의 전공기초는 어느 트랙의 것인지 적는다
+  if (c.forTracks) return `${c.forTracks[0]}${c.forTracks.length > 1 ? ` 외 ${c.forTracks.length - 1}개` : ""} 전공기초`;
+  if (c.trackSlot) return REQ.solo ? c.category : `제${c.trackSlot}트랙 ${c.category}`;
   if (c.category === "선택필수교양" && c.group) return `선택필수교양 · ${c.group}`;
   return c.category;
 }
@@ -38,6 +40,7 @@ export function Panel({
   title,
   meta,
   aside,
+  lead,
   level = "main",
   accent,
   className = "",
@@ -46,6 +49,8 @@ export function Panel({
   title?: ReactNode;
   meta?: ReactNode;
   aside?: ReactNode;
+  /** 그림이나 표가 무엇을 보여 주는지 한두 문장. 제목 바로 아래에 늘 보인다 */
+  lead?: ReactNode;
   level?: "main" | "sub";
   accent?: boolean;
   className?: string;
@@ -63,6 +68,7 @@ export function Panel({
           {aside && <div className="panel__aside">{aside}</div>}
         </header>
       )}
+      {lead && <p className="lead">{lead}</p>}
       <div className="panel__body">{children}</div>
     </section>
   );
@@ -329,32 +335,6 @@ export function reqRows(items: RequirementItem[], groupNote?: (item: Requirement
     group: it.groupLabel,
     groupNote: groupNote ? groupNote(it) : it.groupNote,
   }));
-}
-
-/**
- * 졸업요건 표의 줄. 학업 현황과 학업계획이 같은 줄을 같은 순서와 같은 이름으로 보인다.
- * 취득은 now(지금 학기까지), 계획 포함은 plan(계획을 다 들었을 때)이다. 선택필수교양은 기준이 0이면 줄을 두지 않는다.
- * 스토어의 값으로 그릴 때는 reqRows(requirementItems(app))가 같은 줄을 준다.
- */
-export function graduationRows(student: Student, now: RequirementStatus, plan: RequirementStatus): ReqRow[] {
-  const row = (label: ReactNode, n: Progress, p: Progress, more?: Partial<ReqRow>): ReqRow => ({ label, need: p.need, now: n.have, plan: p.have, ...more });
-  const track = (slot: 1 | 2, name: string, n: TrackProgress, p: TrackProgress): ReqRow[] => {
-    const group = { group: `제${slot}트랙`, groupNote: name };
-    return [
-      row("전공 합계", n.total, p.total, group),
-      row("전공기초", n.basic, p.basic, { ...group, sub: true }),
-      row("전공필수", n.required, p.required, { ...group, sub: true }),
-    ];
-  };
-  const liberal = { group: "교양" };
-  return [
-    row("졸업학점", now.totalCredits, plan.totalCredits),
-    ...track(1, student.track1.track.name, now.track1, plan.track1),
-    ...(student.track2 && now.track2 && plan.track2 ? track(2, student.track2.track.name, now.track2, plan.track2) : []),
-    row("필수교양", now.liberalBasicTotal, plan.liberalBasicTotal, liberal),
-    ...(plan.areaCredits.need > 0 ? [row("선택필수교양 학점", now.areaCredits, plan.areaCredits, liberal)] : []),
-    ...(plan.areaCount.need > 0 ? [row("선택필수교양 분야 수", now.areaCount, plan.areaCount, { ...liberal, unit: "개" })] : []),
-  ];
 }
 
 /* ───────── 요약, 고르기 ───────── */

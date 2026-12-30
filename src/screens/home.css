@@ -446,7 +446,7 @@
     flex: 1 1 auto;
   }
   /* 접어 둔 표의 버튼은 위아래로 빈 자리가 있어 제목에 붙인다 */
-  .hm-req .panel__hd {
+  .hm-req .panel__hd + .lead {
     margin-bottom: 4px;
   }
 }

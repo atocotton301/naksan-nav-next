@@ -303,6 +303,7 @@ export function PlanBoards({
   return (
     <Panel
       title="학기별 계획"
+      lead="트랙마다 남은 학기에 들을 과목입니다. 학년 옆의 막대는 그해에 신청할 수 있는 학점 가운데 담은 만큼입니다."
       className="cp-plans"
       aside={
         basis && (

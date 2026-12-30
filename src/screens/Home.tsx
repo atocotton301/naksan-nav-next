@@ -20,7 +20,7 @@ const MAX_FILL = 6;
 /** 채울 과목을 보이는 순서. 필수 과목이 먼저다 */
 const CAT_ORDER: Record<Category, number> = { 전공기초: 0, 전공필수: 1, 필수교양: 2, 전공선택: 3, 선택필수교양: 4, 일반선택: 5 };
 /** 미충족 요건을 보이는 순서. 세부 요건이 합계보다 먼저다 */
-const GAP_ORDER = ["t1-basic", "t1-required", "t1-total", "t2-basic", "t2-required", "t2-total", "t2-none", "liberal-basic", "area-count", "area-credits", "total"];
+const GAP_ORDER = ["t1-none", "t1-basic", "t1-required", "t1-total", "t2-basic", "t2-required", "t2-total", "t2-none", "liberal-basic", "area-count", "area-credits", "total"];
 
 const sumCredits = (list: Course[]) => list.reduce((acc, c) => acc + c.credits, 0);
 
@@ -51,6 +51,7 @@ function gapsOf(items: RequirementItem[], plan: RequirementStatus, student: Stud
     "t2-basic": { counts: major(2, "전공기초"), office: track(2) },
     "t2-required": { counts: major(2, "전공필수"), office: track(2) },
     "t2-total": { counts: major(2), office: track(2) },
+    "t1-none": { counts: () => false },
     "t2-none": { counts: () => false },
     "liberal-basic": {
       detail: plan.liberalBasic
@@ -124,7 +125,7 @@ export function Home() {
     ...(allMet ? [{ label: "졸업 예정", value: gradOf(gradAt) }] : []),
     ...(app.early ? [{ label: "조기졸업", value: `${labelOf(app.lastTerm)}까지 ${app.lastTerm + 1}학기` }] : []),
     ...(extra > 0 ? [{ label: "초과학기", value: `정규 ${REGULAR}학기에 ${extra}학기 추가` }] : []),
-    ...(!track2 ? [{ label: "제2트랙", value: "미선택" }] : []),
+    ...(!student.track1 ? [{ label: "트랙", value: "미정" }] : REQ.solo ? [{ label: "심화전공", value: `전공 ${REQ.major.total}학점` }] : !track2 ? [{ label: "제2트랙", value: "미선택" }] : []),
   ];
   // 판정이 「계획 충족」이면 아래 줄에서 같은 말을 되풀이하지 않는다.
   const countText = [`충족 ${counts.met}건`, counts.planned > 0 && (allMet ? `계획 ${counts.planned}건` : `계획 충족 ${counts.planned}건`)].filter(Boolean).join(" · ");
@@ -152,7 +153,22 @@ export function Home() {
   return (
     <>
       <PastHint at="home" />
-      <Panel title="졸업 이수 현황" meta={`${version} 기준`} className="hm-sum">
+      <Panel
+        title="졸업 이수 현황"
+        meta={`${version} 기준`}
+        lead={
+          <>
+            졸업에 필요한 {split.need}학점 가운데 <b>{split.have}학점</b>을 채웠습니다.{" "}
+            {split.plan > 0 && (split.lack > 0 ? `계획까지 들으면 ${split.total}학점입니다. ` : `계획까지 들으면 ${split.total}학점으로 모두 채웁니다. `)}
+            {split.lack > 0 && (
+              <>
+                <b>{split.lack}학점</b>을 더 담아야 합니다.
+              </>
+            )}
+          </>
+        }
+        className="hm-sum"
+      >
         <div className="hm-sum__body">
           <Gauge split={split} />
           <Judge label="교과 졸업요건 판정" tone={allMet ? "ok" : "bad"} title={allMet ? (counts.planned > 0 ? "계획 충족" : "충족") : `미충족 ${counts.lack}건`} sub={countText} facts={facts}>
@@ -164,11 +180,12 @@ export function Home() {
             </Button>
             {!track2 && (
               <Button icon="compare" href="#/compare">
-                트랙 비교
+                {student.track1 ? "트랙 비교" : "트랙 고르기"}
               </Button>
             )}
           </Judge>
           <div className="hm-meters">
+            <p className="lead">요건마다 채운 만큼 막대가 찹니다. 끝까지 차면 그 요건은 끝난 것입니다.</p>
             <Meters items={items.filter((it) => it.key !== "total")} />
             <Note>
               취득 학점에는 이번 학기({labelOf(current)}) 수강 과목이 포함됩니다.
@@ -178,7 +195,7 @@ export function Home() {
       </Panel>
 
       <div className="hm-cols">
-        <Panel title="졸업요건 충족 현황" className="hm-req">
+        <Panel title="졸업요건 충족 현황" lead="졸업 이수 현황의 막대를 숫자로 적은 표입니다. 취득은 이번 학기까지이고 계획 포함은 앞으로 담은 과목까지 더한 학점입니다." className="hm-req">
           {/* 핸드폰에서는 위의 요건 막대와 같은 숫자가 되풀이되어 쪽이 길어진다. 접어 두고 인쇄에서는 펼쳐 찍는다 */}
           {narrow ? <TableView>{reqTable}</TableView> : reqTable}
           <PointsLine />
@@ -206,7 +223,7 @@ export function Home() {
                       {/* 기준과 계획 포함 숫자는 바로 곁의 요건 표에 있어서 되풀이하지 않는다 */}
                       <span className="hm-lack__name">
                         {item.fullLabel}
-                        {item.pickTrack && <small>트랙 비교에서 선택</small>}
+                        {item.pickTrack && <small>{student.track1 ? "트랙 비교에서 선택" : item.key === "t1-none" && current < 2 ? "2학년에 올라갈 때 선택" : "제1트랙과 함께 선택"}</small>}
                       </span>
                       <strong className="hm-lack__gap">
                         {item.lack}
@@ -309,7 +326,7 @@ export function Home() {
                   <span className="hm-load__label">{abroad ? "인정 예정 학점" : "신청 학점"}</span>
                   <span className="hm-load__num">
                     <b>{nowTotal}</b>
-                    {abroad ? "학점" : ` / ${capOf(current)}학점`}
+                    {abroad ? "학점" : ` / 최대 ${capOf(current)}학점`}
                   </span>
                   {!abroad && <LoadBar value={nowTotal} max={capOf(current)} label={`학기당 한도 ${capOf(current)}학점 가운데 신청 ${nowTotal}학점`} />}
                 </div>
