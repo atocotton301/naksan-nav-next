@@ -1,0 +1,516 @@
+/* 포트폴리오. fc-는 한 건을 보여 주는 카드(folio-card.tsx)로 커뮤니티의 글에도 붙는다. fo-는 포트폴리오 화면(Folio.tsx)이다. */
+
+/* ───────── 한 건 ───────── */
+.fc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 16px 18px 18px;
+  border-radius: var(--r-box);
+  background: var(--bg);
+}
+.fc--sm {
+  gap: 3px;
+  padding: 12px 14px 14px;
+}
+.fc__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+.fc__kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  color: var(--blue);
+}
+.fc__kind .i {
+  width: 18px;
+  height: 18px;
+}
+.fc__top time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fc h4 {
+  font-size: var(--fs-3);
+  line-height: 1.4;
+}
+.fc--sm h4 {
+  font-size: var(--fs-2);
+}
+.fc__award {
+  font-weight: 700;
+  color: var(--blue);
+}
+.fc__org {
+  color: var(--ink-3);
+}
+.fc__role span {
+  margin-right: 4px;
+  color: var(--ink-3);
+}
+.fc__body {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  margin-top: 4px;
+  line-height: 1.6;
+  white-space: pre-line;
+  color: var(--ink-2);
+}
+.fc__body.is-open {
+  display: block;
+}
+.fc__more {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 40px;
+  margin: -4px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  color: var(--blue);
+}
+.fc__more[aria-expanded="true"] .i {
+  transform: rotate(180deg);
+}
+.fc__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.fc__tags li {
+  padding: 3px 9px;
+  border-radius: var(--r-tag);
+  background: var(--white);
+  font-size: var(--fs-1);
+  color: var(--ink-2);
+}
+.fc__link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  margin-bottom: -8px;
+  font-weight: 700;
+}
+.fc__link > span:first-child {
+  min-width: 0;
+}
+.fc__link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.fc__link .i {
+  width: 16px;
+  height: 16px;
+}
+
+/* ───────── 종류별 개수. 누르면 그 종류만 보인다 ───────── */
+.fo-kinds {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.fo-kind {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "icon n"
+    "name name";
+  gap: 10px;
+  align-items: center;
+  padding: 16px 20px;
+  border: 0;
+  border-radius: var(--r-panel);
+  background: var(--white);
+  box-shadow: var(--shadow);
+  text-align: left;
+}
+.fo-kind:hover {
+  background: #fafafc;
+}
+.fo-kind .i {
+  grid-area: icon;
+  width: 38px;
+  height: 38px;
+  padding: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--white);
+}
+.fo-kind > span {
+  grid-area: name;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.fo-kind b {
+  grid-area: n;
+  justify-self: end;
+  font-size: var(--fs-5);
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.fo-kind[aria-pressed="true"],
+.fo-kind[aria-pressed="true"]:hover {
+  background: var(--accent);
+  color: var(--white);
+}
+.fo-kind[aria-pressed="true"] > span {
+  color: var(--white);
+}
+.fo-kind[aria-pressed="true"] .i {
+  background: var(--white);
+  color: var(--accent);
+}
+
+/* ───────── 연도별 목록. 넓은 화면은 왼쪽에 연도, 오른쪽에 카드 ───────── */
+.fo-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  min-width: 0;
+  margin-top: 12px;
+}
+.fo-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+}
+.fo-hd h2 {
+  font-size: var(--fs-4);
+}
+.fo-hd h2 span {
+  margin-left: 4px;
+  font-size: var(--fs-2);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--ink-3);
+}
+.fo-list .empty {
+  background: var(--white);
+}
+.fo-year {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 14px;
+}
+.fo-year h3 {
+  padding-top: 16px;
+  font-size: 24px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.fo-year ul:not(.fc__tags) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+  min-width: 0;
+}
+.fo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px 20px 12px;
+  border-radius: var(--r-panel);
+  background: var(--white);
+  box-shadow: var(--shadow);
+  scroll-margin: 80px 0 calc(var(--tab-h) + 16px);
+}
+.fo-card .fc {
+  padding: 0;
+  background: none;
+}
+.fo-card .fc__tags li {
+  background: var(--fill);
+}
+.fo-card__acts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: -8px;
+}
+.fo-card__acts .btn--soft {
+  margin-right: auto;
+}
+.fo-card .confirm {
+  margin-bottom: 8px;
+  padding: 14px 16px;
+}
+/* 방금 지운 자리 */
+.fo-gone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 24px 20px;
+  border: 1.5px dashed #c9c9d0;
+  border-radius: var(--r-panel);
+  text-align: center;
+  color: var(--ink-2);
+}
+.fo-gone .btn--soft {
+  background: var(--white);
+}
+/* 복사가 막혔을 때 글을 고르는 칸 */
+.fo-shut {
+  justify-self: end;
+}
+.fo-copy {
+  min-width: 128px;
+}
+
+/* ───────── 종류 고르기: 빈 상태의 단추와 창의 고르기 ───────── */
+.fo-picks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.fo-pick {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 0;
+  border-radius: var(--r-box);
+  background: var(--bg);
+  text-align: left;
+  cursor: pointer;
+}
+.fo-pick:hover {
+  background: var(--fill);
+}
+.fo-pick .i {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 8px;
+  color: var(--accent);
+}
+.fo-pick b {
+  font-size: var(--fs-3);
+  font-weight: 800;
+}
+.fo-pick small {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+.fo-pick input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.fo-pick:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.fo-dlg .fo-picks {
+  grid-template-columns: 1fr 1fr;
+}
+/* 고른 뒤에는 한 줄로 줄이고 아래에 칸을 연다 */
+.fo-dlg .is-set {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.is-set .fo-pick {
+  justify-items: center;
+  padding: 10px 4px;
+  border-radius: var(--r-ctl);
+  text-align: center;
+}
+.is-set .fo-pick .i {
+  width: 22px;
+  height: 22px;
+  margin-bottom: 2px;
+  color: var(--ink-3);
+}
+.is-set .fo-pick b {
+  font-size: 14px;
+  font-weight: 400;
+}
+.fo-pick.is-on,
+.fo-pick.is-on:hover {
+  background: var(--accent);
+  color: var(--white);
+}
+.fo-pick.is-on .i {
+  color: var(--white);
+}
+.fo-pick.is-on b {
+  font-weight: 700;
+}
+
+/* ───────── 쓰는 창 ───────── */
+.fo-dlg {
+  width: min(600px, calc(100vw - 32px));
+  /* 틀린 칸으로 초점을 옮길 때 창 바닥의 단추 줄에 가리지 않게 한다 */
+  scroll-padding: 16px 0 120px;
+}
+.fo-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 12px;
+  align-items: start;
+}
+.fo-form__all {
+  grid-column: 1 / -1;
+}
+.fo-form label:has(> .num) {
+  display: flex;
+  justify-content: space-between;
+}
+.fo-form [aria-invalid="true"] {
+  border-color: var(--red);
+}
+.fo-form input::placeholder {
+  color: var(--ink-3);
+}
+.fo-form .error {
+  padding: 0;
+  background: none;
+  font-size: var(--fs-1);
+}
+.fo-when {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+/* 아래에 칸이 더 있는 것이 보이게 단추 줄 위에 옅은 줄을 긋는다 */
+.fo-dlg .dlg__btns {
+  margin-top: 0;
+  border-top: 1px solid var(--line);
+}
+.fo-leave p {
+  grid-column: 1 / -1;
+  padding-bottom: 4px;
+  font-weight: 700;
+  text-align: center;
+}
+
+@media (max-width: 1199px) {
+  .fo-year ul:not(.fc__tags) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 899px) {
+  .fo-year {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fo-year h3 {
+    padding: 0;
+  }
+}
+@media (max-width: 719px) {
+  .fo-kinds {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .fo-kind {
+    padding: 14px 16px;
+  }
+  .fo-picks {
+    grid-template-columns: 1fr 1fr;
+  }
+  .fo-pick {
+    padding: 14px;
+  }
+  .fo-year ul:not(.fc__tags) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .fo-card {
+    padding: 16px 18px 10px;
+  }
+  .fo-dlg {
+    width: 100%;
+  }
+  .fo-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fo-shut {
+    justify-self: stretch;
+  }
+}
+
+/* 인쇄: 카드 대신 옅은 줄로 나눈 목록. 접어 둔 설명도 다 찍고 링크는 주소를 적는다 */
+@media print {
+  .fo-kinds {
+    display: none;
+  }
+  .fo-list,
+  .fo-year ul:not(.fc__tags) {
+    display: block;
+    margin: 0;
+  }
+  .fo-year {
+    display: grid;
+    grid-template-columns: 56pt minmax(0, 1fr);
+    gap: 0;
+    margin-top: 8pt;
+  }
+  /* 방금 지운 것만 있던 연도 */
+  .fo-year:not(:has(.fo-card)) {
+    display: none;
+  }
+  .fo-year h3 {
+    padding: 7pt 0 0;
+    font-size: 17px;
+  }
+  .fo-card {
+    padding: 8pt 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: none;
+    break-inside: avoid;
+  }
+  .fc {
+    gap: 2pt;
+  }
+  .fc__body {
+    display: block;
+  }
+  .fo-card .fc__tags li {
+    border: 1px solid var(--line);
+  }
+  .fc__link {
+    min-height: 0;
+    margin: 0;
+    font-weight: 400;
+  }
+  .fc__link .i,
+  .fc__link span {
+    display: none;
+  }
+  .fc__link::after {
+    content: attr(href);
+  }
+}

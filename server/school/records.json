@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "admission": "신입학",
+  "gpa": 4.12,
+  "failed": false,
+  "courses": [
+    { "year": 2025, "term": 1, "name": "사고와 표현", "category": "필수교양", "credits": 3, "grade": "A0" },
+    { "year": 2025, "term": 1, "name": "영어 커뮤니케이션 독해/작문", "category": "필수교양", "credits": 2, "grade": "A+" },
+    { "year": 2025, "term": 1, "name": "AI와 SW기초", "category": "필수교양", "credits": 3, "grade": "A0" },
+    { "year": 2025, "term": 1, "name": "컴퓨터프로그래밍", "category": "전공기초", "credits": 3, "grade": "A+" },
+    { "year": 2025, "term": 1, "name": "생활속의 빅데이터", "category": "선택필수교양", "credits": 3, "grade": "B+" },
+    { "year": 2025, "term": "summer", "name": "융복합 데이터 활용", "category": "선택필수교양", "credits": 3, "grade": "A0" },
+    { "year": 2025, "term": 2, "name": "한성 이마기난스", "category": "필수교양", "credits": 3, "grade": "P" },
+    { "year": 2025, "term": 2, "name": "영어 커뮤니케이션 청취/회화", "category": "필수교양", "credits": 2, "grade": "A0" },
+    { "year": 2025, "term": 2, "name": "웹프로그래밍기초", "category": "전공기초", "credits": 3, "grade": "A+" },
+    { "year": 2025, "term": 2, "name": "빅데이터기초", "category": "전공필수", "credits": 3, "grade": "A0" },
+    { "year": 2025, "term": 2, "name": "오픈소스소프트웨어", "category": "전공선택", "credits": 3, "grade": "B+" },
+    { "year": 2025, "term": "winter", "name": "예시로 만든 과목", "category": "일반선택", "credits": 3, "grade": "A0" }
+  ]
+}

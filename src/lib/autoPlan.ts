@@ -43,6 +43,8 @@ export interface AutoPlanInput {
   interests: string[];
   /** 학기별로 그대로 둘 과목 id (예: 이번 학기에 이미 담은 과목) */
   pinned?: Record<number, string[]>;
+  /** 정규 학기 수. 마지막 정규 학기가 교환학생이라 semesters에서 빠져 있어도 초과학기는 그 뒤에 붙는다 */
+  regular?: number;
   /** 권장 학년보다 먼저 듣는 것을 허용할지. 기본은 허용하지 않는다 */
   allowEarly?: boolean;
   /** 이미 들은 과목 가운데 두 트랙에 모두 있는 과목의 인정 트랙을 다시 고르게 할지. 기본은 허용한다 */
@@ -180,7 +182,7 @@ function buildModel(input: AutoPlanInput): Model {
   }
   const keepArea = new Set<string>();
   for (const list of perArea.values()) {
-    const ranked = [...list].sort((a, b) => matchOf(b).length - matchOf(a).length || Number(!!b.sections?.length) - Number(!!a.sections?.length));
+    const ranked = [...list].sort((a, b) => matchOf(b).length - matchOf(a).length || Number(!!b.open) - Number(!!a.open));
     for (const c of ranked.slice(0, AREA_CANDIDATES)) keepArea.add(c.id);
   }
   const candidates = usable.filter(
@@ -364,7 +366,7 @@ const empty = (input: AutoPlanInput, status: string, size = { variables: 0, cons
 
 /** 남은 학기에 과목을 배치한다. 요건을 다 못 채워도 가장 가까운 계획과 부족분을 돌려준다. */
 export function autoPlan(input: AutoPlanInput, solver: LpSolver): AutoPlanResult {
-  if (!input.semesters.length) return empty(input, "계획할 학기가 없어요");
+  if (!input.semesters.length) return empty(input, "계획할 학기 없음");
   const started = Date.now();
   const model = buildModel(input);
   let solution: LpSolution;
@@ -425,18 +427,17 @@ export function autoPlan(input: AutoPlanInput, solver: LpSolver): AutoPlanResult
   }
 
   // 부족분과 그 이유. 후보 과목을 다 들어도 모자라면 자료(개설 과목) 문제다.
+  // 남은 학기에 놓을 수 없는 과목(개설 학기나 권장 학년이 안 맞음)도 후보로 센다. 학기를 늘리면 들을 수 있어서 자료가 모자란 것이 아니다.
   const shortfalls: Shortfall[] = [];
-  const reachable = new Set(model.vars.map((v) => v.course));
   needs.forEach((need, k) => {
     const short = Math.round(value(`s${k}`));
     if (short <= 0) return;
-    const mine = need.members.filter((i) => reachable.has(i));
     // 인정 트랙을 바꿔서 얻을 수 있는 학점까지 더해도 모자라면 자료 문제다.
     const gain = model.flex.reduce((acc, f) => acc + Math.max(0, shift(need.pred, f)), 0);
-    const available = need.have + gain + sumCredits(mine.map((i) => candidates[i]!));
+    const available = need.have + gain + sumCredits(need.members.map((i) => candidates[i]!));
     // 두 트랙의 같은 요건을 합쳐서 봤을 때 과목(이름 기준)이 모자라면, 겹치는 과목을 한 트랙에만 셀 수 있어서 생긴 부족이다.
     const twin = /^t[12]-/.test(need.key) ? needs.find((n) => n !== need && n.key.slice(2) === need.key.slice(2)) : undefined;
-    const both = twin ? [...mine, ...twin.members.filter((i) => reachable.has(i))] : [];
+    const both = twin ? [...need.members, ...twin.members] : [];
     const distinct = [...new Map(both.map((i) => [normName(candidates[i]!.name), candidates[i]!])).values()];
     const pairGain = twin ? model.flex.reduce((acc, f) => acc + Math.max(0, shift(need.pred, f) + shift(twin.pred, f)), 0) : 0;
     const cause =
@@ -496,7 +497,7 @@ export function planToGraduate(input: AutoPlanInput, solver: LpSolver, maxExtra 
   if (!result.solved || result.ok) return { result, extended: null, extraSemesters: result.ok ? 0 : null };
   const onlyData = (r: AutoPlanResult) => r.shortfalls.every((s) => s.cause !== "capacity");
   if (onlyData(result)) return { result, extended: null, extraSemesters: null };
-  let last = input.semesters[input.semesters.length - 1]!;
+  let last = Math.max((input.regular ?? 0) - 1, ...input.semesters);
   let semesters = input.semesters;
   for (let extra = 1; extra <= maxExtra; extra++) {
     last += 1;

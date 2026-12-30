@@ -11,10 +11,8 @@ import { buildCatalog, majorCourses, sharedTrack2Courses } from "../data/curricu
 import { normName } from "../data/hansung";
 import { applyReassigned, autoPlan, planToGraduate, type AutoPlanInput, type AutoPlanResult, type GraduationPlan, type LpSolver } from "./autoPlan";
 import { REQ } from "./requirements";
+import { GENERAL_PREFIX, isOwn } from "./termPlan";
 import type { Course, Student, TrackRef } from "../types";
-
-/** 일반선택으로 바뀐 이전 트랙 과목의 id 앞에 붙인다 */
-export const GENERAL_PREFIX = "gen:";
 
 export interface TakenMove {
   /** 지금 기준 과목 */
@@ -27,20 +25,23 @@ export interface TakenMove {
 
 export interface SwitchContext {
   student: Student;
-  /** 시작 학기 전에 들은 과목 (지금 트랙 기준) */
+  /** 시작 학기 전에 들은 과목 (지금 트랙 기준). 앞으로의 교환학생과 계절학기에서 받을 과목, 직접 적은 과목은 맨 뒤에 붙는다 */
   taken: Course[];
+  /** taken 앞쪽에서 이미 이수한 과목의 수. 그 뒤는 앞으로 받을 과목이다. 없으면 모두 이수한 것으로 본다 */
+  done?: number;
   /** 시작 학기에 담아 둔 과목 (지금 트랙 기준) */
   startCourses: Course[];
   /** 교육과정에 없는 과목 (성적표에서 읽은 과목, 편입 인정학점 등). 담아 둔 것을 그대로 두는 데 쓴다 */
   extraCourses: Course[];
   /** 계획을 시작할 학기 (0 = 1-1) */
   start: number;
-  startLimit: number;
+  /** 자동 설계로 채울 학기 (교환학생 학기는 빠져 있다) */
+  semesters: number[];
+  /** 그 학기에 자동 설계가 넣을 수 있는 학점 */
+  capOf: (semester: number) => number;
   /** 정규 학기 수 */
   regular: number;
   termOf: (semester: number) => 1 | 2;
-  /** 학기당 15학점까지만 들을지 */
-  light: boolean;
 }
 
 export interface Progress2 {
@@ -78,6 +79,8 @@ export interface TrackCase {
   verdict: Verdict;
   /** 이미 들은 과목 가운데 제2트랙 전공으로 세는 학점 */
   recognized: number;
+  /** 그 과목 수 */
+  count: number;
   /** 일반선택으로 바뀌는 학점 */
   general: number;
   /** 앞으로 들을 제2트랙 전공 학점 */
@@ -115,7 +118,7 @@ export function relabelTaken(taken: Course[], track1: Course[], next2: Course[])
     }
     const general: Course = wasGeneral
       ? c
-      : { ...c, id: `${GENERAL_PREFIX}${c.id}`, category: "일반선택", grade: 0, term: undefined, trackSlot: undefined, group: undefined, sections: undefined, code: undefined };
+      : { ...c, id: `${GENERAL_PREFIX}${c.id}`, category: "일반선택", grade: 0, term: undefined, trackSlot: undefined, group: undefined, open: undefined, code: undefined };
     moves.push({ from: c, to: general, fate: "general" });
     return general;
   });
@@ -130,12 +133,16 @@ interface Prepared {
   input: AutoPlanInput;
 }
 
+/** 이수 과목을 그 트랙 기준으로 센다. 지금 트랙이면 학업 현황과 같게 그대로 둔다 */
+const countAs = (ctx: SwitchContext, ref: TrackRef, next2: Course[]): { taken: Course[]; moves: TakenMove[] } =>
+  ctx.student.track2?.track.id === ref.track.id ? { taken: ctx.taken, moves: [] } : relabelTaken(ctx.taken, majorCourses(ctx.student.track1, 1), next2);
+
 /** 후보 트랙의 과목 목록과 다시 센 이수 과목, 자동 설계 입력을 만든다. */
 function prepare(ctx: SwitchContext, ref: TrackRef, anchor?: Record<string, number>): Prepared {
   const student = { ...ctx.student, track2: ref };
   const current = ctx.student.track2?.track.id === ref.track.id;
   const next2 = majorCourses(ref, 2);
-  const { taken, moves } = relabelTaken(ctx.taken, majorCourses(student.track1, 1), next2);
+  const { taken, moves } = countAs(ctx, ref, next2);
   // 교육과정 밖 과목은 담아 둔 것을 그대로 두려고 목록에 함께 넣는다 (자동 설계는 일반선택을 새로 고르지 않는다).
   const base = [...buildCatalog(student).courses, ...sharedTrack2Courses(student)];
   const baseIds = new Set(base.map((c) => c.id));
@@ -147,22 +154,20 @@ function prepare(ctx: SwitchContext, ref: TrackRef, anchor?: Record<string, numb
   const pinned = [
     ...new Set(
       ctx.startCourses.flatMap((c) => {
-        if (c.trackSlot === 2) return by2.get(normName(c.name))?.id ?? [];
+        if (c.trackSlot === 2 && !current) return by2.get(normName(c.name))?.id ?? [];
         return ids.has(c.id) ? c.id : [];
       }),
     ),
   ];
 
-  const semesters = Array.from({ length: ctx.regular }, (_, i) => i).filter((i) => i >= ctx.start);
   const input: AutoPlanInput = {
-    courses,
+    // 직접 적어 넣은 과목은 taken에 들어 있어 다시 고르지 않는다
+    courses: courses.filter((c) => !isOwn(c.id)),
     taken,
-    semesters,
+    semesters: ctx.semesters,
+    regular: ctx.regular,
     termOf: ctx.termOf,
-    capOf: (i) => {
-      const base = i === ctx.start ? ctx.startLimit : REQ.baseCreditsPerSemester;
-      return ctx.light ? Math.min(15, base) : base;
-    },
+    capOf: ctx.capOf,
     req: REQ,
     hasTrack2: true,
     interests: ctx.student.interests,
@@ -196,10 +201,11 @@ export function evaluateCase(ctx: SwitchContext, ref: TrackRef, solver: LpSolver
   const planned = final.semesters.flatMap((s) => s.courseIds.flatMap((id) => byId.get(id) ?? []));
   const reassigned = p.taken.flatMap((c, i) => (taken[i]!.id !== c.id ? [{ from: c, to: taken[i]! }] : []));
   const mine = (c: Course) => c.trackSlot === 2;
+  const past = taken.slice(0, ctx.done);
   const part = (key: Progress2["key"], label: string, need: number, pred: (c: Course) => boolean): Progress2 => ({
     key,
     label,
-    now: sum(taken.filter(pred)),
+    now: sum(past.filter(pred)),
     end: sum([...taken, ...planned].filter(pred)),
     need,
   });
@@ -209,15 +215,16 @@ export function evaluateCase(ctx: SwitchContext, ref: TrackRef, solver: LpSolver
     current: p.current,
     courses: p.courses,
     taken,
-    moves: p.current ? [] : p.moves,
+    moves: p.moves,
     reassigned,
     idMap: new Map(ctx.taken.map((c, i) => [c.id, taken[i]!.id])),
     generals: taken.filter((c) => c.id.startsWith(GENERAL_PREFIX)),
     plan,
     final,
     verdict: verdictOf(final, plan.extraSemesters),
-    recognized: sum(taken.filter(mine)),
-    general: p.current ? 0 : sum(p.moves.filter((m) => m.fate === "general").map((m) => m.to)),
+    recognized: sum(past.filter(mine)),
+    count: past.filter(mine).length,
+    general: sum(p.moves.filter((m) => m.fate === "general").map((m) => m.to)),
     toTake: sum(planned.filter(mine)),
     lastSemester: final.semesters[final.semesters.length - 1]?.semester ?? ctx.start,
     progress: [
@@ -242,10 +249,10 @@ export interface TrackGlance {
 /** 풀이 없이 바로 알 수 있는 값. 전체 트랙 목록을 정렬하고 채우는 데 쓴다. */
 export function glance(ctx: SwitchContext, ref: TrackRef): TrackGlance {
   const next2 = majorCourses(ref, 2);
-  const { taken, moves } = relabelTaken(ctx.taken, majorCourses(ctx.student.track1, 1), next2);
+  const { taken, moves } = countAs(ctx, ref, next2);
   return {
     ref,
-    recognized: sum(taken.filter((c) => c.trackSlot === 2)),
+    recognized: sum(taken.slice(0, ctx.done).filter((c) => c.trackSlot === 2)),
     general: sum(moves.filter((m) => m.fate === "general").map((m) => m.to)),
     sample: next2.some((c) => c.source === "sample"),
   };

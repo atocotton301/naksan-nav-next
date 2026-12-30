@@ -1,0 +1,595 @@
+/* 학기 일정: 해마다 한 묶음인 흐름(.ts-flow), 일정 창(.ts-dlg).
+   칸의 색은 학생 카드의 학기 칸과 같은 약속이다: 지난 학기는 옅은 파랑, 지금은 파랑, 앞으로는 점선, 쉬는 학기는 회색 */
+.ts {
+  --ts-dash: #c9c9d0;
+}
+/* ───────── 흐름 ───────── */
+.ts-flow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(184px, 1fr));
+  gap: 20px 14px;
+}
+.ts-yr,
+.ts-end {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 8px;
+  min-width: 0;
+}
+/* 해의 이름 뒤로 이어지는 옅은 줄이 흐름의 방향을 보인다 */
+.ts-flow h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-1);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.ts-yr h3::after {
+  content: "";
+  flex: 1;
+  height: 2px;
+  background: var(--track);
+}
+.ts-cells {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: auto;
+  align-content: start;
+  gap: 6px;
+}
+.ts-cell,
+.ts-season {
+  position: relative;
+  min-width: 0;
+  border-radius: var(--r-ctl);
+  list-style: none;
+}
+.ts-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: 2px 6px;
+  min-height: 66px;
+  padding: 10px;
+  font-size: var(--fs-1);
+  line-height: 1.4;
+}
+.ts-cell > b {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+  font-size: var(--fs-3);
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+}
+.ts-cell > small {
+  font-size: var(--fs-1);
+}
+.ts-cell > span:not(.ts-away) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  width: 100%;
+}
+.ts-cell em {
+  font-style: normal;
+  font-weight: 700;
+}
+.ts-cell.is-done {
+  background: var(--soft);
+  color: var(--ink-2);
+}
+.ts-cell.is-done > b {
+  color: var(--blue);
+}
+.ts-cell.is-now {
+  background: var(--accent);
+  color: var(--white);
+}
+.ts-cell.is-plan {
+  padding: 8.5px;
+  border: 1.5px dashed var(--ts-dash);
+  color: var(--ink-3);
+}
+.ts-cell.is-plan > b {
+  color: var(--ink);
+}
+.ts-cell.is-extra {
+  border-color: var(--accent);
+}
+.ts-cell.is-rest {
+  background: var(--fill);
+  color: var(--ink-2);
+}
+.ts-cell.is-rest > b {
+  font-size: var(--fs-2);
+  font-weight: 700;
+  color: var(--ink);
+}
+.ts-cell .i,
+.ts-season .i {
+  width: 16px;
+  height: 16px;
+}
+.ts-warn {
+  display: inline-flex;
+  color: var(--red);
+}
+.is-now .ts-warn {
+  color: inherit;
+}
+/* 교환학생과 학점교류 */
+.ts-away,
+.ts-season {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  font-weight: 700;
+}
+.ts-away {
+  flex-wrap: wrap;
+  gap: 0 5px;
+  width: 100%;
+  margin-top: 3px;
+  color: var(--ink);
+}
+.is-now .ts-away {
+  color: inherit;
+}
+.ts-away .i,
+.ts-season .i {
+  margin-top: 1px;
+}
+/* 아이콘 옆의 글이 줄을 넘기지 않고 칸 안에서 접히게 한다 */
+.ts-away > span {
+  flex: 1;
+  min-width: 0;
+}
+.ts-away i {
+  width: 100%;
+  font-style: normal;
+  font-weight: 400;
+}
+.ts-cr {
+  white-space: nowrap;
+}
+.ts-season {
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 10px;
+  background: var(--bg);
+  font-size: var(--fs-1);
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+/* 칸 전체를 누른다. 글은 인쇄에도 남아야 해서 단추 밖에 둔다 */
+.ts-cell > button,
+.ts-season > button {
+  position: absolute;
+  inset: -1px;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+}
+.ts-cell > button:hover,
+.ts-season > button:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+.ts-past {
+  justify-self: start;
+  margin: -8px 0;
+}
+/* 졸업하는 달 */
+.ts-end h3 .i {
+  width: 16px;
+  height: 16px;
+}
+.ts-end p {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding-top: 8px;
+}
+.ts-end b {
+  font-size: var(--fs-4);
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.04em;
+}
+.ts-end small {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+.ts-early {
+  justify-self: start;
+  margin-top: 6px;
+  white-space: nowrap;
+}
+/* 조기졸업 조건 */
+.ts-checks {
+  display: grid;
+  border-radius: var(--r-ctl);
+  background: var(--fill);
+  padding: 4px 14px;
+  font-size: var(--fs-2);
+}
+.ts-checks li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+.ts-checks li + li {
+  border-top: 1px solid var(--line);
+}
+.ts-checks .i {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-3);
+}
+.ts-checks b {
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.ts-checks .is-ok :is(.i, b) {
+  color: var(--blue);
+}
+.ts-checks .is-lack :is(.i, b) {
+  color: var(--red);
+}
+.ts-checks :is(.is-ok, .is-lack) b {
+  font-weight: 700;
+}
+.ts-short.stats {
+  grid-template-columns: 1fr 1fr;
+}
+.ts-short .stat b {
+  font-size: var(--fs-4);
+}
+
+/* ───────── 알림 ───────── */
+.ts-issues {
+  display: grid;
+  gap: 6px;
+  font-size: var(--fs-2);
+  color: var(--ink-2);
+}
+.ts-issues li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+.ts-issues .i {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  color: var(--red);
+}
+.ts-issues b {
+  margin-right: 3px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.ts-odd {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 16px;
+  border-radius: var(--r-box);
+  background: var(--bg);
+  color: var(--ink-2);
+}
+.ts-odd p {
+  flex: 1 1 260px;
+}
+.ts-odd .btn {
+  background: var(--white);
+}
+.ts-said {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.said.ts-said:empty {
+  display: none;
+}
+.ts-said span {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.ts-said .ts-said__go {
+  display: flex;
+  gap: 16px;
+  margin-left: auto;
+}
+.ts-said a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  font-weight: 700;
+}
+
+/* ───────── 학교 규정 ───────── */
+.ts-rules {
+  margin: -8px 0 -14px;
+}
+.ts-rules dl {
+  margin-bottom: 14px;
+}
+.ts-rules dl > div {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 2px 20px;
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--line);
+}
+.ts-rules dt {
+  font-weight: 700;
+}
+.ts-rules dd {
+  color: var(--ink-2);
+}
+.ts-rules a {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  min-height: 40px;
+  font-size: var(--fs-1);
+  color: var(--blue);
+}
+.ts-rules a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ts-rules a .i {
+  width: 15px;
+  height: 15px;
+}
+
+/* ───────── 일정 창 ───────── */
+.ts-dlg {
+  width: min(560px, calc(100vw - 32px));
+}
+.ts-dlg fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ts-kinds {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.ts-kinds label,
+.ts-terms label {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  border-radius: var(--r-ctl);
+  background: var(--fill);
+  line-height: 1.35;
+  text-align: center;
+  cursor: pointer;
+}
+.ts-kinds label {
+  gap: 1px;
+  min-height: 92px;
+  padding: 10px 4px;
+}
+.ts-kinds .i {
+  width: 24px;
+  height: 24px;
+  margin-bottom: 4px;
+  color: var(--blue);
+}
+.ts-kinds b,
+.ts-terms b {
+  font-size: var(--fs-2);
+  font-weight: 700;
+}
+.ts-kinds small,
+.ts-terms small {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+.ts-kinds label:hover,
+.ts-terms label:hover {
+  background: #e4e4e9;
+}
+.ts-kinds label:has(input:checked),
+.ts-terms label:has(input:checked) {
+  background: var(--accent);
+  color: var(--white);
+}
+.ts-kinds label:has(input:checked) :is(.i, small),
+.ts-terms label:has(input:checked) small {
+  color: inherit;
+}
+.ts-kinds label:has(input:disabled),
+.ts-terms label:has(input:disabled) {
+  background: var(--bg);
+  color: var(--ink-3);
+  cursor: default;
+}
+.ts-kinds label:has(input:focus-visible),
+.ts-terms label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ts-kinds input,
+.ts-terms input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.ts-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px 12px;
+}
+.ts-wide {
+  grid-column: 1 / -1;
+}
+.ts-terms {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.ts-terms legend {
+  margin-bottom: 7px;
+  padding: 0;
+  font-size: var(--fs-1);
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.ts-terms label {
+  min-height: 56px;
+  padding: 6px 4px;
+}
+/* 저장하면 어떻게 되는지 */
+.ts-next {
+  display: grid;
+  gap: 10px;
+  padding: 14px 18px;
+  border-radius: var(--r-box);
+  background: var(--bg);
+}
+.ts-sum {
+  display: grid;
+  gap: 6px;
+}
+.ts-sum div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+.ts-sum dt {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+.ts-sum dd {
+  margin-left: auto;
+  text-align: right;
+}
+.ts-sum__end dd {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0 6px;
+  color: var(--ink-3);
+}
+.ts-sum__end b {
+  font-size: var(--fs-3);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+.ts-sum__end .i {
+  width: 16px;
+  height: 16px;
+}
+
+/* 폰: 해마다 한 줄. 왼쪽이 연도이고 오른쪽이 1학기와 2학기다 */
+@media (max-width: 719px) {
+  .ts-flow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .ts-yr,
+  .ts-end {
+    grid-template-columns: 50px minmax(0, 1fr);
+    grid-template-rows: none;
+    gap: 6px;
+  }
+  .ts-flow h3 {
+    align-self: start;
+    padding-top: 13px;
+  }
+  .ts-yr h3::after {
+    content: none;
+  }
+  .ts-cell {
+    min-height: 60px;
+  }
+  .ts-end {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 10px 0 0 56px;
+  }
+  .ts-end h3 {
+    padding-top: 0;
+  }
+  .ts-end p {
+    padding-top: 2px;
+  }
+  .ts-rules dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ts-rules a {
+    min-height: 44px;
+  }
+  .ts-dlg {
+    width: 100%;
+  }
+  .ts-dlg .dlg__in {
+    gap: 16px;
+  }
+  .ts-kinds {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ts-kinds label {
+    min-height: 84px;
+  }
+  .ts-terms {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ts-form--season {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 359px) {
+  .ts-short .stat {
+    padding: 12px;
+  }
+  .ts-short .stat b {
+    font-size: var(--fs-3);
+  }
+}
+
+@media print {
+  .ts {
+    --ts-dash: #777;
+    break-inside: avoid;
+  }
+  /* 회색 바탕이 종이에서는 흰색이 된다 */
+  .ts-cell.is-rest,
+  .ts-season {
+    border: 1px solid var(--line);
+  }
+  .ts-said,
+  .ts-odd {
+    display: none;
+  }
+}

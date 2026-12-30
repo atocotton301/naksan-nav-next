@@ -1,264 +1,739 @@
-// 지난 학기 과목 담기. 성적 조회 화면의 표를 복사해 붙여 넣으면 과목을 찾아 학기에 담는다.
-// 읽기는 lib/pasteImport.ts가 한다. 과목코드나 이름이 정확히 같을 때만 맞추고 담기 전에 줄마다 확인한다.
-// 붙여 넣은 글은 이 기기 안에서만 읽고 저장하지 않는다.
-import { useMemo, useState } from "react";
-import { go } from "../App";
+// 지난 학기 담기. 성적이나 수강 내역 표를 붙여 넣으면 학기별로 읽은 과목을 보이고 학생이 확인한 것만 담는다.
+// 놓는 순서: 붙여 넣기 → 읽은 과목 확인(줄마다 켜고 끄기, 담을 학기, 못 찾은 과목의 직접 입력) → 담기 완료.
+// 읽기는 lib/pasteImport.ts가 한다. 붙여 넣은 글과 성적은 이 기기 안에서만 읽고 저장하지 않는다.
+import "./past-import.css";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { normName } from "../data/hansung";
-import { defaultTargets, parsePaste, TARGET_ASK, TARGET_SKIP, type PasteResult, type PasteRow } from "../lib/pasteImport";
-import { useApp } from "../state/store";
-import { Box, Card, CatTag, Notice } from "../ui/kit";
-import "./pastimport.css";
+import {
+  CREDITS_MAX,
+  defaultTargets,
+  groupName,
+  kindChoices,
+  kindKey,
+  parsePaste,
+  TARGET_ASK,
+  TARGET_SKIP,
+  targetsInOrder,
+  termName,
+  type Draft,
+  type PasteGroup,
+  type PasteResult,
+  type PasteRow,
+} from "../lib/pasteImport";
+import { getSchool, readRecords, recordsTable, SCHOOL, SYSTEMS, type StudyRecord } from "../lib/schoolLink";
+import { AWAY_LABEL, idsOf, isFilled, isOwn, seasonName } from "../lib/termPlan";
+import { useApp, type App } from "../state/store";
+import type { Course } from "../types";
+import { Icon } from "../ui/icons";
+import { Button, CatTag, countsAs, Notice, Panel, Stat } from "../ui/kit";
+import { pastIsExample, SWAPPED } from "../ui/PastHint";
+import { CourseName } from "../ui/words";
 
-const HOW: Record<PasteRow["how"], string> = { code: "과목코드", name: "과목 이름", level: "이름 (단계만 다름)" };
-const OFF: Record<NonNullable<PasteRow["off"]>, string> = { fail: "성적이 F나 NP로 보여서 뺐어요", repeat: "뒤에 다시 들은 줄이 있어서 뺐어요" };
+/** 다른 화면(학기 일정)에 다녀와도 붙여 넣은 글이 남게 한다. 저장하지 않으므로 새로 고치면 사라진다 */
+let kept = { who: "", text: "" };
+/** 자료 지우기에서 부른다. 한 기기를 이어 쓰는 다른 학생에게 남기지 않는다 */
+export const dropPaste = () => void (kept = { who: "", text: "" });
 
-const rowKey = (r: PasteRow) => `${r.line}:${r.course.id}`;
+/** 과목 줄 하나를 어떻게 담을지. 첫 값은 읽은 그대로이고 학생이 고친다 */
+interface Pick {
+  on: boolean;
+  /** 교육과정 과목 대신 직접 입력 과목으로 담는다 */
+  own: boolean;
+  /** 직접 입력 칸을 펼쳤는지 */
+  open: boolean;
+  name: string;
+  credits: number | null;
+  /** kindKey로 적은 이수구분. 아직 고르지 않았으면 빈 글자 */
+  kind: string;
+  guess: Draft["guess"];
+}
+const firstPick = ({ off, own, draft }: PasteRow): Pick => ({ on: !off, own, open: false, name: draft.name, credits: draft.credits, kind: draft.kind ? kindKey(draft.kind) : "", guess: draft.guess });
+
+/** 화면에 보일 과목 줄 */
+interface Item {
+  row: PasteRow;
+  pick: Pick;
+  name: string;
+  credits: number;
+  /** 이미 담겨 있는 학기. 지난 학기면 건너뛰고 앞으로의 학기면 옮겨 온다 */
+  at?: number;
+  already: boolean;
+  /** 담을 과목인지 */
+  live: boolean;
+  /** 담으려면 채울 칸이 남았는지 */
+  lack: boolean;
+}
+
+type Entry = Parameters<App["importCourses"]>[0][number];
+
+const OFF: Record<NonNullable<PasteRow["off"]>, string> = { fail: "제외", drop: "철회나 포기로 제외", repeat: "재수강 전 기록" };
+const EXAMPLE = "예시 표 (실제 성적 아님)";
+
+/** 예시 표. 이 학생의 교육과정에서 골라 표를 복사한 꼴로 만든다. 재수강, 계절학기, 교육과정에 없는 과목이 하나씩 들어 있다 */
+function exampleText({ courses, calOf, saved }: App): string {
+  const used = new Set<string>();
+  const take = (n: number, pred: (c: Course) => boolean) =>
+    courses
+      .filter((c) => c.source !== "sample" && !isOwn(c.id) && !c.id.startsWith("gen:") && !used.has(normName(c.name)) && pred(c))
+      .sort((a, b) => a.grade - b.grade)
+      .slice(0, n)
+      .map((c) => {
+        used.add(normName(c.name));
+        return c;
+      });
+  const line = (c: Course, grade: string) => [c.code ?? "", c.name, c.category, c.credits, grade].join("\t");
+  const major = (n: number, term: 1 | 2) => take(n, (c) => c.trackSlot === 1 && (c.term ?? term) === term);
+  const head = (i: number, season = false) => ["", termName({ cal: calOf(i), season }), "과목코드\t교과목명\t이수구분\t학점\t성적"];
+
+  const first = [...major(3, calOf(0).term), ...take(2, (c) => c.category === "필수교양")];
+  const again = first[2];
+  const lines = [EXAMPLE, ...head(0), ...first.map((c) => line(c, c === again ? "F" : "A0"))];
+  if (saved.current > 0) {
+    lines.push(...head(0, true), ...take(1, (c) => c.category === "선택필수교양").map((c) => line(c, "B+")));
+    lines.push(...head(1), ...(again ? [line(again, "B0")] : []), ...major(2, calOf(1).term).map((c) => line(c, "A+")));
+    lines.push("\t컴퓨터 활용 입문(예시)\t전공선택\t3\tB+", "\t진로 탐색 이야기(예시)\t\t1\tP");
+  }
+  return lines.join("\n");
+}
 
 export function PastImport() {
   const app = useApp();
-  const { saved, courses, labelOf, calOf } = app;
-  const [text, setText] = useState("");
+  const { saved, courses, byId, plans, current, labelOf, calOf } = app;
+  const [text, setText] = useState(() => (kept.who === saved.studentId ? kept.text : ""));
+  const [error, setError] = useState("");
+  const [say, setSay] = useState("");
   const [result, setResult] = useState<PasteResult | null>(null);
+  const [picks, setPicks] = useState<Record<number, Pick>>({});
   /** 묶음마다 담을 학기. TARGET_ASK는 아직 고르지 않음, TARGET_SKIP은 담지 않기 */
   const [targets, setTargets] = useState<number[]>([]);
-  /** 기본값과 다르게 고른 줄 (체크를 뒤집은 줄) */
-  const [flipped, setFlipped] = useState<Set<string>>(new Set());
+  const [wipe, setWipe] = useState(() => pastIsExample(saved));
+  /** 담기를 눌렀는데 고르지 않은 칸이 남아 있었는지 */
+  const [tried, setTried] = useState(false);
+  const [job, setJob] = useState<{ entries: Entry[]; want: number; kept: boolean } | null>(null);
   const [done, setDone] = useState<{ added: number; skipped: number } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const uid = useId();
 
-  /** 이미 어느 학기에든 담겨 있는 과목 이름 */
-  const placed = useMemo(() => new Set(saved.plans.flatMap((p) => p.courseIds.map((id) => normName(app.byId.get(id)?.name ?? "")))), [saved.plans, app.byId]);
-
-  const find = () => {
-    const next = parsePaste(text, courses);
-    setResult(next);
-    setTargets(defaultTargets(next.groups, saved.current, calOf));
-    setFlipped(new Set());
-    setDone(null);
+  const write = (next: string) => {
+    kept = { who: saved.studentId, text: next };
+    setText(next);
+    setError("");
   };
+  // 단계가 바뀌면 새로 나온 판의 처음으로 간다. 첫 화면에서는 그대로 둔다
+  const step = done ? "done" : result ? "check" : "paste";
+  const before = useRef(step);
+  useEffect(() => {
+    if (before.current === step) return;
+    before.current = step;
+    const to = step === "paste" ? area.current : box.current;
+    to?.focus({ preventScroll: true });
+    box.current?.scrollIntoView({ block: "start" });
+  }, [step]);
 
-  /** 예시 글. 이 학생의 1학년 권장 과목과 필수교양으로 표를 복사한 꼴을 만든다 */
-  const example = () => {
-    const used = new Set<string>();
-    const pick = (term: 1 | 2) => {
-      const real = courses.filter((c) => c.source !== "sample" && !c.id.startsWith("gen:") && !used.has(normName(c.name)));
-      const list = [
-        ...real.filter((c) => c.trackSlot === 1 && c.grade === 1 && (c.term ?? term) === term).slice(0, 3),
-        ...real.filter((c) => c.category === "필수교양").slice(0, 2),
-      ];
-      for (const c of list) used.add(normName(c.name));
-      return list;
-    };
-    const lines: string[] = [];
-    for (const i of [0, 1]) {
-      const cal = calOf(i);
-      lines.push(`${cal.year}학년도 ${cal.term}학기`, "과목코드\t교과목명\t이수구분\t학점\t성적");
-      for (const c of pick(cal.term)) lines.push([c.code ?? "", c.name, c.category, c.credits, "A0"].join("\t"));
-      lines.push("");
+  /** 담겨 있는 과목이 어느 학기에 있는지 */
+  const placed = useMemo(() => new Map(plans.flatMap((p, i) => idsOf(p).map((id): [string, number] => [normName(byId.get(id)?.name ?? id), i]))), [plans, byId]);
+
+  const find = (source = text) => {
+    const next = parsePaste(source, courses);
+    const rows = next.groups.flatMap((g) => g.rows);
+    if (rows.length === 0) {
+      setError("과목을 찾지 못했습니다. 줄마다 과목코드나 과목 이름이 있어야 합니다.");
+      area.current?.focus();
+      return;
     }
-    setText(lines.join("\n"));
-    setResult(null);
-    setDone(null);
+    setResult(next);
+    setPicks(Object.fromEntries(rows.map((r) => [r.line, firstPick(r)])));
+    setTargets(defaultTargets(next.groups, current, calOf));
+    setTried(false);
+    setSay(`과목 ${rows.length}개를 읽었습니다.`);
+  };
+  /** 학교와 이어져 있으면 이수 내역을 받아 붙여 넣은 표와 똑같이 읽는다 */
+  const [busy, setBusy] = useState(false);
+  const [login, setLogin] = useState(false);
+  /** 이수 내역과 함께 받아 저장한 평점과 F 여부, 입학 구분 */
+  const [record, setRecord] = useState<StudyRecord | null>(null);
+  const fetchNow = async () => {
+    setBusy(true);
+    setLogin(false);
+    setError("");
+    const got = await getSchool("records");
+    setBusy(false);
+    const data = "why" in got ? got : readRecords(got.text);
+    if ("why" in data) {
+      setLogin("login" in data && !!data.login);
+      return setError(data.why);
+    }
+    if (!("courses" in data)) return;
+    const table = recordsTable(data);
+    write(table);
+    // 담을 과목이 없어도 새 평점은 남아야 하므로 과목을 담기 전에 저장한다
+    const next = { gpa: data.gpa, failed: data.failed, admission: data.admission };
+    app.setRecord(next);
+    setRecord(next);
+    find(table);
+  };
+  const paste = async () => {
+    try {
+      const got = await navigator.clipboard.readText();
+      if (!got.trim()) throw new Error();
+      write(text.trim() ? `${text.trimEnd()}\n${got}` : got);
+      setSay("붙여 넣었습니다.");
+    } catch {
+      setSay("");
+      setError("복사한 글을 읽지 못했습니다. 위 칸에 직접 붙여 넣습니다.");
+    }
+    area.current?.focus();
   };
 
-  const isOn = (r: PasteRow) => !placed.has(normName(r.course.name)) && Boolean(r.off) === flipped.has(rowKey(r));
-  const flip = (r: PasteRow) =>
-    setFlipped((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(rowKey(r))) next.add(rowKey(r));
+  const hasPast = plans.slice(0, current).some(isFilled);
+  const clear = wipe && hasPast;
+  // 지난 학기를 비우고 담을 때 비울 마지막 학기. 지금 학기에도 담으면 지금 학기까지 비운다
+  const emptied = clear ? Math.max(current - 1, ...(result?.groups ?? []).map((g, i) => (g.rows.some((r) => picks[r.line]!.on) ? targets[i]! : -1))) : -1;
+  const filled = plans.map((_, i) => i).filter((i) => i < Math.max(current, emptied + 1) && isFilled(plans[i]));
+  const awayGone = filled.reduce((acc, i) => acc + (plans[i]!.away?.credits ?? 0), 0);
+  const missed = (result?.ignored ?? []).filter((x) => x.missed);
+  const skipped = (result?.ignored ?? []).filter((x) => !x.missed);
+  const groups = (result?.groups ?? []).map((group, gi) => {
+    const target = targets[gi]!;
+    const items = group.rows.map((row): Item => {
+      const pick = picks[row.line]!;
+      const name = pick.own ? pick.name : row.course!.name;
+      const where = placed.get(normName(name));
+      const at = where !== undefined && where > emptied ? where : undefined;
+      const already = at !== undefined && (at < current || at === target);
+      const live = pick.on && !already && target !== TARGET_SKIP;
+      return { row, pick, name, credits: (pick.own ? pick.credits : row.course!.credits) ?? 0, at, already, live, lack: live && pick.own && !(pick.name.trim() && pick.credits && pick.kind) };
+    });
+    return { group, target, items, live: items.filter((x) => x.live) };
+  });
+  const live = groups.flatMap((g) => g.live);
+  const todo = groups.filter((g) => g.target === TARGET_ASK && g.live.length).length + live.filter((x) => x.lack).length;
+  /** 달력에 맞는 학기가 없는 묶음 */
+  const lost = groups.filter((g) => g.target === TARGET_ASK && g.group.term);
+  const inOrder = result ? targetsInOrder(result.groups, current) : [];
+  const canOrder = groups.every((g, i) => !g.group.term || inOrder[i] !== TARGET_ASK);
+  // 넓은 화면에서는 한 해가 한 줄이고 왼쪽이 1학기, 오른쪽이 2학기다. 계절학기는 앞 학기 아래에 쌓는다
+  const halves: { key: string; second: boolean; at: number[] }[] = [];
+  groups.forEach(({ group: { term } }, i) => {
+    const second = term ? (term.cal ? term.cal.term === 2 : term.at! % 2 === 1) : false;
+    const key = term ? `${term.cal?.year ?? Math.floor(term.at! / 2)}-${second}` : "none";
+    const last = halves[halves.length - 1];
+    if (last?.key === key) last.at.push(i);
+    else halves.push({ key, second, at: [i] });
+  });
+  const kinds = useMemo(() => kindChoices(!!app.student.track2), [app.student]);
+  const kindOf = (key: string) => kinds.flatMap((g) => g.kinds).find((k) => k.key === key)?.kind;
+
+  const edit = (line: number, patch: Partial<Pick>) => setPicks((prev) => ({ ...prev, [line]: { ...prev[line]!, ...patch } }));
+  /** 같은 과목은 한 번만 담으므로 하나를 켜면 이름이 같은 다른 줄은 꺼진다 */
+  const turn = ({ row, name }: Item, on: boolean) =>
+    setPicks((prev) => {
+      const next = { ...prev, [row.line]: { ...prev[row.line]!, on } };
+      if (on) for (const x of groups.flatMap((g) => g.items)) if (x.row !== row && normName(x.name) === normName(name)) next[x.row.line] = { ...next[x.row.line]!, on: false };
       return next;
     });
 
-  const rows = result?.groups.flatMap((g) => g.rows) ?? [];
-  const chosen = result ? result.groups.flatMap((g, i) => (targets[i]! >= 0 ? g.rows.filter(isOn) : [])) : [];
-  const needTarget = result ? result.groups.some((g, i) => targets[i] === TARGET_ASK && g.rows.some(isOn)) : false;
-
-  const apply = () => {
-    if (!result) return;
-    const entries = result.groups.flatMap((g, i) => (targets[i]! >= 0 ? [{ semester: targets[i]!, courseIds: g.rows.filter(isOn).map((r) => r.course.id) }] : []));
-    const want = entries.reduce((acc, e) => acc + e.courseIds.length, 0);
-    const added = app.importCourses(entries);
-    setDone({ added, skipped: want - added });
-    setResult(null);
-    setText("");
+  const submit = () => {
+    if (todo > 0) {
+      setTried(true);
+      box.current?.querySelector<HTMLElement>("[data-need]")?.focus();
+      return;
+    }
+    const entries = groups.flatMap(({ group, target, live: list }): Entry[] =>
+      list.length
+        ? [
+            {
+              semester: target,
+              season: group.term?.season,
+              courseIds: list.flatMap((x) => (x.pick.own ? [] : [x.row.course!.id])),
+              own: list.flatMap((x) => (x.pick.own ? [{ name: x.pick.name, credits: x.pick.credits!, ...kindOf(x.pick.kind)! }] : [])),
+            },
+          ]
+        : [],
+    );
+    // 비우기와 옮기기를 먼저 저장하고 담기는 그 결과를 보고 한다 (아래의 효과). importCourses는 부른 때의 계획에 담는다
+    const moved = live.flatMap((x) => (x.at === undefined ? [] : [{ at: x.at, name: normName(x.name) }]));
+    const clearing = clear ? filled : [];
+    if (clearing.length || moved.length) app.saveVersion(clearing.length ? SWAPPED : "지난 학기 담기 전");
+    for (const i of clearing) {
+      const p = plans[i]!;
+      p.courseIds.forEach((id) => app.removeCourse(i, id));
+      if (p.free) app.setFree(i, 0);
+      if (p.season) app.setSeason(i, false);
+      if (p.away) app.setAway([i], null);
+    }
+    for (const m of moved) idsOf(plans[m.at]).forEach((id) => normName(byId.get(id)?.name ?? "") === m.name && app.removeCourse(m.at, id));
+    setJob({ entries, want: live.length, kept: clearing.length + moved.length > 0 });
   };
+  useEffect(() => {
+    if (!job) return;
+    const added = app.importCourses(job.entries, job.kept);
+    setJob(null);
+    setDone({ added, skipped: job.want - added });
+    setSay(`과목 ${added}개를 담았습니다.`);
+    setResult(null);
+    dropPaste();
+    setText("");
+  }, [job, app]);
+
+  const status = (
+    <p className="sr" role="status">
+      {say}
+    </p>
+  );
+
+  if (done)
+    return (
+      <>
+        {status}
+        <div className="pi-step" ref={box} tabIndex={-1}>
+          <Panel title="담기 완료">
+            <div className="stats pi-stats">
+              <Stat label="담은 과목" value={done.added} unit="개" />
+              <Stat label="이수 학점" value={app.statusDone.totalCredits.have} unit="학점" />
+            </div>
+            <p className="text">
+              {done.skipped > 0 && `이미 담은 과목 ${done.skipped}개는 건너뛰었습니다. `}
+              담기 전 설계는 <a href="#/me">내 정보의 저장한 설계</a>에서 되돌립니다.
+            </p>
+            <div className="pi-acts">
+              <Button variant="pri" icon="plan" href="#/plan">
+                학업계획
+              </Button>
+              <Button icon="donut" href="#/home">
+                학업 현황
+              </Button>
+              <Button className="btn--quiet" onClick={() => setDone(null)}>
+                더 담기
+              </Button>
+            </div>
+          </Panel>
+        </div>
+      </>
+    );
+
+  if (!result)
+    return (
+      <>
+        {status}
+        {current === 0 && <Notice warn>지금 학기가 {labelOf(0)}이라 지난 학기가 없습니다. 다르면 위의 학기 변경에서 고칩니다.</Notice>}
+        <div className="cols cols--7-5 pi-step" ref={box}>
+          <Panel title={SCHOOL.records ? "이수 내역 가져오기" : "성적표 붙여 넣기"} meta="이 기기 안에서만 읽습니다">
+            {SCHOOL.records && (
+              <Button variant="pri" icon="school" disabled={busy} onClick={() => void fetchNow()}>
+                {busy ? "가져오는 중" : `${SYSTEMS.records.name}에서 가져오기`}
+              </Button>
+            )}
+            <form
+              className="pi-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setRecord(null);
+                find();
+              }}
+            >
+              <div className="field">
+                <label htmlFor={`${uid}-text`}>복사한 표</label>
+                <textarea
+                  ref={area}
+                  id={`${uid}-text`}
+                  className="pi-text"
+                  rows={11}
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder={"2025학년도 1학기\n과목코드  교과목명  이수구분  학점  성적\n…\n2025학년도 2학기\n…"}
+                  value={text}
+                  aria-invalid={!!error}
+                  aria-describedby={error ? `${uid}-error` : undefined}
+                  onChange={(e) => write(e.target.value)}
+                />
+              </div>
+              {error && (
+                <p className="error" role="alert" id={`${uid}-error`}>
+                  {error}
+                  {login && (
+                    <>
+                      {" "}
+                      <a href={SYSTEMS.records.url} target="_blank" rel="noreferrer">
+                        로그인
+                      </a>
+                    </>
+                  )}
+                </p>
+              )}
+              <div className="pi-acts">
+                {!!navigator.clipboard?.readText && (
+                  <Button variant="soft" icon="paste" onClick={paste}>
+                    붙여 넣기
+                  </Button>
+                )}
+                <Button
+                  onClick={() => {
+                    write(exampleText(app));
+                    setSay("예시 표를 넣었습니다.");
+                  }}
+                >
+                  예시 표
+                </Button>
+                {text && (
+                  <Button
+                    className="btn--quiet"
+                    onClick={() => {
+                      write("");
+                      area.current?.focus();
+                    }}
+                  >
+                    지우기
+                  </Button>
+                )}
+                <button type="submit" className="btn btn--pri pi-find" disabled={!text.trim()}>
+                  과목 찾기
+                </button>
+              </div>
+            </form>
+          </Panel>
+          <Panel title="복사하는 곳" level="sub">
+            <ol className="pi-how">
+              <li>종합정보시스템에서 성적이나 수강 내역 열기</li>
+              <li>표를 끌어서 복사</li>
+              <li>「복사한 표」 칸에 붙여 넣기</li>
+            </ol>
+            <ul className="pi-go">
+              <li>
+                <a href="#/plan">
+                  <span>
+                    <b>한 학기씩 직접 담기</b>
+                    <small>학업계획에서 과목을 골라 담습니다</small>
+                  </span>
+                  <Icon name="right" />
+                </a>
+              </li>
+              {saved.demo && (
+                <li>
+                  <a href="#/me">
+                    <span>
+                      <b>내 학번으로 새로 시작</b>
+                      <small>내 정보에서 자료를 지우면 시작 화면이 열립니다</small>
+                    </span>
+                    <Icon name="right" />
+                  </a>
+                </li>
+              )}
+            </ul>
+          </Panel>
+        </div>
+      </>
+    );
 
   return (
     <>
-      <Card title="글 붙여 넣기" sub="이 기기 안에서만 읽어요">
-        <ul className="notes">
-          <li>
-            <b>복사할 곳</b> : 종합정보시스템의 성적 조회나 수강 내역 화면에서 표를 끌어서 복사해요.
-          </li>
-          <li>
-            <b>필요한 것</b> : 줄마다 과목코드나 과목 이름이 있어야 해요. 「2025학년도 1학기」 같은 학기 줄이 있으면 학기별로 나눠 담아요.
-          </li>
-          <li>
-            <b>맞추는 방법</b> : 과목코드가 같거나 이름이 정확히 같을 때만 맞춰요. 비슷한 이름으로 짐작하지 않아요.
-          </li>
-        </ul>
-        <label className="pi__label" htmlFor="pi-text">
-          복사한 글
-        </label>
-        <textarea
-          id="pi-text"
-          className="pi__text"
-          rows={10}
-          spellCheck={false}
-          placeholder={"2025학년도 1학기\n과목코드\t교과목명\t이수구분\t학점\t성적\n…"}
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            setResult(null);
-          }}
-        />
-        <div className="pi__actions">
-          <button type="button" className="btn btn--primary" disabled={!text.trim()} onClick={find}>
-            과목 찾기
-          </button>
-          <button type="button" className="btn" onClick={example}>
-            예시 글 넣어 보기
-          </button>
-          {text && (
-            <button
-              type="button"
-              className="btn btn--quiet"
-              onClick={() => {
-                setText("");
-                setResult(null);
-              }}
-            >
-              지우기
-            </button>
-          )}
-        </div>
-      </Card>
-
-      {done && (
-        <Card title="담았어요">
-          <p className="pi__done" role="status">
-            과목 {done.added}개를 학업계획에 담았어요.{done.skipped > 0 && ` 이미 담겨 있던 ${done.skipped}개는 건너뛰었어요.`} 담기 전 설계는 내 정보의 저장한 설계에 남겼어요.
-          </p>
-          <div className="pi__actions">
-            <button type="button" className="btn btn--primary" onClick={() => go("plan")}>
-              학업계획 보기
-            </button>
-            <button type="button" className="btn" onClick={() => go("home")}>
-              학업 현황 보기
-            </button>
+      {status}
+      <div className="pi-step stack" ref={box} tabIndex={-1}>
+        <Panel
+          title={
+            <>
+              읽은 과목
+              {text.startsWith(EXAMPLE) && <span className="badge">예시 표</span>}
+            </>
+          }
+          aside={
+            <Button size="sm" icon="edit" onClick={() => setResult(null)}>
+              표 고치기
+            </Button>
+          }
+        >
+          <div className="stats pi-stats">
+            <Stat label="담을 과목" value={live.length} unit="개" />
+            <Stat label="담을 학점" value={live.reduce((acc, x) => acc + x.credits, 0)} unit="학점" />
+            <Stat label="고를 곳" value={todo} unit="곳" />
           </div>
-        </Card>
-      )}
-
-      {result && (
-        <Card title="찾은 과목 확인" sub={`찾은 과목 ${rows.length}개 · 담을 과목 ${chosen.length}개 · 못 찾은 줄 ${result.unmatched.length}개`}>
-          {rows.length === 0 ? (
-            <Notice warn>과목을 하나도 찾지 못했어요. 줄마다 과목코드나 과목 이름이 들어 있는지 봐 주세요. 내 트랙과 교양 과목만 찾을 수 있어요.</Notice>
-          ) : (
-            <>
-              <p className="text">체크한 과목만 담아요. 학기가 맞지 않으면 묶음마다 담을 학기를 고쳐 주세요.</p>
-              {result.groups.map((g, i) => (
-                <Box
-                  key={g.cal ? `${g.cal.year}-${g.cal.term}` : "none"}
-                  title={g.cal ? `${g.cal.year}년 ${g.cal.term}학기` : "학기를 읽지 못한 줄"}
-                  sub={g.seasons.length ? `${g.seasons.join(", ")} 포함` : undefined}
-                  aside={
-                    <label className="pi__target">
-                      담을 학기
-                      <select value={targets[i]} onChange={(e) => setTargets((prev) => prev.map((t, k) => (k === i ? Number(e.target.value) : t)))}>
-                        <option value={TARGET_ASK}>골라 주세요</option>
-                        <option value={TARGET_SKIP}>담지 않기</option>
-                        {saved.plans.slice(0, saved.current + 1).map((_, k) => (
-                          <option key={k} value={k}>
-                            {labelOf(k)}
-                            {k === saved.current ? " (지금 학기)" : ""}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  }
-                >
-                  <div className="table-wrap">
-                    <table className="table pi__table">
-                      <caption className="sr">{g.cal ? `${g.cal.year}년 ${g.cal.term}학기에서 찾은 과목` : "학기를 읽지 못한 줄에서 찾은 과목"}</caption>
-                      <thead>
-                        <tr>
-                          <th scope="col">담기</th>
-                          <th scope="col">과목</th>
-                          <th scope="col" className="num">
-                            학점
-                          </th>
-                          <th scope="col">성적</th>
-                          <th scope="col">맞춘 방법</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {g.rows.map((r) => {
-                          const already = placed.has(normName(r.course.name));
-                          return (
-                            <tr key={rowKey(r)} className={isOn(r) ? undefined : "is-off"}>
-                              <td>
-                                <input type="checkbox" aria-label={`${r.course.name} 담기`} checked={isOn(r)} disabled={already} onChange={() => flip(r)} />
-                              </td>
-                              <td>
-                                <span className="pi__course">
-                                  <CatTag category={r.course.category} short />
-                                  <b>{r.course.name}</b>
-                                  {r.course.source === "sample" && <span className="badge">예시</span>}
-                                </span>
-                                {already ? <small>이미 학업계획에 담겨 있어요</small> : r.off && <small>{OFF[r.off]}</small>}
-                              </td>
-                              <td className="num">{r.course.credits}</td>
-                              <td>{r.grade ?? ""}</td>
-                              <td>{HOW[r.how]}</td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </Box>
-              ))}
-            </>
+          {record && recordText(record) && <p className="text">내 정보에 저장: {recordText(record)}</p>}
+          {lost.length > 0 && (
+            <div className="confirm" role="group" aria-label="학기 맞추기">
+              <b>맞는 학기가 없는 묶음 {lost.length}개</b>
+              <p>휴학한 학기는 학업계획의 학기 일정에 넣습니다. 여기서 바로 골라도 됩니다.</p>
+              <div className="confirm__btns">
+                {canOrder && (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setTargets((prev) => prev.map((t, i) => (groups[i]!.group.term ? inOrder[i]! : t)));
+                      setSay("학기를 순서대로 맞췄습니다.");
+                      box.current?.querySelector<HTMLElement>(".pi-term select")?.focus();
+                    }}
+                  >
+                    {labelOf(0)}부터 순서대로
+                  </Button>
+                )}
+                <Button size="sm" icon="calendar" href="#/plan">
+                  학기 일정
+                </Button>
+              </div>
+            </div>
           )}
-
-          {result.unmatched.length > 0 && (
-            <>
-              <h3 className="h3">못 찾은 줄</h3>
-              <ul className="pi__raw">
-                {result.unmatched.map((u) => (
-                  <li key={u.line}>{u.raw}</li>
-                ))}
-              </ul>
-              <ul className="notes">
-                <li>내 트랙의 교육과정과 2026학년도 교양 과목에 없는 과목이에요. 이름이 바뀌었거나 다른 학과 과목일 수 있어요.</li>
-                <li>학업계획에서 그 학기의 자유 선택 학점으로 넣으면 졸업학점에는 들어가요.</li>
-              </ul>
-            </>
-          )}
-
-          {result.ignored.length > 0 && (
-            <details className="pi__ignored">
-              <summary>과목 줄이 아니라고 보고 넘긴 줄 {result.ignored.length}개 보기</summary>
-              <ul className="pi__raw">
-                {result.ignored.map((u) => (
-                  <li key={u.line}>{u.raw}</li>
+          <div className="pi-terms">
+            {halves.map((h) => (
+              <div key={h.key} className={`pi-half ${h.second ? "pi-half--2" : ""}`}>
+                {h.at.map((gi) => {
+                  const { group, target, items, live: list } = groups[gi]!;
+                  return (
+                    <TermBox
+                      key={gi}
+                      app={app}
+                      group={group}
+                      target={target}
+                      count={list.length}
+                      credits={list.reduce((acc, x) => acc + x.credits, 0)}
+                      tried={tried}
+                      kept={!clear}
+                      onTarget={(to) => setTargets((prev) => prev.map((t, k) => (k === gi ? to : t)))}
+                    >
+                      {items.map((x) => (
+                        <Line key={x.row.line} item={x} labelOf={labelOf} kinds={kinds} tried={tried} onTurn={(on) => turn(x, on)} onEdit={(patch) => edit(x.row.line, patch)} />
+                      ))}
+                    </TermBox>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+          {missed.length > 0 && (
+            <details className="pi-skip" open>
+              <summary>
+                나누어 읽지 못해 넘긴 줄 {missed.length}개
+                <Icon name="down" />
+              </summary>
+              <p>과목이면 표 고치기에서 한 줄에 하나씩 적습니다.</p>
+              <ul>
+                {missed.map((x, i) => (
+                  <li key={i}>{plain(x.raw)}</li>
                 ))}
               </ul>
             </details>
           )}
+          {skipped.length > 0 && (
+            <details className="pi-skip">
+              <summary>
+                과목이 아니라고 보고 넘긴 줄 {skipped.length}개
+                <Icon name="down" />
+              </summary>
+              <ul>
+                {skipped.map((x, i) => (
+                  <li key={i}>{plain(x.raw)}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </Panel>
 
-          {rows.length > 0 && (
-            <div className="apply">
-              <button type="button" className="btn btn--primary btn--lg" disabled={chosen.length === 0 || needTarget} onClick={apply}>
-                고른 과목 {chosen.length}개 담기
-              </button>
-              <p>{needTarget ? "담을 학기를 고르지 않은 묶음이 있어요." : "들은 기록이라 학기당 학점 한도는 따지지 않아요. 담기 전 설계는 버전으로 저장해 둬요."}</p>
+        <Panel className="pi-last">
+          {hasPast && (
+            <label className="check pi-pick">
+              <span className="pi-pick__name">
+                지난 학기를 비우고 담기
+                <small>
+                  {clear ? (
+                    <>
+                      {filled.length > 1 ? `${labelOf(filled[0]!)} ~ ${labelOf(filled[filled.length - 1]!)}` : labelOf(filled[0]!)}의 {pastIsExample(saved) && "예시 "}과목 {filled.reduce((acc, i) => acc + idsOf(plans[i]).length, 0)}개{awayGone > 0 && `와 인정 ${awayGone}학점`} 삭제
+                    </>
+                  ) : (
+                    "지금 담긴 과목에 더합니다"
+                  )}
+                </small>
+              </span>
+              <input type="checkbox" checked={clear} onChange={(e) => setWipe(e.target.checked)} />
+            </label>
+          )}
+          {tried && todo > 0 && (
+            <p className="error" role="alert">
+              고르지 않은 곳이 {todo}곳 있습니다.
+            </p>
+          )}
+          <div className="pi-send">
+            <button type="button" className="btn btn--pri btn--lg" disabled={live.length === 0} onClick={submit}>
+              과목 {live.length}개 담기
+            </button>
+            <p>담기 전 설계는 저장한 설계에 보관합니다.</p>
+          </div>
+        </Panel>
+      </div>
+    </>
+  );
+}
+
+/** 평점 4.12 · F 없음 · 신입학 */
+const recordText = ({ gpa, failed, admission }: StudyRecord) =>
+  [gpa !== undefined && `평점 ${gpa}`, failed !== undefined && (failed ? "F나 Non-pass 있음" : "F와 Non-pass 없음"), admission].filter(Boolean).join(" · ");
+/** 표에서 읽은 줄을 한 줄 글로 */
+const plain = (raw: string) => raw.split("\t").map((c) => c.trim()).filter(Boolean).join(" · ");
+
+/** 학기 묶음 하나. 머리에서 담을 학기를 고른다 */
+function TermBox({
+  app,
+  group,
+  target,
+  count,
+  credits,
+  tried,
+  kept,
+  onTarget,
+  children,
+}: {
+  app: App;
+  group: PasteGroup;
+  target: number;
+  count: number;
+  credits: number;
+  tried: boolean;
+  /** 담을 학기에 이미 있는 것을 비우지 않고 더하는지 */
+  kept: boolean;
+  onTarget: (target: number) => void;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const name = groupName(group);
+  const need = target === TARGET_ASK && count > 0;
+  const away = kept && count > 0 ? app.plans[target]?.away : undefined;
+  return (
+    <section className="sem pi-term" aria-labelledby={id}>
+      <header className={`pi-term__hd ${group.either ? "pi-term__hd--ask" : ""}`}>
+        <h3 className="sem__name" id={id}>
+          {name}
+          <small>
+            {count}과목 {credits}학점
+          </small>
+        </h3>
+        <div className="field">
+          <select aria-label={`${name} 담을 학기`} value={target} data-need={need || undefined} aria-invalid={need && tried} className={need ? "is-need" : undefined} onChange={(e) => onTarget(Number(e.target.value))}>
+            {target === TARGET_ASK && <option value={TARGET_ASK}>학기 선택</option>}
+            {app.plans.slice(0, app.current + 1).map((_, i) => (
+              <option key={i} value={i}>
+                {group.term?.season ? `${app.labelOf(i)} ${seasonName(app.calOf(i).term)}` : `${app.labelOf(i)}에 담기`}
+              </option>
+            ))}
+            <option value={TARGET_SKIP}>담지 않기</option>
+          </select>
+        </div>
+      </header>
+      {group.either && <p className="pi-term__note">학기가 나란히 있어 어느 학기인지 고릅니다.</p>}
+      {!!away?.credits && (
+        <p className="pi-term__note pi-term__note--warn">
+          {app.labelOf(target)}에 {AWAY_LABEL[away.kind]} 인정 {away.credits}학점이 이미 있습니다. 같은 과목이면 두 번 세어집니다.
+        </p>
+      )}
+      {!group.term && !group.either && <p className="pi-term__note">표 위에 「{termName({ cal: app.calOf(0), season: false })}」처럼 적으면 학기별로 나뉩니다.</p>}
+      <ul className="sem__list">{children}</ul>
+    </section>
+  );
+}
+
+/** 과목 한 줄. 스위치로 켜고 끄고, 직접 입력 과목은 칸을 펼쳐 고친다 */
+function Line({
+  item,
+  labelOf,
+  kinds,
+  tried,
+  onTurn,
+  onEdit,
+}: {
+  item: Item;
+  labelOf: App["labelOf"];
+  kinds: ReturnType<typeof kindChoices>;
+  tried: boolean;
+  onTurn: (on: boolean) => void;
+  onEdit: (patch: Partial<Pick>) => void;
+}) {
+  const id = useId();
+  const { row, pick, name, at, already, live, lack } = item;
+  const { course, draft } = row;
+  const kind = kinds.flatMap((g) => g.kinds).find((k) => k.key === pick.kind)?.kind;
+  const category = pick.own ? kind?.category : course!.category;
+  const open = pick.own && (pick.open || lack);
+  const facts = [
+    item.credits ? `${item.credits}학점` : "",
+    row.grade ? `성적 ${row.grade}` : "",
+    already ? `${labelOf(at!)}에 담은 과목` : live && at !== undefined ? `${labelOf(at)}에서 옮김` : "",
+    !already && !pick.on && row.off ? OFF[row.off] : "",
+  ].filter(Boolean);
+  // 교육과정은 해마다 바뀐다. 표와 다르면 둘 다 보이고 고르게 한다
+  const differs = row.differs.map((d) => (d === "credits" ? `교육과정 ${course!.credits}학점, 표 ${draft.credits}학점` : `교육과정 ${course!.category}, 표 ${draft.category}`));
+  const guessed = (key: Draft["guess"][number]) => pick.guess.includes(key) && <em className="pi-guess">짐작</em>;
+  const set = (key: Draft["guess"][number], patch: Partial<Pick>) => onEdit({ ...patch, guess: pick.guess.filter((g) => g !== key) });
+  const need = (empty: boolean) => ({ "data-need": empty || undefined, "aria-invalid": empty && tried, className: empty ? "is-need" : undefined });
+
+  return (
+    <li className={`pi-line ${live ? "" : "is-off"}`}>
+      <label className="check pi-pick">
+        {category ? <CatTag category={category} short /> : <span className="tag">미정</span>}
+        <span className="pi-pick__name">
+          <CourseName name={name || "이름 없는 과목"} />
+          <small>{facts.join(" · ")}</small>
+        </span>
+        <input type="checkbox" checked={pick.on && !already} disabled={already} onChange={(e) => onTurn(e.target.checked)} />
+      </label>
+      {!already && pick.on && (pick.own || differs.length > 0 || row.how === "level") && (
+        <div className="pi-more">
+          <p>
+            {pick.own && <span className="badge">직접 입력</span>}
+            {pick.own && kind && <span>{countsAs({ ...kind } as Course)}</span>}
+            {pick.own && !open && pick.guess.length > 0 && <em className="pi-guess">짐작</em>}
+            {differs.map((d) => (
+              <span key={d}>{d}</span>
+            ))}
+            {!pick.own && row.how === "level" && <span>표에는 「{draft.name}」</span>}
+          </p>
+          {(differs.length > 0 || (pick.own && !lack)) && (
+            <div className="pi-more__btns">
+              {differs.length > 0 && (
+                <Button size="sm" label={`${name} ${pick.own ? "교육과정대로 담기" : "표대로 담기"}`} onClick={() => onEdit({ own: !pick.own })}>
+                  {pick.own ? "교육과정대로" : "표대로"}
+                </Button>
+              )}
+              {pick.own && !lack && (
+                <Button size="sm" label={`${name} ${open ? "접기" : "고치기"}`} expanded={open} controls={`${id}-own`} onClick={() => onEdit({ open: !open })}>
+                  {open ? "접기" : "고치기"}
+                </Button>
+              )}
             </div>
           )}
-        </Card>
+        </div>
       )}
-
-      <Notice>성적은 과목을 뺄지 정하는 데만 쓰고 저장하지 않아요. 붙여 넣은 글도 저장하지 않아요.</Notice>
-    </>
+      {open && (
+        <div className="pi-own" id={`${id}-own`} role="group" aria-label={`${name || "이름 없는 과목"} 직접 입력`}>
+          <p className="pi-raw">표의 줄 : {plain(row.raw)}</p>
+          <div className="field pi-own__name">
+            <label htmlFor={`${id}-name`}>과목 이름 {guessed("name")}</label>
+            <input id={`${id}-name`} type="text" maxLength={40} autoComplete="off" value={pick.name} {...need(live && !pick.name.trim())} onChange={(e) => set("name", { name: e.target.value })} />
+          </div>
+          <div className="field">
+            <label htmlFor={`${id}-credits`}>학점 {guessed("credits")}</label>
+            <select id={`${id}-credits`} value={pick.credits ?? ""} {...need(live && !pick.credits)} onChange={(e) => set("credits", { credits: Number(e.target.value) })}>
+              {!pick.credits && <option value="">선택</option>}
+              {Array.from({ length: CREDITS_MAX }, (_, i) => (
+                <option key={i} value={i + 1}>
+                  {i + 1}학점
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor={`${id}-kind`}>이수구분 {guessed("kind")}</label>
+            <select id={`${id}-kind`} value={pick.kind} {...need(live && !pick.kind)} onChange={(e) => set("kind", { kind: e.target.value })}>
+              {!pick.kind && <option value="">{draft.category ? `${draft.category} 선택` : "선택"}</option>}
+              {kinds.map((g) => (
+                <optgroup key={g.name} label={g.name}>
+                  {g.kinds.map((k) => (
+                    <option key={k.key} value={k.key}>
+                      {k.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
+    </li>
   );
 }

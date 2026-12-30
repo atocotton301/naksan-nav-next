@@ -8,12 +8,17 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --noEmit",
     "preview": "vite preview",
-    "check:autoplan": "esbuild scripts/autoplan-check.ts --bundle --platform=node --format=esm --external:highs --log-level=warning --outfile=node_modules/.cache/autoplan-check.mjs && node node_modules/.cache/autoplan-check.mjs",
-    "check:paste": "esbuild scripts/paste-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/paste-check.mjs && node node_modules/.cache/paste-check.mjs"
+    "build:peers": "esbuild scripts/build-peers.ts --bundle --platform=node --format=esm --external:highs --log-level=warning --outfile=node_modules/.cache/build-peers.mjs && node node_modules/.cache/build-peers.mjs",
+    "build:calendar": "esbuild scripts/build-calendar.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/build-calendar.mjs && node node_modules/.cache/build-calendar.mjs",
+    "check:share": "esbuild scripts/share-check.ts --bundle --platform=node --format=esm --jsx=automatic --log-level=warning --outfile=node_modules/.cache/share-check.mjs && node node_modules/.cache/share-check.mjs",
+    "check:terms": "esbuild scripts/term-check.ts --bundle --platform=node --format=esm --jsx=automatic --external:highs --log-level=warning --outfile=node_modules/.cache/term-check.mjs && node node_modules/.cache/term-check.mjs",
+    "check:paste": "esbuild scripts/paste-check.ts --bundle --platform=node --format=esm --jsx=automatic --log-level=warning --outfile=node_modules/.cache/paste-check.mjs && node node_modules/.cache/paste-check.mjs",
+    "check:school": "esbuild scripts/school-check.ts --bundle --platform=node --format=esm --jsx=automatic --log-level=warning --outfile=node_modules/.cache/school-check.mjs && node node_modules/.cache/school-check.mjs",
+    "check:autoplan": "esbuild scripts/autoplan-check.ts --bundle --platform=node --format=esm --external:highs --log-level=warning --outfile=node_modules/.cache/autoplan-check.mjs && node scripts/check-parts.mjs node_modules/.cache/autoplan-check.mjs"
   },
   "dependencies": {
+    "@kfonts/nanum-square-round": "^0.2.0",
     "highs": "^1.16.1",
-    "pretendard": "^1.3.9",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
