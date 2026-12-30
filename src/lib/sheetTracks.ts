@@ -23,6 +23,12 @@ const names = (ref: TrackRef) => {
   return made;
 };
 
+/** 두 트랙을 함께 짐작한다. 둘이 같은 트랙으로 나오면 지금은 없어진 트랙의 과목이 한 곳에 모인 것이라 둘 다 답하지 않는다 */
+export function guessTracks(sheet: GradeSheet, refs: TrackRef[]): [TrackGuess | null, TrackGuess | null] {
+  const [one, two] = [guessTrack(sheet, 1, refs), guessTrack(sheet, 2, refs)];
+  return one && two && one.ref.track.id === two.ref.track.id ? [null, null] : [one, two];
+}
+
 /** slot으로 센 전공 과목이 가장 많이 있는 트랙. 두 과목 이상이고 절반 이상이고 다음 트랙보다 많을 때만 답한다 */
 export function guessTrack(sheet: GradeSheet, slot: 1 | 2, refs: TrackRef[]): TrackGuess | null {
   const rows = [...new Set(sheet.terms.flatMap((t) => t.rows).filter((r) => r.slot === slot).map((r) => normName(r.name)))];

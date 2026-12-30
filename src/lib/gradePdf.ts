@@ -38,6 +38,8 @@ export interface GradeSheet {
   terms: GradeTerm[];
   /** 맨 위에 적힌 전체 취득학점 */
   earned?: number;
+  /** 몇 학기인지 알 수 없는 제목. 그 상자의 과목은 담지 않고 알린다 */
+  unread?: string[];
 }
 
 interface Word {
@@ -49,24 +51,28 @@ interface Word {
 }
 
 const HALF: Record<string, [1 | 2, boolean]> = { "1": [1, false], "2": [2, false], 여름: [1, true], 하계: [1, true], 겨울: [2, true], 동계: [2, true] };
-const RE_TITLE = /^(20\d{2})학년도(?:제)?(1|2|여름|하계|겨울|동계)(?:계절)?(?:학기|수업)$/;
+const RE_TITLE = /^(20\d{2})학년도(?:제)?(?:(1|2|여름|하계|겨울|동계)(?:계절)?(?:학기|수업)|계절(?:학기|수업)\((여름|하계|겨울|동계)\))$/;
+/** 학기 상자의 제목처럼 생긴 글. 위의 꼴이 아니면 몇 학기인지 모르는 상자다 */
+const RE_BOX = /^20\d{2}학년도.{0,12}(?:학기|수업)(?:\(.{1,8}\))?$/;
 const tight = (s: string) => s.replace(/\s+/g, "");
+/** 학점 칸의 숫자. 편입이나 교류로 인정받은 학점은 소수일 수 있다 */
+const RE_SUM = /^\d{1,3}(\.\d+)?$/;
 
 /** 표의 글자 크기. 자리를 재는 값은 모두 이 크기일 때의 pt다 */
 const BODY = 7.5;
 /** 칸 안에서 접힌 줄의 간격 */
 const LINE = 9;
-/** 용지나 배율이 다르게 저장한 PDF도 같은 자로 잰다. 가장 많이 나온 글자 크기가 표의 글자다 */
-function scaled(page: PdfPage): PdfPage {
+/** 용지나 배율이 다르게 저장한 PDF도 같은 자로 잰다. 가장 많이 나온 글자 크기가 표의 글자다. 과목이 몇 줄뿐인 쪽은 머리글이 더 많을 수 있어 쪽마다 재지 않고 파일 전체에서 한 번만 잰다 */
+function scaled(pages: PdfPage[]): PdfPage[] {
   const count = new Map<number, number>();
-  for (const r of page.runs) {
+  for (const r of pages.flatMap((p) => p.runs)) {
     const size = Math.round(r.size * 10) / 10;
     count.set(size, (count.get(size) ?? 0) + r.text.trim().length);
   }
   const [size = BODY] = [...count].sort((a, b) => b[1] - a[1])[0] ?? [];
   const k = size > 0 ? BODY / size : 1;
-  if (Math.abs(k - 1) < 0.03) return page;
-  return { ...page, width: page.width * k, height: page.height * k, runs: page.runs.map((r) => ({ ...r, x: r.x * k, end: r.end * k, y: r.y * k, size: r.size * k })) };
+  if (Math.abs(k - 1) < 0.03) return pages;
+  return pages.map((page) => ({ ...page, width: page.width * k, height: page.height * k, runs: page.runs.map((r) => ({ ...r, x: r.x * k, end: r.end * k, y: r.y * k, size: r.size * k })) }));
 }
 
 /** 글자마다 나온 조각을 이어 붙인다. gap은 글자 크기의 몇 배까지 한 덩어리로 볼지다 */
@@ -147,7 +153,7 @@ function readBox(inside: Word[]): Pick<GradeTerm, "rows" | "applied" | "earned">
   /** 요약의 머리 아래에 적힌 숫자 */
   const under = (name: string) => {
     const at = head && inside.find((w) => tight(w.text) === name && w.y < head.y);
-    const hit = at && inside.find((w) => w.y > at.y + 3 && w.y < head.y - 3 && Math.abs(mid(w) - mid(at)) < 14 && /^\d+(\.0+)?$/.test(tight(w.text)));
+    const hit = at && inside.find((w) => w.y > at.y + 3 && w.y < head.y - 3 && Math.abs(mid(w) - mid(at)) < 14 && RE_SUM.test(tight(w.text)));
     return hit ? Number(hit.text) : undefined;
   };
   // 칸이 좁으면 「학점」이 두 줄로 접힌다. 위아래로 놓인 글자를 한 칸으로 잇는다
@@ -161,7 +167,7 @@ function readBox(inside: Word[]): Pick<GradeTerm, "rows" | "applied" | "earned">
   const all = inside.filter((w) => w.y > floor && !again.some((h) => Math.abs(h.y - w.y) < 5));
   const near = (w: Word, h: Word, reach = 12) => Math.abs(mid(w) - mid(h)) < reach;
   // 학점 칸의 숫자가 있는 줄이 과목 하나다
-  const rows = all.filter((w) => /^\d{1,2}(\.0)?$/.test(w.text.trim()) && near(w, credit)).sort((a, b) => a.y - b.y);
+  const rows = all.filter((w) => RE_SUM.test(w.text.trim()) && near(w, credit)).sort((a, b) => a.y - b.y);
   if (!rows.length) return { rows: [], ...sums };
   const body = all.filter((w) => !rows.includes(w) && w.y > rows[0]!.y - FAR && w.y < rows[rows.length - 1]!.y + FAR);
   const ys = rows.map((w) => w.y);
@@ -205,7 +211,8 @@ export function readGradePdf(bytes: Uint8Array): GradeSheet {
   const open: ((typeof boxes)[number] | undefined)[] = [undefined, undefined];
   const pages = readPdf(bytes);
   if (!pages.some((p) => p.runs.some((r) => r.text.trim()))) throw new PdfError("글자가 없는 PDF입니다. 사진이나 스캔이 아니라 종합정보시스템에서 PDF로 저장한 파일을 고르시기 바랍니다.");
-  for (const page of pages.map(scaled)) {
+  const unread: string[] = [];
+  for (const page of scaled(pages)) {
     // 칸 안의 낱말은 좁게, 제목처럼 띄엄띄엄 놓인 글은 넓게 잇는다
     const words = trimmed(joinRuns(page, 0.7));
     const wide = joinRuns(page, 2);
@@ -220,12 +227,13 @@ export function readGradePdf(bytes: Uint8Array): GradeSheet {
     const titles = wide
       .flatMap((w) => {
         const m = RE_TITLE.exec(tight(w.text));
-        return m ? [{ w, year: Number(m[1]), half: HALF[m[2]!]! }] : [];
+        if (m) return [{ w, year: Number(m[1]), half: HALF[(m[2] ?? m[3])!]! }];
+        return RE_BOX.test(tight(w.text)) ? [{ w, year: 0, half: HALF["1"]! }] : [];
       })
       .sort((a, b) => a.w.y - b.w.y);
     if (earned === undefined && titles[0]) {
       const at = words.find((w) => tight(w.text) === "취득학점" && w.y < titles[0]!.w.y);
-      const hit = at && words.find((w) => w.y > at.y + 3 && w.y < at.y + 20 && Math.abs(mid(w) - mid(at)) < 14 && /^\d+(\.0+)?$/.test(tight(w.text)));
+      const hit = at && words.find((w) => w.y > at.y + 3 && w.y < at.y + 20 && Math.abs(mid(w) - mid(at)) < 14 && RE_SUM.test(tight(w.text)));
       if (hit) earned = Number(hit.text);
     }
     const half = page.width / 2;
@@ -245,6 +253,12 @@ export function readGradePdf(bytes: Uint8Array): GradeSheet {
         before!.words.push(...rest.map((w) => ({ ...w, y: w.y + by })));
       }
       mine.forEach((t, i) => {
+        if (!t.year) {
+          // 몇 학기인지 모르는 상자가 앞 학기에 붙지 않게 따로 연다
+          unread.push(t.w.text.replace(/\s+/g, " ").trim());
+          open[side] = { key: "", words: within(t.w.y + 2, mine[i + 1]) };
+          return;
+        }
         const key = `${t.year}/${t.half[0]}/${t.half[1]}`;
         if (!terms.has(key)) terms.set(key, { year: t.year, term: t.half[0], season: t.half[1], rows: [] });
         boxes.push((open[side] = { key, words: within(t.w.y + 2, mine[i + 1]) }));
@@ -258,7 +272,7 @@ export function readGradePdf(bytes: Uint8Array): GradeSheet {
   // 신청학점이 0인 학기는 과목이 없는 것이 맞다
   const list = [...terms.values()].filter((t) => t.rows.length || t.applied !== 0).sort((a, b) => orderOf(a) - orderOf(b));
   if (!list.some((t) => t.rows.length)) throw new PdfError("학기별 성적을 찾지 못했습니다. 종합정보시스템의 「성적조회(누적)」을 PDF로 저장한 파일인지 확인하시기 바랍니다.");
-  return { studentId, dept, terms: list, earned };
+  return { studentId, dept, terms: list, earned, ...(unread.length && { unread }) };
 }
 
 /** 읽은 과목이 학교가 적은 학점보다 모자란 학기. 빠뜨린 과목이 있다는 뜻이다. 신청학점이 적혀 있지 않으면 과목을 하나도 못 읽은 학기만 알 수 있다 */
@@ -267,6 +281,9 @@ export const sheetGaps = (sheet: GradeSheet) =>
     const read = t.rows.reduce((acc, r) => acc + r.credits, 0);
     return (t.applied !== undefined && t.applied !== read) || !t.rows.length ? [{ ...t, read }] : [];
   });
+
+/** 성적 칸을 읽지 못한 과목. F인지 알 수 없어서 알린다. 취득학점이 아직 없는 학기는 성적이 나오기 전이다 */
+export const sheetBlank = (sheet: GradeSheet) => sheet.terms.flatMap((t) => (t.earned ? t.rows.filter((r) => !r.grade) : []));
 
 /** 학기마다의 취득학점을 더해도 맨 위의 취득학점에 못 미치는 만큼. 학기가 통째로 빠졌다는 뜻이다. 재수강으로 앞 성적이 빠지면 더한 값이 더 클 수 있어 모자랄 때만 본다 */
 export const sheetShort = (sheet: GradeSheet) => {
@@ -279,9 +296,13 @@ const orderOf = (t: GradeTerm) => calIndex(t) * 2 + Number(t.season);
 /** 다닌 정규 학기의 달력 (calIndex). 과목을 못 읽은 학기도 다닌 학기다 */
 export const sheetSlots = (sheet: GradeSheet) => [...new Set(sheet.terms.filter((t) => !t.season).map(calIndex))];
 
-/** 붙여 넣기 칸에 넣을 표. 구분이 일교나 교필이어도 분야가 적혀 있으면 학교가 선택필수교양으로 센 과목이다 */
+/** 0학점 과목. 졸업학점에 들어가지 않아 담지 않고 알리기만 한다 */
+export const sheetZero = (sheet: GradeSheet) => sheet.terms.flatMap((t) => t.rows.filter((r) => !r.credits));
+
+/** 붙여 넣기 칸에 넣을 표. 마지막 줄의 빈 칸도 칸 수에 들어가므로 끝에서는 줄바꿈만 뗀다. 구분이 일교나 교필이어도 분야가 적혀 있으면 학교가 선택필수교양으로 센 과목이다 */
 export const sheetText = (sheet: GradeSheet) =>
   sheet.terms
+    .map((t) => ({ ...t, rows: t.rows.filter((r) => r.credits) }))
     .filter((t) => t.rows.length)
     .flatMap((t) => [
       `${t.year}년 ${t.season ? (t.term === 1 ? "여름학기" : "겨울학기") : `${t.term}학기`}`,
@@ -290,4 +311,4 @@ export const sheetText = (sheet: GradeSheet) =>
       "",
     ])
     .join("\n")
-    .trim();
+    .replace(/\n+$/, "");
