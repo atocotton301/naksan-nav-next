@@ -1189,6 +1189,17 @@
   .pr-dlg .pr-tot > span {
     gap: 0 3px;
   }
+  .pr-gap th,
+  .pr-gap td {
+    padding-left: 8px;
+    word-break: keep-all;
+  }
+  .pr-gap thead th {
+    white-space: normal;
+  }
+  .pr-gap tr:not(:last-child) small {
+    display: none;
+  }
 }
 @media print {
   .pr-top,
@@ -1241,6 +1252,7 @@
     height: 18px;
   }
   .pr-term {
+    align-content: start;
     gap: 8px;
     font-size: var(--fs-1);
   }
