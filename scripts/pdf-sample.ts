@@ -1,4 +1,4 @@
-// 시험에 쓸 PDF를 만든다. 종합정보시스템의 「성적조회(누적)」처럼 두 단으로 학기 상자를 놓는다. 학번과 과목과 성적은 지어낸 것이다.
+// 시험에 쓸 PDF를 만든다. 종합정보시스템의 「성적조회(누적)」처럼 두 단으로 학기 상자를 놓은 것(samplePdf)과 「성적조회(현학기)」처럼 표 하나를 놓은 것(samplePdfNow)이다. 학번과 과목과 성적은 지어낸 것이다.
 export interface SampleRow {
   kind: string;
   /** 칸 안에서 접힌 줄마다 하나씩 */
@@ -18,8 +18,16 @@ const FAILED = new Set(["F", "N"]);
 const W = 680;
 const H = 842;
 
-/** cut은 한 쪽에 들어가는 높이다. 그보다 아래로 내려간 줄은 다음 쪽 위에서 이어진다. url을 주면 브라우저처럼 쪽마다 머리글과 바닥글을 조금 큰 글자로 적는다 */
-export function samplePdf(head: string, terms: SampleTerm[], { cut = H, scale = 1, url = "" } = {}): Uint8Array {
+interface Paper {
+  /** 한 쪽에 들어가는 높이다. 그보다 아래로 내려간 줄은 다음 쪽 위에서 이어진다 */
+  cut?: number;
+  scale?: number;
+  /** 주면 브라우저처럼 쪽마다 머리글과 바닥글을 조금 큰 글자로 적는다 */
+  url?: string;
+}
+
+/** 글자를 놓을 종이. done이 PDF로 만든다 */
+function paper({ cut = H, scale = 1, url = "" }: Paper, title: string) {
   const pages: string[][] = [[]];
   const codes = new Map<string, number>();
   const hex = (s: string) =>
@@ -36,6 +44,11 @@ export function samplePdf(head: string, terms: SampleTerm[], { cut = H, scale = 
     pages[page]!.push(`BT /F1 ${size * scale} Tf ${(x * scale).toFixed(2)} ${((H - 20 - (y - page * cut)) * scale).toFixed(2)} Td <${hex(text)}> Tj ET`);
   };
   const mid = (text: string, x: number, y: number, size = 7.5) => put(text, x - sizeOf(text, size) / 2, y, size);
+  return { put, mid, done: () => write(pages, codes, put, { cut, scale, url }, title) };
+}
+
+export function samplePdf(head: string, terms: SampleTerm[], options: Paper = {}): Uint8Array {
+  const { put, mid, done } = paper(options, "성적조회(누적)");
   const earned = (t: SampleTerm) => t.rows.reduce((acc, r) => acc + (FAILED.has(r.grade) ? 0 : r.credits), 0);
 
   put(head, 40, 40, 10);
@@ -70,11 +83,47 @@ export function samplePdf(head: string, terms: SampleTerm[], { cut = H, scale = 
     });
     y = Math.max(...ends) + 24;
   }
+  return done();
+}
 
+/** 「성적조회(현학기) 및 이의신청」의 표 한 줄. 담당교수와 연락처도 지어낸 것이다 */
+export interface NowRow {
+  code: string;
+  /** 칸 안에서 접힌 줄마다 하나씩 */
+  name: string[];
+  section: string;
+  kind: string;
+  credits: number;
+  grade: string;
+  /** 담당교수, 연구실전화, 이메일 */
+  people?: [string, string, string];
+}
+/** 머리 칸의 이름과 가운데 자리 */
+const NOW_CELLS = [["No", 20], ["과목코드", 58], ["교 과 목 명", 168], ["분반", 252], ["이수", 282], ["학점", 312], ["담당교수", 355], ["연구실전화", 430], ["E_MAIL", 520], ["성적", 580], ["성적이의", 630]] as const;
+
+/** 현학기 표 하나를 한 단으로 놓는다. skip은 번호를 건너뛸 줄, lost는 학점을 적지 않을 줄이다 */
+export function samplePdfNow(titles: string[], rows: NowRow[], options: Paper & { skip?: number; lost?: number } = {}): Uint8Array {
+  const { mid, done } = paper(options, "성적조회(현학기)");
+  let y = 40;
+  for (const t of titles) mid(t, 340, (y += 20), 11);
+  y += 30;
+  for (const [word, x] of NOW_CELLS) mid(word, x, y);
+  y += 8;
+  rows.forEach((r, i) => {
+    const center = y + (r.name.length * 9 + 7) / 2;
+    const cells = [String(i + 1 + (options.skip !== undefined && i >= options.skip ? 1 : 0)), r.code, "", r.section, r.kind, options.lost === i ? "" : String(r.credits), ...(r.people ?? ["강사", "", ""]), r.grade, "신청"];
+    cells.forEach((c, k) => c && mid(c, NOW_CELLS[k]![1], center));
+    r.name.forEach((line, k) => mid(line, NOW_CELLS[2][1], center + (k - (r.name.length - 1) / 2) * 9));
+    y += r.name.length * 9 + 7;
+  });
+  return done();
+}
+
+function write(pages: string[][], codes: Map<string, number>, put: (text: string, x: number, y: number, size?: number, page?: number) => void, { cut, scale, url }: Required<Paper>, title: string): Uint8Array {
   if (url)
     pages.forEach((_, i) => {
       put("26. 12. 30. 오후 5:44", 20, i * cut - 12, 8, i);
-      put("성적조회(누적)", 300, i * cut - 12, 8, i);
+      put(title, 300, i * cut - 12, 8, i);
       put(url, 20, i * cut + cut + 14, 8, i);
       put(`${i + 1}/${pages.length}`, 640, i * cut + cut + 14, 8, i);
     });

@@ -1,7 +1,7 @@
 // 지난 학기 담기. 성적이나 수강 내역 표를 붙여 넣으면 학기별로 읽은 과목을 보이고 학생이 확인한 것만 담는다.
 // 성적 PDF를 고르면 같은 꼴의 표로 바꿔 똑같이 읽는다 (lib/gradePdf).
 // 놓는 순서: PDF 고르기나 붙여 넣기 → 읽은 과목 확인(줄마다 켜고 끄기, 담을 학기, 못 찾은 과목의 직접 입력) → 담기 완료.
-// 읽기는 lib/pasteImport.ts가 한다. 붙여 넣은 글과 성적은 이 기기 안에서만 읽고 저장하지 않는다.
+// 읽기는 lib/pasteImport.ts가 한다. 붙여 넣은 글과 성적은 이 기기 안에서만 읽고 저장하지 않는다. 현학기 표의 담당교수와 연락처는 붙여 넣는 즉시 버린다 (tidyPaste).
 import "./past-import.css";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { go } from "../App";
@@ -9,16 +9,20 @@ import { normName } from "../data/hansung";
 import { attendedFrom, attendedOf, standingOf } from "../lib/attended";
 import { sheetBlank, sheetGaps, sheetShort, sheetSlots, sheetText, sheetZero, type GradeSheet } from "../lib/gradePdf";
 import {
+  clashOf,
   CREDITS_MAX,
   defaultTargets,
   groupName,
   kindChoices,
   kindKey,
   parsePaste,
+  spotOf,
+  spotsOf,
   TARGET_ASK,
   TARGET_SKIP,
   targetsInOrder,
   termName,
+  tidyPaste,
   type Draft,
   type PasteGroup,
   type PasteResult,
@@ -32,7 +36,7 @@ import { calFrom, calIndex, REGULAR, TRACK_GROUPS, upcomingCalendar, useApp, typ
 import type { Course } from "../types";
 import { Icon } from "../ui/icons";
 import { Button, CatTag, countsAs, Notice, Panel, Stat } from "../ui/kit";
-import { pastIsExample, SWAPPED } from "../ui/PastHint";
+import { GAP_WHY, gapTitle, pastIsExample, SWAPPED } from "../ui/PastHint";
 import { handSheet, SheetPick } from "../ui/SheetPick";
 import { CourseName } from "../ui/words";
 
@@ -67,7 +71,9 @@ interface SheetInfo {
   short: number;
   /** 모든 학기의 신청학점이 읽은 학점과 같으면 그 합 */
   matched?: number;
-  /** PDF에 있는 정규 학기. 과목을 못 읽은 학기도 다닌 학기다 */
+  /** 현학기 표만 있는 PDF인지 */
+  now: boolean;
+  /** PDF에 있는 정규 학기. 과목을 못 읽은 학기도 다닌 학기다. 현학기 PDF는 다른 학기를 알 수 없어 비워 둔다 */
   slots: number[];
   /** 제2트랙으로 센 과목 수 */
   second: number;
@@ -89,7 +95,8 @@ const infoOf = (sheet: GradeSheet, studentId: string): SheetInfo => {
     zero: sheetZero(sheet).map((r) => r.name),
     short: gaps.length || unread.length ? 0 : short,
     ...(!gaps.length && !unread.length && !short && sheet.terms.every((t) => t.applied !== undefined) && { matched: sum(sheet.terms.map((t) => t.applied!)) }),
-    slots: sheetSlots(sheet),
+    now: !!sheet.now,
+    slots: sheet.now ? [] : sheetSlots(sheet),
     second: sheet.terms.flatMap((t) => t.rows).filter((r) => r.slot === 2).length,
     tracks: guessTracks(sheet, TRACK_GROUPS.flatMap((g) => g.refs)),
   };
@@ -118,8 +125,11 @@ interface Item {
   pick: Pick;
   name: string;
   credits: number;
-  /** 이미 담겨 있는 학기. 지난 학기면 건너뛰고 앞으로의 학기면 옮겨 온다 */
+  /** 이미 담겨 있는 자리 (spotOf) */
   at?: number;
+  /** 그 과목을 어떻게 할지 (clashOf). 담을 학기를 고르기 전이면 null이다 */
+  clash: ReturnType<typeof clashOf>;
+  /** 이미 담겨 있어 건너뛰는지 */
   already: boolean;
   /** 담을 과목인지 */
   live: boolean;
@@ -173,8 +183,8 @@ export function PastImport() {
   const [wipe, setWipe] = useState(() => pastIsExample(saved));
   /** 담기를 눌렀는데 고르지 않은 칸이 남아 있었는지 */
   const [tried, setTried] = useState(false);
-  const [job, setJob] = useState<{ entries: Entry[]; want: number; kept: boolean } | null>(null);
-  const [done, setDone] = useState<{ added: number; skipped: number } | null>(null);
+  const [job, setJob] = useState<{ entries: Entry[]; want: number; again: number; kept: boolean } | null>(null);
+  const [done, setDone] = useState<{ added: number; skipped: number; again: number } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const uid = useId();
@@ -197,8 +207,8 @@ export function PastImport() {
   }, [step]);
 
   const now = calIndex(upcomingCalendar());
-  /** 담겨 있는 과목이 어느 학기에 있는지 */
-  const placed = useMemo(() => new Map(plans.flatMap((p, i) => idsOf(p).map((id): [string, number] => [normName(byId.get(id)?.name ?? id), i]))), [plans, byId]);
+  /** 담겨 있는 과목이 어느 자리에 있는지 */
+  const spots = useMemo(() => spotsOf(plans, (id) => byId.get(id)?.name ?? id), [plans, byId]);
 
   /** 초과학기에 다니면 4-2가 지금 학기라 그 뒤에 들은 과목은 4-2에 담는다 */
   const isExtra = ({ term }: PasteGroup) => current === REGULAR - 1 && !!term?.cal && calIndex(term.cal) > calIndex(calOf(current)) && calIndex(term.cal) <= now;
@@ -269,7 +279,7 @@ export function PastImport() {
     try {
       const got = await navigator.clipboard.readText();
       if (!got.trim()) throw new Error();
-      write(text.trim() ? `${text.trimEnd()}\n${got}` : got, text.trim() && sheet ? { ...sheet, edited: true } : undefined);
+      write(tidyPaste(text.trim() ? `${text.trimEnd()}\n${got}` : got), text.trim() && sheet ? { ...sheet, edited: true } : undefined);
       setSay("붙여 넣었습니다.");
     } catch {
       setSay("");
@@ -292,11 +302,13 @@ export function PastImport() {
     const items = group.rows.map((row): Item => {
       const pick = picks[row.line]!;
       const name = pick.own ? pick.name : row.course!.name;
-      const where = placed.get(normName(name));
-      const at = where !== undefined && where > emptied ? where : undefined;
-      const already = at !== undefined && (at < current || at === target);
+      const had = (spots.get(normName(name)) ?? []).filter((s) => s >= spotOf(emptied + 1));
+      const to = spotOf(target, group.term?.season);
+      const clash = target < 0 ? null : clashOf(had, to, current);
+      const already = clash === "keep";
+      const at = clash === "again" ? Math.max(...had.filter((s) => s < to)) : clash === "keep" ? had.find((s) => s >= to) : had[0];
       const live = pick.on && !already && target !== TARGET_SKIP;
-      return { row, pick, name, credits: (pick.own ? pick.credits : row.course!.credits) ?? 0, at, already, live, lack: live && pick.own && !(pick.name.trim() && pick.credits && pick.kind) };
+      return { row, pick, name, credits: (pick.own ? pick.credits : row.course!.credits) ?? 0, at, clash, already, live, lack: live && pick.own && !(pick.name.trim() && pick.credits && pick.kind) };
     });
     return { group, target, items, live: items.filter((x) => x.live) };
   });
@@ -304,8 +316,14 @@ export function PastImport() {
   const todo = groups.filter((g) => g.target === TARGET_ASK && g.live.length).length + live.filter((x) => x.lack).length;
   /** 달력에 맞는 학기가 없는 묶음 */
   const lost = groups.filter((g) => g.target === TARGET_ASK && g.group.term);
+  /** 성적이 F라 담지 않는데 앞 학기에 담겨 있는 과목. 재수강하면 최종 성적(F 포함)만 인정된다 (학업이수가이드 11쪽) */
+  const lapsed = groups.flatMap((g) => g.items).filter((x) => x.row.off === "fail" && x.clash === "again" && !live.some((l) => normName(l.name) === normName(x.name)));
   // 표에 적힌 학기만 다닌 것으로 보면 쉰 학기가 나온다. 그대로 고치면 묶음이 모두 제 학기를 찾을 때만 권한다
-  const graded = [...new Set([...groups.flatMap(({ group: { term } }) => (term?.cal && !term.season ? [calIndex(term.cal)] : [])), ...(sheet?.slots ?? [])])];
+  const inTable = [...new Set([...groups.flatMap(({ group: { term } }) => (term?.cal && !term.season ? [calIndex(term.cal)] : [])), ...(sheet?.slots ?? [])])];
+  // 현학기 표처럼 일부 학기만 붙여 넣었으면 이미 담아 둔 학기도 다닌 학기다. 그 학기들이 제자리에 남을 때만 권한다
+  const stay = plans.flatMap((p, i) => (i > emptied && i < current && isFilled(p) ? [i] : []));
+  const partial = inTable.length < stay.length;
+  const graded = partial ? [...new Set([...inTable, ...stay.map((i) => calIndex(calOf(i)))])] : inTable;
   const { entryYear } = app.student;
   const attended = attendedOf(entryYear, plans, calOf, current, now);
   /** 다닌 것으로 되어 있는데 성적 PDF에 없는 학기. PDF의 마지막 학기까지만 본다. 교환학생은 성적이 따로 없다 */
@@ -313,10 +331,12 @@ export function PastImport() {
   if (sheet?.slots.length && !sheet.other && !sheet.edited)
     for (let s = entryYear * 2; s < Math.max(...sheet.slots); s++) if (!sheet.slots.includes(s) && !attended.off.includes(s) && !plans.some((p, i) => p.away && calIndex(calOf(i)) === s)) idle.push(s);
   const fitted = (lost.length || idle.length) && graded.length ? standingOf(entryYear, attendedFrom(entryYear, graded, now, attended, true), now) : null;
-  const canFit = !!fitted?.save && graded.every((s) => fitted.stepOf(s) !== undefined);
+  const canFit = !!fitted?.save && graded.every((s) => fitted.stepOf(s) !== undefined) && (!partial || stay.every((i) => fitted.stepOf(calIndex(calOf(i))) === i));
   const extra = groups.filter((g) => isExtra(g.group) && g.target === current && g.live.length);
   const inOrder = result ? targetsInOrder(result.groups, current) : [];
-  const canOrder = groups.every((g, i) => !g.group.term || inOrder[i] !== TARGET_ASK);
+  const canOrder = !partial && groups.every((g, i) => !g.group.term || inOrder[i] !== TARGET_ASK);
+  /** 이대로 담아도 비어 있는 최근 학기. 누적 성적표에는 막 끝난 학기가 없을 수 있다 */
+  const gapLeft = result && sheet && !sheet.now && !sheet.other && !groups.some((g) => g.target === TARGET_ASK && g.live.length) ? gapTitle(app, (i) => (i > emptied && isFilled(plans[i])) || groups.some((g) => g.target === i && g.live.length > 0)) : "";
   // 넓은 화면에서는 한 해가 한 줄이고 왼쪽이 1학기, 오른쪽이 2학기다. 계절학기는 앞 학기 아래에 쌓는다
   const halves: { key: string; second: boolean; at: number[] }[] = [];
   groups.forEach(({ group: { term } }, i) => {
@@ -366,10 +386,9 @@ export function PastImport() {
           ]
         : [],
     );
-    // 비우기와 옮기기를 먼저 저장하고 담기는 그 결과를 보고 한다 (아래의 효과). importCourses는 부른 때의 계획에 담는다
-    const moved = live.flatMap((x) => (x.at === undefined ? [] : [{ at: x.at, name: normName(x.name) }]));
+    // 비우기를 먼저 저장하고 담기는 그 결과를 보고 한다 (아래의 효과). importCourses는 부른 때의 계획에 담고 다른 학기에 있던 과목을 옮긴다
     const clearing = clear ? filled : [];
-    if (clearing.length || moved.length) app.saveVersion(clearing.length ? SWAPPED : "지난 학기 담기 전");
+    if (clearing.length) app.saveVersion(SWAPPED);
     for (const i of clearing) {
       const p = plans[i]!;
       p.courseIds.forEach((id) => app.removeCourse(i, id));
@@ -377,14 +396,13 @@ export function PastImport() {
       if (p.season) app.setSeason(i, false);
       if (p.away) app.setAway([i], null);
     }
-    for (const m of moved) idsOf(plans[m.at]).forEach((id) => normName(byId.get(id)?.name ?? "") === m.name && app.removeCourse(m.at, id));
-    setJob({ entries, want: live.length, kept: clearing.length + moved.length > 0 });
+    setJob({ entries, want: live.length, again: live.filter((x) => x.clash === "again").length, kept: clearing.length > 0 });
   };
   useEffect(() => {
     if (!job) return;
     const added = app.importCourses(job.entries, job.kept);
     setJob(null);
-    setDone({ added, skipped: job.want - added });
+    setDone({ added, skipped: job.want - added, again: job.again });
     setSay(`과목 ${added}개를 담았습니다.`);
     setResult(null);
     dropPaste();
@@ -400,6 +418,9 @@ export function PastImport() {
     </p>
   );
 
+  /** 담겨 있는 과목으로 센 비어 있는 최근 학기 */
+  const gap = result ? "" : gapTitle(app);
+
   if (done)
     return (
       <>
@@ -411,19 +432,33 @@ export function PastImport() {
               <Stat label="이수 학점" value={app.statusDone.totalCredits.have} unit="학점" />
             </div>
             <p className="text">
+              {done.again > 0 && `재수강 과목 ${done.again}개는 앞 학기에서 옮겼습니다. `}
               {done.skipped > 0 && `이미 담은 과목 ${done.skipped}개는 건너뛰었습니다. `}
               담기 전 설계는 <a href="#/me">내 정보의 저장한 설계</a>에서 되돌립니다.
             </p>
+            {gap && (
+              <div className="confirm" role="group" aria-label={gap}>
+                <b>{gap}</b>
+                <p>{GAP_WHY}. 종합정보시스템의 「성적조회(현학기)」 표를 복사해 붙여 넣거나 학업계획에서 직접 담습니다.</p>
+                <div className="confirm__btns">
+                  <Button size="sm" variant="pri" icon="paste" onClick={() => setDone(null)}>
+                    현학기 표 붙여 넣기
+                  </Button>
+                </div>
+              </div>
+            )}
             <div className="pi-acts">
-              <Button variant="pri" icon="plan" href="#/plan">
+              <Button variant={gap ? undefined : "pri"} icon="plan" href="#/plan">
                 학업계획
               </Button>
               <Button icon="donut" href="#/home">
                 학업 현황
               </Button>
-              <Button className="btn--quiet" onClick={() => setDone(null)}>
-                더 담기
-              </Button>
+              {!gap && (
+                <Button className="btn--quiet" onClick={() => setDone(null)}>
+                  더 담기
+                </Button>
+              )}
             </div>
           </Panel>
         </div>
@@ -435,10 +470,18 @@ export function PastImport() {
       <>
         {status}
         {current === 0 && <Notice warn>지금 학기가 {labelOf(0)}이라 지난 학기가 없습니다. 다르면 위의 학기 변경에서 고칩니다.</Notice>}
+        {gap && !pastIsExample(saved) && (
+          <div className="confirm" role="group" aria-label={gap}>
+            <b>{gap}</b>
+            <p>
+              {GAP_WHY}. 종합정보시스템의 「성적조회(현학기)」 표를 복사해 아래 칸에 붙여 넣거나 <a href="#/plan">학업계획에서 직접</a> 담습니다.
+            </p>
+          </div>
+        )}
         <div className="cols cols--7-5 pi-step" ref={box}>
           <Panel title={SCHOOL.records ? "이수 내역 가져오기" : "성적표에서 담기"} meta="이 기기 안에서만 읽습니다">
             <div className="pi-pdf">
-              <SheetPick variant="btn--pri btn--lg" onRead={readSheet} />
+              <SheetPick now variant="btn--pri btn--lg" onRead={readSheet} />
               <p>종합정보시스템에서 저장한 성적 PDF를 고르면 학기별 과목을 읽습니다. 파일은 이 기기 밖으로 나가지 않습니다.</p>
             </div>
             {SCHOOL.records && (
@@ -451,7 +494,9 @@ export function PastImport() {
               onSubmit={(e) => {
                 e.preventDefault();
                 setRecord(null);
-                find();
+                const clean = tidyPaste(text);
+                if (clean !== text) write(clean, sheet);
+                find(clean);
               }}
             >
               <div className="field">
@@ -467,7 +512,12 @@ export function PastImport() {
                   value={text}
                   aria-invalid={!!error}
                   aria-describedby={error ? `${uid}-error` : undefined}
-                  onChange={(e) => write(e.target.value, e.target.value.trim() && sheet ? { ...sheet, edited: true } : undefined)}
+                  onChange={(e) => {
+                    // 손으로 고치는 동안에는 글이 바뀌지 않게 하고 붙여 넣었을 때만 현학기 표를 고쳐 쓴다
+                    const typed = /^(?:insertText|insertCompositionText|insertLineBreak|delete)/.test((e.nativeEvent as InputEvent).inputType ?? "");
+                    const next = typed ? e.target.value : tidyPaste(e.target.value);
+                    write(next, next.trim() && sheet ? { ...sheet, edited: true } : undefined);
+                  }}
                 />
               </div>
               {error && (
@@ -576,9 +626,9 @@ export function PastImport() {
           {sheet?.other && (
             <div className="confirm" role="group" aria-label="다른 학번의 성적 PDF">
               <b>다른 학번의 성적 PDF입니다</b>
-              <p>{saved.demo ? "지금은 예시 학생입니다. 이 PDF로 새로 시작하면 학번과 트랙, 다닌 학기까지 채웁니다." : "그대로 담으면 다른 학생의 과목이 내 이수 현황에 들어갑니다. 내 성적표가 맞으면 학번을 고치고, 다른 학생이면 지금 자료를 지우고 새로 시작합니다."}</p>
+              <p>{sheet.now ? "그대로 담으면 다른 학생의 과목이 내 이수 현황에 들어갑니다." : saved.demo ? "지금은 예시 학생입니다. 이 PDF로 새로 시작하면 학번과 트랙, 다닌 학기까지 채웁니다." : "그대로 담으면 다른 학생의 과목이 내 이수 현황에 들어갑니다. 내 성적표가 맞으면 학번을 고치고, 다른 학생이면 지금 자료를 지우고 새로 시작합니다."}</p>
               <div className="confirm__btns">
-                {!saved.demo && (
+                {!saved.demo && !sheet.now && (
                   <Button
                     size="sm"
                     variant="pri"
@@ -590,16 +640,18 @@ export function PastImport() {
                     내 성적표라 학번 고치기
                   </Button>
                 )}
-                <Button
-                  size="sm"
-                  variant={saved.demo ? "pri" : undefined}
-                  onClick={() => {
-                    handSheet(sheet.other!, "other");
-                    go("start");
-                  }}
-                >
-                  이 PDF로 새로 시작
-                </Button>
+                {!sheet.now && (
+                  <Button
+                    size="sm"
+                    variant={saved.demo ? "pri" : undefined}
+                    onClick={() => {
+                      handSheet(sheet.other!, "other");
+                      go("start");
+                    }}
+                  >
+                    이 PDF로 새로 시작
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   onClick={() => {
@@ -616,6 +668,13 @@ export function PastImport() {
           {!!sheet?.unread.length && !sheet.edited && <Notice warn>몇 학기인지 알 수 없어 읽지 못한 묶음이 있습니다: {sheet.unread.join(", ")}. 이 과목은 학업계획에서 직접 담습니다.</Notice>}
           {!!sheet?.blank.length && !sheet.edited && <Notice warn>성적을 읽지 못한 과목이 있습니다: {sheet.blank.join(", ")}. F면 꺼 둡니다.</Notice>}
           {!!sheet?.short && !sheet.edited && <Notice warn>읽은 학기의 취득학점이 전체 취득학점보다 {sheet.short}학점 적습니다. PDF에 모든 학기가 있는지 확인하시기 바랍니다.</Notice>}
+          {gapLeft && (
+            <div className="confirm" role="group" aria-label={gapLeft}>
+              <b>{gapLeft}</b>
+              <p>{GAP_WHY}. 이 과목들을 담은 뒤 종합정보시스템의 「성적조회(현학기)」 표를 복사해 붙여 넣거나 직접 담습니다.</p>
+            </div>
+          )}
+          {lapsed.length > 0 && <Notice warn>다시 듣고 이수하지 못한 과목은 앞 학기의 학점도 인정되지 않습니다: {lapsed.map((x) => `${x.name}(${spotName(app, x.at!)})`).join(", ")}. 학업계획에서 직접 뺍니다.</Notice>}
           {offTracks.map(({ slot, guess, mine }) => (
             <Notice key={slot} warn>
               {guess
@@ -698,7 +757,7 @@ export function PastImport() {
                       onTarget={(to) => setTargets((prev) => prev.map((t, k) => (k === gi ? to : t)))}
                     >
                       {items.map((x) => (
-                        <Line key={x.row.line} item={x} labelOf={labelOf} kinds={kinds} tried={tried} onTurn={(on) => turn(x, on)} onEdit={(patch) => edit(x.row.line, patch)} />
+                        <Line key={x.row.line} item={x} app={app} kinds={kinds} tried={tried} onTurn={(on) => turn(x, on)} onEdit={(patch) => edit(x.row.line, patch)} />
                       ))}
                     </TermBox>
                   );
@@ -773,6 +832,11 @@ export function PastImport() {
 /** 평점 4.12 · F 없음 · 신입학 */
 const recordText = ({ gpa, failed, admission }: StudyRecord) =>
   [gpa !== undefined && `평점 ${gpa}`, failed !== undefined && (failed ? "F나 Non-pass 있음" : "F와 Non-pass 없음"), admission].filter(Boolean).join(" · ");
+/** 자리의 이름. 「2-2」, 「2-1 여름학기」 */
+const spotName = ({ labelOf, calOf }: App, spot: number) => {
+  const i = Math.floor(spot / 2);
+  return spot % 2 ? `${labelOf(i)} ${seasonName(calOf(i).term)}` : labelOf(i);
+};
 /** 표에서 읽은 줄을 한 줄 글로 */
 const plain = (raw: string) => raw.split("\t").map((c) => c.trim()).filter(Boolean).join(" · ");
 
@@ -839,21 +903,21 @@ function TermBox({
 /** 과목 한 줄. 스위치로 켜고 끄고, 직접 입력 과목은 칸을 펼쳐 고친다 */
 function Line({
   item,
-  labelOf,
+  app,
   kinds,
   tried,
   onTurn,
   onEdit,
 }: {
   item: Item;
-  labelOf: App["labelOf"];
+  app: App;
   kinds: ReturnType<typeof kindChoices>;
   tried: boolean;
   onTurn: (on: boolean) => void;
   onEdit: (patch: Partial<Pick>) => void;
 }) {
   const id = useId();
-  const { row, pick, name, at, already, live, lack } = item;
+  const { row, pick, name, at, clash, already, live, lack } = item;
   const { course, draft } = row;
   const kind = kinds.flatMap((g) => g.kinds).find((k) => k.key === pick.kind)?.kind;
   const category = pick.own ? kind?.category : course!.category;
@@ -861,9 +925,11 @@ function Line({
   const facts = [
     item.credits ? `${item.credits}학점` : "",
     row.grade ? `성적 ${row.grade}` : "",
-    already ? `${labelOf(at!)}에 담은 과목` : live && at !== undefined ? `${labelOf(at)}에서 옮김` : "",
     !already && !pick.on && row.off ? OFF[row.off] : "",
+    at === undefined || (live && clash) ? "" : `${spotName(app, at)}에 담은 과목`,
   ].filter(Boolean);
+  /** 다른 학기에서 빼 오는 것과 재수강 */
+  const moves = [live && clash && at !== undefined ? `${spotName(app, at)}에서 옮김` : "", clash === "again" || row.again ? "재수강" : ""].filter(Boolean);
   // 교육과정은 해마다 바뀐다. 표와 다르면 둘 다 보이고 고르게 한다
   const differs = row.differs.map((d) => {
     if (d === "credits") return `교육과정 ${course!.credits}학점, 표 ${draft.credits}학점`;
@@ -880,7 +946,10 @@ function Line({
         {category ? <CatTag category={category} short /> : <span className="tag">미정</span>}
         <span className="pi-pick__name">
           <CourseName name={name || "이름 없는 과목"} />
-          <small>{facts.join(" · ")}</small>
+          <small>
+            {[...facts, ...(live && clash ? [] : moves)].join(" · ")}
+            {live && clash && <b>{moves.join(" · ")}</b>}
+          </small>
         </span>
         <input type="checkbox" checked={pick.on && !already} disabled={already} onChange={(e) => onTurn(e.target.checked)} />
       </label>

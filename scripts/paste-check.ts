@@ -6,7 +6,25 @@ import { COLLEGES } from "../src/data/majors";
 import { entryOf, FREE_ENTRY_ID } from "../src/data/entries";
 import { attendedFrom, attendedOf, lastWent, standingOf, withAttended } from "../src/lib/attended";
 import { readGradePdf, sheetBlank, sheetGaps, sheetShort, sheetSlots, sheetText, sheetZero, type GradeSheet } from "../src/lib/gradePdf";
-import { defaultTargets, groupName, kindChoices, kindKey, parsePaste, TARGET_ASK, targetsInOrder, termName, type PasteResult } from "../src/lib/pasteImport";
+import {
+  clashOf,
+  defaultTargets,
+  groupName,
+  kindChoices,
+  kindKey,
+  NOW_HEAD,
+  parsePaste,
+  placeAll,
+  recentGaps,
+  splitAgain,
+  spotOf,
+  TARGET_ASK,
+  targetsInOrder,
+  termName,
+  tidyPaste,
+  type PasteResult,
+  type PlaceEntry,
+} from "../src/lib/pasteImport";
 import { PdfError } from "../src/lib/pdfText";
 import { planView } from "../src/lib/planView";
 import { applyRequirementVersion, evaluate } from "../src/lib/requirements";
@@ -14,7 +32,7 @@ import { guessTrack, guessTracks } from "../src/lib/sheetTracks";
 import { emptyTerm, type SemesterPlan } from "../src/lib/termPlan";
 import { relabelAll, relabelTaken } from "../src/lib/trackSwitch";
 import type { Course, Student, TrackRef } from "../src/types";
-import { samplePdf, type SampleRow, type SampleTerm } from "./pdf-sample";
+import { samplePdf, samplePdfNow, type NowRow, type SampleRow, type SampleTerm } from "./pdf-sample";
 
 const refs: TrackRef[] = COLLEGES.flatMap((c) => c.units.flatMap((u) => u.tracks.filter((t) => !t.disabled).map((track) => ({ college: c.name, unit: u.name, track }))));
 const ref = (name: string) => refs.find((r) => r.track.name === name)!;
@@ -553,6 +571,200 @@ const TWO = `${S1} 또는 ${S2}`;
   same("다닌 학기: 최근 휴학과 복학 예정은 그대로", attendedFrom(2024, [2024 * 2, 2024 * 2 + 1, 2026 * 2], now, was), { base: 0, off: [2025 * 2, 2025 * 2 + 1, now - 1, now], back: now + 2 });
   same("다닌 학기: 바로 앞 학기의 성적이 있으면 다닌 것", attendedFrom(2026, [2026 * 2, 2026 * 2 + 1], now, { base: 0, off: [now - 1] }).off, []);
   same("다닌 학기: 저장한 자료가 성적표보다 새것이면 그 뒤는 그대로", [attendedFrom(2024, [2024 * 2, 2024 * 2 + 1], now, { base: 0, off: [2025 * 2] }, true).off, attendedFrom(2024, [2024 * 2, 2024 * 2 + 1], now).off], [[2025 * 2], [2025 * 2, 2025 * 2 + 1, 2026 * 2]]);
+}
+
+// 26) 「성적조회(현학기) 및 이의신청」의 표. 교수 이름과 연락처, 성적은 지어낸 것이다. 복사한 꼴이 달라도 같게 읽고 교수와 연락처는 어디에도 남기지 않는다
+const nowMe: Student = { ...student, studentId: "2291234", entryYear: 2022, track1: ref("AI응용학과"), track2: undefined };
+applyRequirementVersion(nowMe);
+const nowList: Course[] = [...buildCatalog(nowMe).courses, ...sharedTrack2Courses(nowMe)];
+applyRequirementVersion(2024);
+const NOW_TITLE = ["성적조회(현학기) 및 이의신청", "2026학년도 2학기  수강강좌리스트"];
+const NOW_ROWS = [
+  ["1", "GEN1046", "(R)AI로 다가가는 미적분학 2", "7", "일교", "3", "김가나", "02-000-0001", "aaa@example.ac.kr", "A0"],
+  ["2", "Y030035", "기업연계 AI캡스톤디자인", "N", "전필", "3", "이나다", "02-000-0002", "bbb@example.ac.kr", "A+"],
+  ["3", "Y030012", "데이터베이스", "N", "전선", "3", "박다라", "02-000-0003", "ccc@example.kr", "F"],
+  ["4", "M111005", "상상설계 진로1", "7", "전선", "3", "강사", "", "", "P"],
+  ["5", "M020039", "의료 인공지능", "7", "전선", "3", "Sample P Name", "02-000-0004", "ddd@example.ac.kr", ""],
+  ["6", "Y030010", "(r) 자료구조 및 실습", "N", "전필", "3", "최라마", "", "", "N"],
+  ["7", "X990001", "（Ｒ） 옛날 회화 (심화)", "02", "교직", "2", "최라마", "02-000-0005", "eee@example.ac.kr", "B+"],
+];
+{
+  const head = ["No", "과목코드", "교 과 목 명", "분반", "이수", "학점", "담당교수", "연구실전화", "E_MAIL", "성적", "성적이의"];
+  const foot = ["신청학점", "20", "취득학점", "15", "평점평균", "3.5", "※ 성적등급 A+ 4.5 A0 4.0"];
+  const tab = (r: string[]) => r.join("\t");
+  const space = (r: string[]) => r.filter(Boolean).join(" ");
+  const full = NOW_ROWS.map((r) => [...r, "신청"]);
+  const forms: Record<string, string[]> = {
+    탭: [...NOW_TITLE, tab(head), ...full.map(tab)],
+    "탭, 단추 글 없음": [...NOW_TITLE, tab(head), ...NOW_ROWS.map((r) => tab([...r, ""])), tab(foot)],
+    "탭, 머리 줄 없음": [NOW_TITLE[1]!, ...full.map(tab)],
+    띄어쓰기: [...NOW_TITLE, space(head), ...full.map(space)],
+    "띄어쓰기, 단추 글 없음": [...NOW_TITLE, space(head), ...NOW_ROWS.map(space), ...foot],
+    "띄어쓰기, 줄바꿈이 사라짐": [...NOW_TITLE, space(head), full.map(space).join(" ")],
+    "칸마다 줄바꿈": [...NOW_TITLE, ...head, ...full.flat()],
+    "칸마다 줄바꿈, 빈 칸 빠짐": [...NOW_TITLE, ...head, ...full.flat().filter(Boolean), ...foot],
+    "칸마다 줄바꿈, 단추 글 없음": [...NOW_TITLE, ...head, ...NOW_ROWS.flat().filter(Boolean), ...foot],
+    "칸마다 줄바꿈, 머리 줄 없음": [NOW_TITLE[1]!, ...full.flat()],
+    "칸마다 줄바꿈, 사이에 빈 줄": [...NOW_TITLE, ...head, ...full.flat()].flatMap((x) => [x, ""]),
+    "칸마다 줄바꿈, 탭이 섞임": [...NOW_TITLE, ...head.map((x) => `${x}\t`), ...full.flat().map((x) => `\t${x}\t`)],
+    "번호와 코드 뒤에서 줄바꿈": [...NOW_TITLE, tab(head), ...full.flatMap((r) => [tab([...r.slice(0, 2), ""]), tab(r.slice(2))])],
+    "담당교수 뒤에서 줄바꿈": [...NOW_TITLE, tab(head), ...full.flatMap((r) => [tab(r.slice(0, 7)), tab(r.slice(7))])],
+  };
+  const read = (text: string) => parsePaste(text, nowList, 2022);
+  const show = (text: string) => read(text).groups.flatMap((g) => g.rows.map((x) => [termName(g.term), x.course?.name ?? `?${x.draft.name}`, x.course?.credits ?? x.draft.credits, x.draft.category, x.grade ?? "", x.off ?? "담음", x.again ? "재수강" : "", x.own].join("/")));
+  const S = "2026년 2학기";
+  const want = [
+    `${S}/AI로 다가가는 미적분학 2/3/일반선택/A0/담음/재수강/false`,
+    `${S}/기업연계 AI캡스톤디자인/3/전공필수/A+/담음//false`,
+    `${S}/데이터베이스/3/전공선택/F/fail//false`,
+    `${S}/?상상설계 진로1/3/전공선택/P/담음//true`,
+    `${S}/의료 인공지능/3/전공선택//담음//false`,
+    `${S}/자료구조 및 실습/3/전공필수/N/fail/재수강/false`,
+    `${S}/?옛날 회화 (심화)/2//B+/담음/재수강/true`,
+  ];
+  const PRIVATE = /김가나|이나다|박다라|강사|Sample|최라마|000-000|@/;
+  for (const [name, list] of Object.entries(forms))
+    for (const [end, sep] of [["", "\n"], [" (CRLF)", "\r\n"]] as const) {
+      const text = list.join(sep);
+      same(`현학기 표: ${name}${end}`, show(text), want);
+      const clean = tidyPaste(text);
+      check(`현학기 표: ${name}${end}에서 교수와 연락처를 버림`, !PRIVATE.test(clean) && !PRIVATE.test(JSON.stringify(read(text))) && tidyPaste(clean) === clean, clean);
+    }
+  same("현학기 표: 과목이 아닌 줄로 넘기는 것은 제목과 머리 줄뿐", read(forms["칸마다 줄바꿈"]!.join("\n")).ignored.map((x) => x.raw), [NOW_TITLE[0]!, NOW_HEAD]);
+  same("현학기 표: 학기 제목이 없으면 학생이 고름", parsePaste(full.flat().join("\n"), nowList, 2022).groups.map((g) => [g.term, g.rows.length]), [[null, 7]]);
+  same("현학기 표: 교직은 이름이 같아도 고르게 함", rowsOf(read([NOW_TITLE[1]!, ...["1", "Y030012", "데이터베이스", "N", "교직", "3", "박다라", "B0"]].join("\n"))).map((x) => [x.course?.name, x.own, x.draft.kind]), [["데이터베이스", true, null]]);
+  same("현학기 표: 수강철회", rowsOf(read([...NOW_TITLE, ...["1", "Y030012", "데이터베이스", "N", "전선", "3", "박다라", "02-000-0003", "ccc@example.kr", "수강철회"]].join("\n"))).map((x) => x.off), ["drop"]);
+  same("현학기 표: 이름이 칸 안에서 접힘", rowsOf(read([...NOW_TITLE, ...["1", "X990002", "옛날에 있던 아주 긴", "이름의 과목 이야기", "N", "전선", "3", "박다라", "B+"]].join("\n"))).map((x) => [x.draft.name, x.draft.credits, x.grade]), [["옛날에 있던 아주 긴 이름의 과목 이야기", 3, "B+"]]);
+  same("현학기 표: 이수 칸이 비면 학점만", rowsOf(read([...NOW_TITLE, "1 X990002 옛날 이야기 2 N 3 박다라 02-000-0003 ccc@example.kr B+"].join("\n"))).map((x) => [x.draft.name, x.draft.credits, x.draft.kind, x.grade]), [["옛날 이야기 2", 3, null, "B+"]]);
+  same("현학기 표: 이름에 합계나 학기가 들어도 과목", rowsOf(read([...NOW_TITLE, ...["1", "X990003", "도시종합계획론", "N", "전선", "3", "박다라", "B+"], ...["2", "X990004", "1학년 1학기 세미나", "N", "일선", "1", "박다라", "P"]].join("\n"))).map((x) => [x.draft.name, x.draft.credits, x.grade]), [["도시종합계획론", 3, "B+"], ["1학년 1학기 세미나", 1, "P"]]);
+  const bare = [...NOW_TITLE, "3 데이터베이스 N 전선 3 박다라 02-000-0003 ccc@example.kr B+"].join("\n");
+  same("현학기 표: 과목코드 없이 복사한 줄", [show(bare), PRIVATE.test(tidyPaste(bare))], [[`${S}/데이터베이스/3/전공선택/B+/담음//false`], false]);
+  const loose = [...NOW_TITLE, "데이터베이스", "박다라", "02-000-0003", "ccc@example.kr", "연구실 02-000-0003"].join("\n");
+  check("현학기 표: 과목으로 읽지 못한 줄에서도 연락처를 버림", !/박다라|@|000-/.test(tidyPaste(loose)), tidyPaste(loose));
+
+  // 다른 표와 이어 붙인 글
+  const cumulative = [["2025학년도 1학기", "자료구조 3 A0 알고리즘 3 B+"], ["2025학년도 1학기\t\t\t2025학년도 2학기\t\t", "자료구조\t3\tA0\t알고리즘\t3\tB+"]];
+  for (const list of cumulative) same("이어 붙인 글: 앞의 표는 그대로", [tidyPaste([...list, ...forms["탭"]!].join("\n")).startsWith(`${list.join("\n")}\n`), seen(parsePaste([...list, ...forms["탭"]!].join("\n"), courses, 2024)).slice(0, -1)], [true, seen(lines(...list))]);
+  same("현학기 표가 아니면 글을 고치지 않음", [...cumulative.map((l) => l.join("\n")), "2024학년도 1학기\n과목코드\t교과목명\t이수구분\t학점\t성적\nV020002\t자료구조\t전공선택\t3\tA0", "성명\t학생\n옛날 여행 이야기 일선 2 A0"].map((t) => tidyPaste(t) === t), [true, true, true, true]);
+  // 누적 성적 PDF로 만든 표 뒤에 붙여도 현학기 표는 붙여 넣은 표로 읽는다. 현학기 표의 「일교」에는 분야가 적혀 있지 않아 교육과정을 따른다
+  const pdf = sheetText({ terms: [{ year: 2026, term: 1, season: false, rows: [{ kind: "일교", name: "AI로 다가가는 미적분학 2", credits: 3, grade: "D+", area: "자연과학 및 정보기술" }, { kind: "부전선", name: "데이터베이스", credits: 3, grade: "A0" }] }] });
+  const both = parsePaste([pdf, ...forms["칸마다 줄바꿈"]!].join("\n"), nowList, 2022, true);
+  same("이어 붙인 글: 누적 성적표 뒤의 현학기 표", both.groups.map((g) => [termName(g.term), ...g.rows.map((x) => `${x.draft.name} ${x.off ?? "담음"}${x.own ? " 표대로" : ""}`)]), [
+    ["2026년 1학기", "AI로 다가가는 미적분학 2 repeat", "데이터베이스 repeat 표대로"],
+    [S, "AI로 다가가는 미적분학 2 담음", "기업연계 AI캡스톤디자인 담음", "데이터베이스 fail", "상상설계 진로1 담음 표대로", "의료 인공지능 담음", "자료구조 및 실습 fail", "옛날 회화 (심화) 담음 표대로"],
+  ]);
+}
+
+// 27) 이름 앞의 재수강 표시
+{
+  const read = (line: string) => rowsOf(lines("2025학년도 1학기", line)).map((x) => [x.course?.name ?? `?${x.draft.name}`, x.draft.name, x.grade ?? "-", !!x.again]);
+  const mine = ["자료구조", "자료구조", "A0", true];
+  for (const mark of ["(R)", "(r)", "（R）", "（Ｒ）", "[R]", "( R )", "(R) ", "(재수강)"]) same(`재수강 표시 ${JSON.stringify(mark)}`, [read(`${mark}자료구조\t전공선택\t3\tA0`), read(`V020002 ${mark}자료구조 전공선택 3 A0`)], [[mine], [mine]]);
+  same("재수강 표시: 직접 입력 과목의 이름에도 남지 않음", [read("(R)옛날 회화\t일선\t2\tB+"), read("(R) 옛날 회화 일선 2 B+")], Array(2).fill([["?옛날 회화", "옛날 회화", "B+", true]]));
+  same("이름 안과 끝의 괄호는 그대로", [read("옛날 회화(R)\t일선\t2\tB+"), read("옛날 (R) 회화\t일선\t2\tB+"), read("옛날 (R) 회화 일선 2 B+"), read("(기초)옛날 회화\t일선\t2\tB+")], [[["?옛날 회화(R)", "옛날 회화(R)", "B+", false]], [["?옛날 (R) 회화", "옛날 (R) 회화", "B+", false]], [["?옛날 (R) 회화", "옛날 (R) 회화", "B+", false]], [["?(기초)옛날 회화", "(기초)옛날 회화", "B+", false]]]);
+  same("성적 옆의 풀이는 다음 과목의 표시가 아님", rowsOf(lines("2025학년도 1학기", "자료구조 3 F (재) 알고리즘 3 B+")).map((x) => [x.course?.name, x.grade, !!x.again]), [["자료구조", "F", false], ["알고리즘", "B+", false]]);
+  same("한 줄에 과목이 여럿이어도 제 과목에 붙음", rowsOf(lines("2025학년도 1학기", "자료구조 3 A0 (R) 알고리즘 3 B+ (R)운영체제 3 A+")).map((x) => [x.course?.name, x.grade, !!x.again]), [["자료구조", "A0", false], ["알고리즘", "B+", true], ["운영체제", "A+", true]]);
+  same("표시만 있고 이름이 없으면 그대로", [splitAgain("(R)"), splitAgain("(R)3")], [{ name: "(R)", again: false }, { name: "(R)3", again: false }]);
+  const marked = courses.filter((c) => splitAgain(c.name).again || /\([Rr]\)/.test(c.name));
+  same("교육과정에는 재수강 표시로 시작하는 이름이 없음", marked.map((c) => c.name), []);
+  // F를 받고 다시 들은 과목. 표시가 한쪽에만 있어도 같은 과목이다
+  const again = lines("2025학년도 1학기", "자료구조\t전공선택\t3\tF", "알고리즘\t전공선택\t3\tD+", "2025학년도 2학기", "(R)자료구조\t전공선택\t3\tB+", "알고리즘\t전공선택\t3\tA0");
+  same("같은 표의 두 학기에 나온 과목", rowsOf(again).map((x) => [x.draft.name, x.off ?? "담음", !!x.again]), [["자료구조", "fail", false], ["알고리즘", "repeat", false], ["자료구조", "담음", true], ["알고리즘", "담음", true]]);
+}
+
+// 28) 담기: 재수강한 과목은 앞 학기에서 빼고 뒤 학기에 담는다
+{
+  const c = (id: string, name = id, credits = 3): Course => ({ id, name, credits, category: "전공선택", grade: 0, tags: [], ...(id.startsWith("my-") && { source: "own" }) });
+  const all = new Map(["가나", "다라", "마바", "사아"].map((n) => [n, c(n)]));
+  const old = [c("my-old", "옛날 회화", 2), c("gen:x", "이전 트랙 과목")];
+  for (const x of old) all.set(x.id, x);
+  const nameOf = (id: string) => all.get(id)?.name ?? id;
+  const plan = (put: Record<number, string[]>, season: Record<number, string[]> = {}): SemesterPlan[] => Array.from({ length: 8 }, (_, i) => ({ ...emptyTerm(), courseIds: put[i] ?? [], ...(season[i] && { season: { courseIds: season[i]!, free: 0 } }) }));
+  /** 담은 뒤의 자리. 「3: 가나」, 계절학기는 「3+: 가나」 */
+  const after = (plans: SemesterPlan[], entries: PlaceEntry[], current = 6) => {
+    const got = placeAll(plans, entries, nameOf, current);
+    return [got.plans.flatMap((p, i) => [...p.courseIds.map((id) => `${i}: ${id}`), ...(p.season?.courseIds ?? []).map((id) => `${i}+: ${id}`)]), got.added.length, got.gone];
+  };
+  const at = (semester: number, ids: string[], season = false): PlaceEntry => ({ semester, season, courses: ids.map((id) => all.get(id) ?? c(id)) });
+  const base = plan({ 3: ["가나", "다라"], 4: ["마바"] });
+  same("재수강: 2-2에서 빼고 3-2에 담음", after(base, [at(5, ["가나", "사아"])]), [["3: 다라", "4: 마바", "5: 가나", "5: 사아"], 2, []]);
+  check("재수강: 담기 전 계획은 그대로", base[3]!.courseIds.length === 2 && base[5]!.courseIds.length === 0);
+  same("재수강: 학점은 한 번만", placeAll(base, [at(5, ["가나"])], nameOf, 6).plans.flatMap((p) => p.courseIds).filter((id) => id === "가나").length, 1);
+  same("더 앞 학기의 표면 옮기지 않음", after(plan({ 5: ["가나"] }), [at(3, ["가나"])]), [["5: 가나"], 0, []]);
+  same("같은 학기에 있으면 건너뜀", after(plan({ 5: ["가나"] }), [at(5, ["가나"])]), [["5: 가나"], 0, []]);
+  same("아직 듣지 않은 계획에 있으면 옮겨 옴", after(plan({ 7: ["가나"], 6: ["다라"] }), [at(3, ["가나", "다라"])]), [["3: 가나", "3: 다라"], 2, []]);
+  same("앞 학기의 계절학기에서 옮김", after(plan({}, { 2: ["가나"] }), [at(5, ["가나"])]), [["5: 가나"], 1, []]);
+  same("같은 학기 뒤의 계절학기로 옮김", after(plan({ 3: ["가나"] }), [at(3, ["가나"], true)]), [["3+: 가나"], 1, []]);
+  same("계절학기가 더 뒤면 그대로", after(plan({}, { 3: ["가나"] }), [at(3, ["가나"])]), [["3+: 가나"], 0, []]);
+  const own = c("my-new", "옛날  회화", 3);
+  same("직접 입력 과목은 이름으로 견주고 앞의 것을 지움", after(plan({ 3: ["my-old"] }), [{ semester: 5, courses: [own] }]), [["5: my-new"], 1, ["my-old"]]);
+  same("이전 트랙 과목은 옮겨도 목록에 남음", after(plan({ 3: ["gen:x"] }), [at(5, ["gen:x"])]), [["5: gen:x"], 1, []]);
+  same("한 번에 두 학기에 담으면 뒤의 것만", after(plan({}), [at(3, ["가나"]), at(5, ["가나"])]), [["5: 가나"], 1, []]);
+  same("앞 학기 두 곳에 있으면 모두 뺌", after(plan({ 1: ["가나"], 3: ["가나"] }), [at(5, ["가나"])]), [["5: 가나"], 1, []]);
+  same("없는 학기에는 담지 않음", after(plan({}), [at(12, ["가나"])]), [[], 0, []]);
+  same("겹침 판정", [clashOf([], 10, 6), clashOf([spotOf(3)], spotOf(5), 6), clashOf([spotOf(5)], spotOf(3), 6), clashOf([spotOf(5)], spotOf(5), 6), clashOf([spotOf(6)], spotOf(3), 6), clashOf([spotOf(1), spotOf(5)], spotOf(3), 6)], [null, "again", "keep", "keep", "pull", "keep"]);
+}
+
+// 29) 최근 학기가 빈 것을 알림. 22학번이 쉬지 않고 다녀 2027년 1학기에 5학년이 되는 대신 2025년을 쉰 것으로 둔다
+{
+  const now = 2027 * 2;
+  const me: Student = { ...student, studentId: "2291234", entryYear: 2022 };
+  const filled = { courseIds: ["x"], free: 0 };
+  const view = (cells: string, more: Partial<Record<number, Partial<SemesterPlan>>> = {}, current = 6, anchor = { year: 2027, term: 1 as 1 | 2 }, who = me) =>
+    planView({ student: who, byId: new Map(), current, anchor, plans: Array.from({ length: Math.max(8, cells.length) }, (_, i) => ({ ...(cells[i] === "o" ? filled : emptyTerm()), ...more[i] })) });
+  const gaps = (v: ReturnType<typeof view>, f?: (i: number) => boolean) => recentGaps(v, now, f);
+  same("바로 앞 학기만 비면 그 학기", gaps(view("ooooo.")), [5]);
+  same("앞 학기를 포함해 비면 모두", gaps(view("ooo.o.")), [3, 5]);
+  same("바로 앞 학기가 차 있으면 알리지 않음", [gaps(view("oooooo")), gaps(view("ooo.oo"))], [[], []]);
+  same("지난 학기가 통째로 비었으면 따로 알림", gaps(view("......")), []);
+  same("교환학생 학기는 빈 것이 아님", gaps(view("ooooo.", { 5: { away: { kind: "exchange", credits: 0 } } })), []);
+  same("인정 학점만 적은 학기도 빈 것이 아님", gaps(view("ooooo.", { 5: { free: 15 } })), []);
+  same("휴학은 학기 칸이 없음", gaps(view("oooooo", { 6: { rest: { n: 1, kind: "leave" } } })), []);
+  same("편입하기 전 학기는 빈 것이 맞음", gaps(view("o...", {}, 4, { year: 2027, term: 1 }, { ...me, entryYear: 2027 })), []);
+  same("첫 학기에는 지난 학기가 없음", gaps(view("", {}, 0)), []);
+  same("담을 과목까지 세어 봄", [gaps(view("ooooo."), (i) => i <= 5), gaps(view("......"), (i) => i < 5)], [[], [5]]);
+  // 초과학기에 다니면 4-2가 막 끝난 학기다
+  same("초과학기면 4-2", gaps(view("ooooooo..", {}, 7, { year: 2026, term: 2 })), [7]);
+}
+
+// 30) 「성적조회(현학기)」를 저장한 PDF. 칸이 모두 맞을 때만 읽고 아니면 까닭과 할 일을 알린다
+{
+  const rows: NowRow[] = NOW_ROWS.map(([, code, name, section, kind, credits, a, b, d, grade]) => ({ code: code!, name: [name!.replace("（Ｒ） ", "(R)")], section: section!, kind: kind!, credits: Number(credits), grade: grade!, people: [a!.slice(0, 3), b!, d!.slice(0, 7)] }));
+  rows[1]!.name = ["기업연계", "AI캡스톤디자인"];
+  rows[4]!.name = ["의료", "인공지능과", "아주 긴 이야기"];
+  const read = (sheet: GradeSheet) => sheet.terms.map((t) => [`${t.year}-${t.term}${t.season ? " 계절" : ""}`, ...t.rows.map((x) => [x.code, normName(x.name), x.kind, x.credits, x.grade, x.again ? "재수강" : ""].join(" "))]);
+  const want = [["2026-2", ...rows.map((x) => [x.code, normName(splitAgain(x.name.join(" ")).name), x.kind, x.credits, x.grade, splitAgain(x.name.join(" ")).again ? "재수강" : ""].join(" "))]];
+  const why = (bytes: Uint8Array, now?: boolean) => {
+    try {
+      return JSON.stringify(read(readGradePdf(bytes, now)));
+    } catch (e) {
+      return e instanceof PdfError ? e.message : `다른 오류 ${e}`;
+    }
+  };
+  const sheet = readGradePdf(samplePdfNow(NOW_TITLE, rows), true);
+  same("현학기 PDF: 과목이 모두 같음", [sheet.now, read(sheet)], [true, want]);
+  check("현학기 PDF: 교수와 연락처를 읽지 않음", !/김가나|강사|000-|@/.test(JSON.stringify(sheet) + sheetText(sheet)));
+  same("현학기 PDF: 배율과 머리글", [0.7, 1.5].map((scale) => why(samplePdfNow(NOW_TITLE, rows, { scale, url: "https://info.example.ac.kr/now?page=print" }), true)), Array(2).fill(JSON.stringify(want)));
+  same("현학기 PDF: 성적을 못 읽은 과목은 알림", [sheetBlank(sheet).map((x) => normName(x.name)), sheetGaps(sheet).length], [["의료인공지능과아주긴이야기"], 0]);
+  same("현학기 PDF: 붙여 넣은 표와 같게 읽음", rowsOf(parsePaste(sheetText(sheet), nowList, 2022, true)).map((x) => [x.course?.code ?? "", x.off ?? "담음", !!x.again, x.own]), rowsOf(parsePaste([...NOW_TITLE, ...NOW_ROWS.map((r) => r.join("\t"))].join("\n"), nowList, 2022)).map((x) => [x.course?.code ?? "", x.off ?? "담음", !!x.again, x.own]));
+  const PASTE = "「성적조회(현학기)」 화면을 저장한 PDF입니다. 표를 복사해";
+  const unsure: [string, Uint8Array][] = [
+    ["번호가 건너뜀", samplePdfNow(NOW_TITLE, rows, { skip: 3 })],
+    ["학점 칸이 비어 있음", samplePdfNow(NOW_TITLE, rows, { lost: 2 })],
+    ["학기 제목이 없음", samplePdfNow([NOW_TITLE[0]!], rows)],
+    ["학기가 둘", samplePdfNow([...NOW_TITLE, "2026학년도 1학기 수강강좌리스트"], rows)],
+    ["과목이 없음", samplePdfNow(NOW_TITLE, [])],
+    ["이름이 비어 있음", samplePdfNow(NOW_TITLE, [{ ...rows[0]!, name: [""] }, ...rows.slice(1)])],
+    ["성적 칸에 다른 글", samplePdfNow(NOW_TITLE, [{ ...rows[0]!, grade: "미정" }, ...rows.slice(1)])],
+  ];
+  for (const [name, bytes] of unsure) check(`현학기 PDF: ${name}이면 붙여 넣으라고 알림`, why(bytes, true).startsWith(PASTE), why(bytes, true));
+  // 쪽이 잘려도 읽으면 모두 맞고 아니면 붙여 넣으라고 한다
+  const many = Array.from({ length: 9 }, (_, i) => ({ ...rows[i % rows.length]!, code: `X99100${i}` }));
+  const all = why(samplePdfNow(NOW_TITLE, many), true);
+  const cuts = Array.from({ length: 70 }, (_, i) => 100 + i * 3).map((cut) => why(samplePdfNow(NOW_TITLE, many, { cut }), true));
+  check("현학기 PDF: 쪽이 잘리는 자리 70가지에서 틀리게 읽지 않음", cuts.every((x) => x === all || x.startsWith(PASTE)) && cuts.includes(all), cuts.filter((x) => x !== all && !x.startsWith(PASTE)).slice(0, 2));
+  check("현학기 PDF: 시작 화면에서는 누적 성적표를 고르라고 알림", why(samplePdfNow(NOW_TITLE, rows)).includes("여기서는 「성적조회(누적)」"), why(samplePdfNow(NOW_TITLE, rows)));
+  same("누적 PDF: 이름 앞의 재수강 표시를 뗌", readGradePdf(samplePdf("홍길동 (2571234) 전자트랙 2 학년 재학", [{ title: "2025 학년도 1 학기", rows: [{ kind: "전선", name: ["(R)다시 들은 과목"], credits: 3, grade: "A0" }] }])).terms[0]!.rows.map((x) => [x.name, x.again]), [["다시 들은 과목", true]]);
 }
 
 console.log(failed ? `\n실패 ${failed}건` : "\n모두 통과");

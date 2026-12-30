@@ -5,8 +5,10 @@
 // 학점이 적힌 줄을 과목 하나로 본다. 긴 이름은 칸 안에서 여러 줄로 접히는데 칸의 글은 늘 가운데에 놓이므로 접힌 줄들의 한가운데가 학점 줄과 맞게 나눈다.
 // 학기가 많으면 상자가 다음 쪽으로 넘어간다. 넘어간 쪽의 첫 제목 위에 있는 글은 같은 단에서 앞서 열린 학기의 것이라 그 아래에 이어 붙인 뒤 읽는다.
 // 읽지 못한 학기와 과목은 조용히 넘기지 않는다. 학교가 적은 신청학점과 취득학점에 맞춰 보고 다르면 알린다 (sheetGaps).
+// 「성적조회(현학기)」를 저장한 PDF는 학기 하나가 열한 칸짜리 표로 놓인다. 칸이 모두 제자리에 있을 때만 읽고 하나라도 어긋나면 표를 붙여 넣으라고 알린다 (readNow).
 // 이 기기 안에서만 읽는다. 파일을 어디에도 보내지 않는다.
 import { calIndex } from "../state/store";
+import { gradeOf, KIND_WORDS, NOW_HEAD, RE_CODE, SHEET_HEAD, splitAgain } from "./pasteImport";
 import { PdfError, readPdf, type PdfPage } from "./pdfText";
 
 export interface GradeRow {
@@ -19,6 +21,10 @@ export interface GradeRow {
   area?: string;
   /** 「현재 : 제1트랙」처럼 어느 트랙에 세는지 */
   slot?: 1 | 2;
+  /** 이름 앞에 재수강 표시 (R)이 있었는지 */
+  again?: boolean;
+  /** 현학기 표에만 있다 */
+  code?: string;
 }
 export interface GradeTerm {
   year: number;
@@ -40,6 +46,8 @@ export interface GradeSheet {
   earned?: number;
   /** 몇 학기인지 알 수 없는 제목. 그 상자의 과목은 담지 않고 알린다 */
   unread?: string[];
+  /** 「성적조회(현학기)」의 표. 학기가 하나뿐이라 다닌 학기를 알 수 없고 분야와 트랙도 적혀 있지 않다 */
+  now?: boolean;
 }
 
 interface Word {
@@ -177,12 +185,12 @@ function readBox(inside: Word[]): Pick<GradeTerm, "rows" | "applied" | "earned">
   const kinds = deal(body.filter((w) => near(w, kind, 14)), ys);
   const titles = deal(body.filter((w) => w.x > kind.end && w.x < credit.x && !near(w, kind, 14) && !near(w, credit)), ys);
   const list = rows.flatMap((r, i): GradeRow[] => {
-    const name = joined(titles[i]!);
+    const { name, again } = splitAgain(joined(titles[i]!));
     if (!name) return [];
     const note = tight(joined(notes[i]!));
     const area = (/선필교\((.+?)(?:분야)?\)/.exec(note) ?? /^(.+?)분야$/.exec(note))?.[1];
     const slot = /제([12])트랙/.exec(note)?.[1];
-    return [{ kind: tight(joined(kinds[i]!)), name, credits: Number(r.text), grade: tight(joined(grades[i]!)), ...(area && { area }), ...(slot && { slot: Number(slot) as 1 | 2 }) }];
+    return [{ kind: tight(joined(kinds[i]!)), name, credits: Number(r.text), grade: tight(joined(grades[i]!)), ...(again && { again }), ...(area && { area }), ...(slot && { slot: Number(slot) as 1 | 2 }) }];
   });
   return { rows: list, ...sums };
 }
@@ -197,8 +205,73 @@ function trimmed(words: Word[]): Word[] {
   return words.filter((w) => !(dated && w.y - top < 3) && !(paged && low - w.y < 3));
 }
 
-/** PDF를 읽는다. 학기 상자가 하나도 없으면 까닭을 적은 PdfError를 던진다 */
-export function readGradePdf(bytes: Uint8Array): GradeSheet {
+/** 「성적조회(현학기) 및 이의신청」을 저장한 것인지. 메뉴까지 찍힌 누적 성적표에도 이 이름이 있을 수 있어 표의 머리로 가른다 */
+const isNow = (pages: PdfPage[]) => {
+  const texts = pages.map((p) => tight(joinRuns(p, 2).map((w) => w.text).join("")));
+  return texts.some((t) => /과목코드/.test(t) && /분반/.test(t) && /성적이의|담당교수/.test(t)) || (texts.some((t) => /현학기/.test(t)) && !texts.some((t) => /누적/.test(t)));
+};
+const RE_NOW_TERM = /(20\d{2})학년도(?:제)?(1|2|여름|하계|겨울|동계)(?:계절)?(?:학기|수업)/;
+
+/**
+ * 현학기 표를 읽는다. 과목코드가 있는 줄이 과목 하나다. 번호가 1부터 빠짐없이 이어지고 줄마다 이수구분과 학점이 하나씩 있고 이름이 그 줄 가운데에 놓여야 한다.
+ * 하나라도 다르면 null이다. 담당교수와 전화, 이메일 칸은 읽지 않는다
+ */
+function readNow(pages: PdfPage[]): GradeTerm | null {
+  const terms = new Map<string, Pick<GradeTerm, "year" | "term" | "season">>();
+  const rows: GradeRow[] = [];
+  let heads: Record<"code" | "section" | "kind" | "credit" | "grade", Word> | null = null;
+  for (const page of pages) {
+    const words = trimmed(joinRuns(page, 0.7));
+    for (const w of joinRuns(page, 2)) {
+      const m = RE_NOW_TERM.exec(tight(w.text));
+      if (m) terms.set(m[0], { year: Number(m[1]), term: HALF[m[2]!]![0], season: HALF[m[2]!]![1] });
+    }
+    // 머리는 쪽마다 되풀이되기도 한다
+    const code = words.find((w) => tight(w.text) === "과목코드");
+    if (code) {
+      const cell = (re: RegExp) => words.find((w) => Math.abs(w.y - code.y) < 3 && re.test(tight(w.text)));
+      const [section, kind, credit, grade] = [cell(/^분반$/), cell(/^이수(?:구분)?$/), cell(/^학점$/), cell(/^성적$/)];
+      if (!section || !kind || !credit || !grade) return null;
+      heads = { code, section, kind, credit, grade };
+    }
+    const codes = words.filter((w) => RE_CODE.test(tight(w.text)) && (!code || w.y > code.y)).sort((a, b) => a.y - b.y);
+    if (!codes.length) continue;
+    if (!heads) return null;
+    const { section, kind, credit, grade } = heads;
+    if (codes.some((w) => Math.abs(mid(w) - mid(heads!.code)) > 12)) return null;
+    const [top, low] = [codes[0]!.y - FAR, codes[codes.length - 1]!.y + FAR];
+    const body = words.filter((w) => w.y > Math.max(top, code ? code.y + 3 : -Infinity) && w.y < low && !codes.includes(w));
+    /** 그 칸의 글을 과목마다 하나씩. 과목 줄이 아닌 곳에 글이 있거나 둘이면 null이다 */
+    const column = (head: Word, reach: number): (Word | undefined)[] | null => {
+      const mine = body.filter((w) => Math.abs(mid(w) - mid(head)) < reach);
+      const list = codes.map((c) => mine.filter((w) => Math.abs(w.y - c.y) < 2));
+      return list.every((l) => l.length < 2) && list.flat().length === mine.length ? list.map((l) => l[0]) : null;
+    };
+    const [kinds, credits, grades] = [column(kind, 12), column(credit, 10), column(grade, 12)];
+    if (!kinds || !credits || !grades) return null;
+    const names = body.filter((w) => w.x > heads!.code.end && mid(w) < section.x - 4);
+    const titles = deal(names, codes.map((w) => w.y), 1000);
+    for (const [i, c] of codes.entries()) {
+      const no = body.filter((w) => Math.abs(w.y - c.y) < 2 && w.end < c.x);
+      const lines = [...new Set(titles[i]!.map((w) => Math.round(w.y)))].sort((a, b) => a - b);
+      const [k, n, g] = [tight(kinds[i]?.text ?? ""), credits[i]?.text.trim() ?? "", tight(grades[i]?.text ?? "")];
+      if (no.length !== 1 || Number(no[0]!.text) !== rows.length + 1) return null;
+      if (!(KIND_WORDS.has(k) || /^[가-힣]{2,5}$/.test(k)) || !RE_SUM.test(n) || Number(n) > 18 || (g && !gradeOf(g))) return null;
+      if (!lines.length || Math.abs((lines[0]! + lines[lines.length - 1]!) / 2 - c.y) > 3 || lines.some((y, j) => j > 0 && y - lines[j - 1]! > LINE + 3)) return null;
+      const { name, again } = splitAgain(joined(titles[i]!));
+      rows.push({ kind: k, name, credits: Number(n), grade: g, ...(again && { again }), code: tight(c.text) });
+    }
+  }
+  const [term, more] = [...terms.values()];
+  return term && !more && rows.length ? { ...term, rows } : null;
+}
+
+/** 현학기 PDF에서 까닭과 할 일을 알리는 말. 붙여 넣기 칸이 있는 화면(now)과 없는 시작 화면이 다르다 */
+const NOW_ONLY = "「성적조회(현학기)」 화면을 저장한 PDF입니다. 표를 복사해 아래 칸에 붙여 넣으면 담을 수 있습니다.";
+const NOW_LATER = "「성적조회(현학기)」 화면을 저장한 PDF입니다. 여기서는 「성적조회(누적)」을 저장한 PDF를 고르시기 바랍니다. 현학기 과목은 시작한 뒤 지난 학기 담기에서 담습니다.";
+
+/** PDF를 읽는다. 학기 상자가 하나도 없으면 까닭을 적은 PdfError를 던진다. now면 현학기 표 하나짜리 PDF도 읽는다 */
+export function readGradePdf(bytes: Uint8Array, now = false): GradeSheet {
   const terms = new Map<string, GradeTerm>();
   let studentId: string | undefined;
   let dept: string | undefined;
@@ -271,6 +344,11 @@ export function readGradePdf(bytes: Uint8Array): GradeSheet {
   }
   // 신청학점이 0인 학기는 과목이 없는 것이 맞다
   const list = [...terms.values()].filter((t) => t.rows.length || t.applied !== 0).sort((a, b) => orderOf(a) - orderOf(b));
+  if (!list.some((t) => t.rows.length) && isNow(pages)) {
+    const table = now ? readNow(scaled(pages)) : null;
+    if (table) return { studentId, terms: [table], now: true };
+    throw new PdfError(now ? NOW_ONLY : NOW_LATER);
+  }
   if (!list.some((t) => t.rows.length)) throw new PdfError("학기별 성적을 찾지 못했습니다. 종합정보시스템의 「성적조회(누적)」을 PDF로 저장한 파일인지 확인하시기 바랍니다.");
   return { studentId, dept, terms: list, earned, ...(unread.length && { unread }) };
 }
@@ -282,8 +360,8 @@ export const sheetGaps = (sheet: GradeSheet) =>
     return (t.applied !== undefined && t.applied !== read) || !t.rows.length ? [{ ...t, read }] : [];
   });
 
-/** 성적 칸을 읽지 못한 과목. F인지 알 수 없어서 알린다. 취득학점이 아직 없는 학기는 성적이 나오기 전이다 */
-export const sheetBlank = (sheet: GradeSheet) => sheet.terms.flatMap((t) => (t.earned ? t.rows.filter((r) => !r.grade) : []));
+/** 성적 칸을 읽지 못한 과목. F인지 알 수 없어서 알린다. 취득학점이 아직 없는 학기는 성적이 나오기 전이다. 현학기 표에는 취득학점이 없어 모두 본다 */
+export const sheetBlank = (sheet: GradeSheet) => sheet.terms.flatMap((t) => (t.earned || sheet.now ? t.rows.filter((r) => !r.grade) : []));
 
 /** 학기마다의 취득학점을 더해도 맨 위의 취득학점에 못 미치는 만큼. 학기가 통째로 빠졌다는 뜻이다. 재수강으로 앞 성적이 빠지면 더한 값이 더 클 수 있어 모자랄 때만 본다 */
 export const sheetShort = (sheet: GradeSheet) => {
@@ -306,8 +384,11 @@ export const sheetText = (sheet: GradeSheet) =>
     .filter((t) => t.rows.length)
     .flatMap((t) => [
       `${t.year}년 ${t.season ? (t.term === 1 ? "여름학기" : "겨울학기") : `${t.term}학기`}`,
-      "이수구분\t교과목명\t학점\t성적\t분야\t트랙",
-      ...t.rows.map((r) => [r.area ? "선필교" : r.kind, r.name, r.credits, r.grade, r.area ?? "", r.slot ? `제${r.slot}트랙` : ""].join("\t")),
+      sheet.now ? NOW_HEAD : SHEET_HEAD,
+      ...t.rows.map((r) => {
+        const name = `${r.again ? "(R)" : ""}${r.name}`;
+        return (sheet.now ? [r.code, name, r.kind, r.credits, r.grade] : [r.area ? "선필교" : r.kind, name, r.credits, r.grade, r.area ?? "", r.slot ? `제${r.slot}트랙` : ""]).join("\t");
+      }),
       "",
     ])
     .join("\n")
