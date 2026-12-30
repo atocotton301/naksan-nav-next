@@ -286,6 +286,32 @@
   .sem__foot:not(:has(> :not(button):not(.btn))) {
     display: none;
   }
+  /* 트랙 고르기의 후보 줄은 누르면 펼쳐지는 버튼이지만 트랙 이름과 전공기초가 들어 있어서 남긴다 */
+  button.tc-row__hd {
+    display: grid !important;
+    min-height: 0;
+    padding: 6pt 9pt;
+    color: #000;
+  }
+  .tc-row__hd > .i,
+  .tp > .i {
+    display: none;
+  }
+  /* 고른 트랙의 이름도 버튼 안에 있다 */
+  button.tp {
+    display: flex !important;
+    min-height: 0;
+    padding: 0;
+    background: none;
+    color: #000;
+  }
+  .tc-row {
+    break-inside: avoid;
+  }
+  /* 시작 화면의 다닌 학기 칸은 버튼이라 빠진다. 해마다의 빈 줄 대신 아래의 한 줄 요약만 남긴다 */
+  .at__years {
+    display: none;
+  }
   /* 로드맵 비교: 나는 검정, 상대는 회색. 그래프 둘과 학기 상자는 두 줄로 놓고 쪽 사이에서 자르지 않는다 */
   .pr-cmp,
   .pr-row {

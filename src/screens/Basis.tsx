@@ -36,21 +36,23 @@ interface Part {
  * 졸업학점이 어떤 기준으로 이루어지는지. 교양, 전공, 그 밖의 순서로 쌓는다 (이수구분 색과 같은 순서).
  * 「그 밖의 학점」은 졸업학점에서 전공과 교양의 기준을 뺀 값이다. 어느 과목으로 채워도 된다.
  */
-function specParts(spec: RequirementSpec): Part[] {
+export function specParts(spec: RequirementSpec): Part[] {
   const basic = basicSum(spec);
   const area = spec.liberalAreaCredits.min;
   const major = spec.major.total;
+  // 심화전공은 전공이 하나다
+  const second = spec.solo ? 0 : major;
   return [
     { key: "pg", name: "필수교양", value: basic, tone: "pg" },
     { key: "sg", name: "선택필수교양", value: area, tone: "sg" },
-    { key: "m1", name: "제1트랙 전공", value: major, tone: "jp" },
-    { key: "m2", name: "제2트랙 전공", value: major, tone: "jp" },
-    { key: "rest", name: "그 밖의 학점", value: Math.max(0, spec.totalCredits - basic - area - major * 2), tone: "is" },
+    { key: "m1", name: spec.solo ? "전공" : "제1트랙 전공", value: major, tone: "jp" },
+    { key: "m2", name: "제2트랙 전공", value: second, tone: "jp" },
+    { key: "rest", name: "그 밖의 학점", value: Math.max(0, spec.totalCredits - basic - area - major - second), tone: "is" },
   ];
 }
 
 /** 쌓은 가로 막대 하나. 조각마다 모서리를 둥글리고 사이를 띄운다. max보다 짧으면 오른쪽이 빈다. values면 조각 안에 값을 적는다 */
-function SegBar({ parts, max, label, values = false }: { parts: Part[]; max: number; label: string; values?: boolean }) {
+export function SegBar({ parts, max, label, values = false }: { parts: Part[]; max: number; label: string; values?: boolean }) {
   return (
     <span className="bs-bar" role="img" aria-label={label}>
       {parts
@@ -75,17 +77,17 @@ const shortVersion = (version: string) => version.replace("학번", "");
 
 /**
  * 학번별 졸업요건. 학번 묶음마다 졸업학점의 구성을 막대 하나로 그리고 같은 숫자를 표로 둔다. 적용되는 묶음만 진한 색이고 나머지는 옅은 색이다.
- * mine은 적용되는 묶음의 이름(RequirementSpec.version)이다. 시작 화면에서는 학번을 넣으면 그 줄이 표시된다.
+ * mine은 그 학생에게 적용되는 요건이다. 심화전공처럼 학번의 기준과 다르면 그 줄은 학생의 숫자로 그린다.
  * table이 fold면 표를 「표로 보기」로 접어 둔다. compact는 좁은 자리에 놓을 때 준다 (이름을 막대 위로 올리고 표의 머리를 줄인다).
  */
-export function SpecBars({ mine, table = "open", compact = false }: { mine?: string | null; table?: "open" | "fold"; compact?: boolean }) {
-  const max = Math.max(...SPECS.map((s) => s.totalCredits));
-  const mineSpec = SPECS.find((s) => s.version === mine);
-  const legend = specParts(mineSpec ?? SPECS[0]!);
-  const cls = (spec: RequirementSpec, more = "") => `${more} ${spec.version === mine ? "is-mine" : ""}`.trim() || undefined;
+export function SpecBars({ mine, table = "open", compact = false }: { mine?: RequirementSpec | null; table?: "open" | "fold"; compact?: boolean }) {
+  const specs = SPECS.map((s) => (s.version === mine?.version ? mine : s));
+  const max = Math.max(...specs.map((s) => s.totalCredits));
+  const legend = specParts(mine ?? specs[0]!);
+  const cls = (spec: RequirementSpec, more = "") => `${more} ${spec === mine ? "is-mine" : ""}`.trim() || undefined;
   const rows: { label: ReactNode; sub?: boolean; pick: (spec: RequirementSpec) => ReactNode }[] = [
     { label: "졸업학점", pick: (s) => s.totalCredits },
-    { label: "전공 합계 (트랙마다)", pick: (s) => s.major.total },
+    { label: "전공 합계 (트랙마다)", pick: (s) => (s.solo ? `심화 ${s.major.total}` : s.major.total) },
     { label: "전공기초", sub: true, pick: (s) => s.major.basic },
     { label: "전공필수", sub: true, pick: (s) => s.major.required },
     { label: "필수교양", pick: (s) => basicSum(s) },
@@ -101,7 +103,7 @@ export function SpecBars({ mine, table = "open", compact = false }: { mine?: str
         <thead>
           <tr>
             <th scope="col">구분</th>
-            {SPECS.map((s) => (
+            {specs.map((s) => (
               <th key={s.version} scope="col" className={cls(s, "n")}>
                 {compact ? (
                   <span aria-label={s.version}>{shortVersion(s.version)}</span>
@@ -121,7 +123,7 @@ export function SpecBars({ mine, table = "open", compact = false }: { mine?: str
           {rows.map((r, i) => (
             <tr key={i} className={r.sub ? "sub" : undefined}>
               <th scope="row">{r.label}</th>
-              {SPECS.map((s) => (
+              {specs.map((s) => (
                 <td key={s.version} className={cls(s, "n")}>
                   {r.pick(s)}
                 </td>
@@ -140,21 +142,21 @@ export function SpecBars({ mine, table = "open", compact = false }: { mine?: str
           .map((p) => (
             <li key={p.key}>
               <span className={`dot dot--${p.tone}`} />
-              {p.key === "m1" ? "전공 (제1트랙, 제2트랙)" : p.name}
-              {mineSpec && <b>{p.key === "m1" ? `${p.value} + ${p.value}` : p.value}</b>}
+              {p.key !== "m1" ? p.name : mine?.solo ? "전공 (심화전공)" : "전공 (제1트랙, 제2트랙)"}
+              {mine && <b>{p.key === "m1" && !mine.solo ? `${p.value} + ${p.value}` : p.value}</b>}
             </li>
           ))}
       </ul>
       <div className="bs-spec__rows" role="list">
-        {SPECS.map((spec) => {
+        {specs.map((spec) => {
           const parts = specParts(spec);
           const text = `${spec.version} 졸업학점 ${spec.totalCredits}학점. ${parts.map((p) => `${p.name} ${p.value}학점`).join(", ")}.`;
           return (
             <div key={spec.version} role="listitem" className={cls(spec, "bs-spec__row")}>
               <span className="bs-spec__name">
                 {spec.version}
-                {spec.version === mine && <span className="chip-now">적용</span>}
-                {spec.note && <small>세부 요건 조사 중</small>}
+                {spec === mine && <span className="chip-now">적용</span>}
+                {spec.note && <small>교양 요건 다름</small>}
               </span>
               <span className="bs-spec__num">
                 <b>{spec.totalCredits}</b>학점
@@ -207,6 +209,7 @@ function PlanFlow() {
   return (
     <figure className="bs-flow">
       <figcaption>계산 순서</figcaption>
+      <p className="lead">자동 설계가 과목을 정하는 순서입니다. 위에서 아래로 읽습니다.</p>
       <div ref={ref}>
         {width > 0 && (
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={FLOW_TEXT}>
@@ -435,7 +438,7 @@ export function Basis() {
   // 「학기당 학점」을 줄여 설계할 때의 한도. 계산하는 코드(store의 planInput)에서 읽는다. 학생 정보가 없으면 수를 적지 않는다
   const lightCap = useMemo(() => (app ? app.planInput(app.saved.current, { light: true, keepStart: false }).capOf(app.saved.current) : null), [app]);
   const caps = lightCap !== null && lightCap < cap ? `${cap}학점 또는 ${lightCap}학점` : `${cap}학점 또는 그보다 적게`;
-  const offices = app ? [app.student.track1, ...(app.student.track2 ? [app.student.track2] : [])] : [];
+  const offices = app ? [app.student.track1, app.student.track2].flatMap((r) => r ?? []) : [];
 
   const jump = (id: SectionId) => {
     const el = document.getElementById(`bs-${id}`);
@@ -492,7 +495,8 @@ export function Basis() {
         </Section>
 
         <Section id="req" meta={mine ? `적용 기준 ${mine.version}` : undefined}>
-          <SpecBars mine={mine?.version} />
+          <p className="lead">졸업에 필요한 학점을 영역으로 나눈 막대입니다. 입학한 해마다 기준이 달라 학번별로 한 줄씩 있습니다.{mine && " 「적용」이 내 기준입니다."}</p>
+          <SpecBars mine={mine} />
           <div>
             <h3 className="h3">필수교양 그룹</h3>
             <div className="table-wrap">
@@ -543,9 +547,12 @@ export function Basis() {
                   2026-2 「수강신청 안내 및 학업이수가이드」, 종합정보시스템 「개인별 교육과정 이수 현황 조회」. 졸업 안내는 <Out href={OFFICIAL_LINKS.graduation}>한성대학교 홈페이지 「졸업 및 학위」</Out>
                 </>,
               ],
+              ["제1트랙 미정", "학부로 입학한 1학년은 전공 기준을 미정으로 두고 교양과 졸업학점만 계산. 담아 둔 과목은 제1트랙을 정하면 그 트랙의 교육과정으로 다시 계산"],
+              ["심화전공", "학과나 전공으로 입학한 학생은 제2트랙 없이 전공 78학점(전공기초 3, 전공필수 15)으로 계산. 창의융합대학 학과는 전공필수 21. 제2트랙을 선택하면 두 곳에 39학점씩"],
               ["제2트랙", `선택하면 두 트랙에 같은 전공 기준을 각각 적용. 선택 전에는 제2트랙 전공 ${SPECS[0]!.major.total}학점을 미충족으로 계산`],
+              ["없어진 교양필수", "19~23학번이 2023학년도까지 이수한 디자인씽킹, 삶과 꿈, 상상력이노베이터, 글로벌 시민의식, 사회봉사는 학업이수가이드가 정한 선택필수교양 분야의 학점으로 계산. 그 밖의 옛 교양필수는 졸업학점에만 포함"],
               ["선택필수교양 분야", SPECS[0]!.liberalAreas.join(", ")],
-              ["학기당 신청 한도", `한 학기에 ${cap}학점까지 배정. 성적우수나 이월로 늘어난 학기는 학업계획에서 학기마다 한도를 바꿔 계산`],
+              ["학기당 신청 한도", `한 학기에 ${cap}학점까지 배정. 성적우수나 이월로 늘어난 학기는 학업계획에서 학기마다 한도를 바꾸거나 자동 설계에서 학기당 21학점을 선택해 계산. 앱은 성적을 확인하지 않으므로 직전 학기 15학점 이상, 평점 4.0 이상, F 없음은 학기마다 직접 확인`],
               ...SPECS.filter((spec) => spec.note).map((spec): [string, string] => [spec.version, noteOf(spec)]),
               ["계산하지 않는 요건", "비교과 포인트, 트랙별 졸업요건(졸업작품 등)"],
             ]}
@@ -721,7 +728,7 @@ export function Basis() {
               ["두 트랙 교육과정에 이름이 같은 과목은 상호 인정 과목", "상호 인정 과목 목록 자료 없음"],
               ["두 트랙에 모두 있는 과목은 한 트랙에만 인정", "중복 인정 불가 (학사운영팀 2026-09-10 공지)"],
               ["일반선택은 과목을 정하지 않고 자유 선택 학점으로 계산", "졸업학점에 필요한 학점만 알리고 과목은 학생이 선택"],
-              ["휴학을 넣지 않으면 입학년도 1학기부터 한 학기씩 이어짐", "휴학은 학업계획의 「학기 일정」에서 추가. 엇학기는 「내 정보」에서 지금 학기의 실제 연도와 학기를 선택"],
+              ["휴학을 넣지 않으면 입학년도 1학기부터 한 학기씩 이어짐", "이미 쉰 학기는 「내 정보」의 다닌 학기에서 빼고 앞으로의 휴학은 학업계획의 「학기 일정」에서 추가. 한 학기만 쉬면 엇학기로 계산"],
               ["지난 학기의 과목은 개설 학기를 확인하지 않음", "이미 이수한 기록이라 다시 판정하지 않음"],
             ]}
           />
