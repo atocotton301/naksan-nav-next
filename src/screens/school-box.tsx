@@ -24,10 +24,10 @@ export function SchoolBox() {
         <li>
           <span>
             <b>{SYSTEMS.records.name}</b>
-            <small>{record ? [record.gpa !== undefined && `평점 ${record.gpa}`, `${dayText(record.at)} 확인`].filter(Boolean).join(" · ") : "이수 내역"}</small>
+            <small>{record ? [record.gpa !== undefined && `평점 ${record.gpa}`, `${dayText(record.at)} 확인`].filter(Boolean).join(" · ") : "성적 PDF로 지난 학기 담기"}</small>
           </span>
           <Button size="sm" href="#/import">
-            {SCHOOL.records ? "가져오기" : "붙여 넣기"}
+            {SCHOOL.records ? "가져오기" : "담기"}
           </Button>
         </li>
         {REQ.extraPoints > 0 && (

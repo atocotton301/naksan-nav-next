@@ -1,10 +1,13 @@
 // 지난 학기 담기. 성적이나 수강 내역 표를 붙여 넣으면 학기별로 읽은 과목을 보이고 학생이 확인한 것만 담는다.
-// 놓는 순서: 붙여 넣기 → 읽은 과목 확인(줄마다 켜고 끄기, 담을 학기, 못 찾은 과목의 직접 입력) → 담기 완료.
+// 성적 PDF를 고르면 같은 꼴의 표로 바꿔 똑같이 읽는다 (lib/gradePdf).
+// 놓는 순서: PDF 고르기나 붙여 넣기 → 읽은 과목 확인(줄마다 켜고 끄기, 담을 학기, 못 찾은 과목의 직접 입력) → 담기 완료.
 // 읽기는 lib/pasteImport.ts가 한다. 붙여 넣은 글과 성적은 이 기기 안에서만 읽고 저장하지 않는다.
 import "./past-import.css";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { go } from "../App";
 import { normName } from "../data/hansung";
 import { attendedFrom, attendedOf, standingOf } from "../lib/attended";
+import { sheetBlank, sheetGaps, sheetShort, sheetSlots, sheetText, sheetZero, type GradeSheet } from "../lib/gradePdf";
 import {
   CREDITS_MAX,
   defaultTargets,
@@ -23,18 +26,76 @@ import {
 } from "../lib/pasteImport";
 import { trackCount } from "../lib/planView";
 import { getSchool, readRecords, recordsTable, SCHOOL, SYSTEMS, type StudyRecord } from "../lib/schoolLink";
+import { guessTracks, type TrackGuess } from "../lib/sheetTracks";
 import { AWAY_LABEL, idsOf, isFilled, isOwn, seasonName } from "../lib/termPlan";
-import { calIndex, upcomingCalendar, useApp, type App } from "../state/store";
+import { calFrom, calIndex, REGULAR, TRACK_GROUPS, upcomingCalendar, useApp, type App } from "../state/store";
 import type { Course } from "../types";
 import { Icon } from "../ui/icons";
 import { Button, CatTag, countsAs, Notice, Panel, Stat } from "../ui/kit";
 import { pastIsExample, SWAPPED } from "../ui/PastHint";
+import { handSheet, SheetPick } from "../ui/SheetPick";
 import { CourseName } from "../ui/words";
 
 /** 다른 화면(학기 일정)에 다녀와도 붙여 넣은 글이 남게 한다. 저장하지 않으므로 새로 고치면 사라진다 */
-let kept = { who: "", text: "" };
+let kept: {
+  who: string;
+  text: string;
+  /** 성적 PDF에서 읽은 표면 확인할 것 */
+  from?: SheetInfo;
+  /** 열자마자 과목을 찾을지 */
+  run?: boolean;
+} = { who: "", text: "" };
 /** 자료 지우기에서 부른다. 한 기기를 이어 쓰는 다른 학생에게 남기지 않는다 */
-export const dropPaste = () => void (kept = { who: "", text: "" });
+export const dropPaste = () => {
+  kept = { who: "", text: "" };
+  handSheet(null);
+};
+
+/** 성적 PDF를 읽은 결과에서 화면에 알릴 것 */
+interface SheetInfo {
+  /** PDF의 학번이 내 정보와 다르면 그 PDF. 시작 화면으로 넘길 때 쓴다 */
+  other?: GradeSheet;
+  /** 표에 적힌 신청학점과 읽은 학점이 다른 학기 */
+  gaps: string[];
+  /** 몇 학기인지 알 수 없어 담지 못한 상자의 제목 */
+  unread: string[];
+  /** 성적 칸을 읽지 못한 과목 */
+  blank: string[];
+  /** 담지 않는 0학점 과목 */
+  zero: string[];
+  /** 읽은 학기의 취득학점을 더해도 맨 위의 취득학점에 모자라는 만큼 */
+  short: number;
+  /** 모든 학기의 신청학점이 읽은 학점과 같으면 그 합 */
+  matched?: number;
+  /** PDF에 있는 정규 학기. 과목을 못 읽은 학기도 다닌 학기다 */
+  slots: number[];
+  /** 제2트랙으로 센 과목 수 */
+  second: number;
+  /** PDF의 제1트랙, 제2트랙 과목이 어느 트랙의 교육과정에 있는지 */
+  tracks: [TrackGuess | null, TrackGuess | null];
+  /** 읽은 표를 손으로 고쳤는지 */
+  edited?: boolean;
+}
+const sum = (list: number[]) => list.reduce((acc, n) => acc + n, 0);
+const infoOf = (sheet: GradeSheet, studentId: string): SheetInfo => {
+  const gaps = sheetGaps(sheet);
+  const short = sheetShort(sheet);
+  const unread = sheet.unread ?? [];
+  return {
+    ...(sheet.studentId && sheet.studentId !== studentId && { other: sheet }),
+    gaps: gaps.map((t) => `${t.year}년 ${t.season ? seasonName(t.term) : `${t.term}학기`}(${t.applied !== undefined ? `신청 ${t.applied}학점, ` : ""}읽음 ${t.read}학점)`),
+    unread,
+    blank: sheetBlank(sheet).map((r) => r.name),
+    zero: sheetZero(sheet).map((r) => r.name),
+    short: gaps.length || unread.length ? 0 : short,
+    ...(!gaps.length && !unread.length && !short && sheet.terms.every((t) => t.applied !== undefined) && { matched: sum(sheet.terms.map((t) => t.applied!)) }),
+    slots: sheetSlots(sheet),
+    second: sheet.terms.flatMap((t) => t.rows).filter((r) => r.slot === 2).length,
+    tracks: guessTracks(sheet, TRACK_GROUPS.flatMap((g) => g.refs)),
+  };
+};
+/** 시작 화면에서 읽은 성적 PDF를 넘겨받는다. 이 화면이 열리면 바로 과목을 찾는다 */
+export const keepSheet = (who: string, sheet: GradeSheet) => void (kept = { who, text: sheetText(sheet), from: infoOf(sheet, who), run: true });
 
 /** 과목 줄 하나를 어떻게 담을지. 첫 값은 읽은 그대로이고 학생이 고친다 */
 interface Pick {
@@ -102,6 +163,7 @@ export function PastImport() {
   const app = useApp();
   const { saved, courses, byId, plans, current, labelOf, calOf } = app;
   const [text, setText] = useState(() => (kept.who === saved.studentId ? kept.text : ""));
+  const [sheet, setSheet] = useState(() => (kept.who === saved.studentId ? kept.from : undefined));
   const [error, setError] = useState("");
   const [say, setSay] = useState("");
   const [result, setResult] = useState<PasteResult | null>(null);
@@ -117,9 +179,10 @@ export function PastImport() {
   const area = useRef<HTMLTextAreaElement>(null);
   const uid = useId();
 
-  const write = (next: string) => {
-    kept = { who: saved.studentId, text: next };
+  const write = (next: string, from?: SheetInfo) => {
+    kept = { who: saved.studentId, text: next, from };
     setText(next);
+    setSheet(from);
     setError("");
   };
   // 단계가 바뀌면 새로 나온 판의 처음으로 간다. 첫 화면에서는 그대로 둔다
@@ -133,11 +196,16 @@ export function PastImport() {
     box.current?.scrollIntoView({ block: "start" });
   }, [step]);
 
+  const now = calIndex(upcomingCalendar());
   /** 담겨 있는 과목이 어느 학기에 있는지 */
   const placed = useMemo(() => new Map(plans.flatMap((p, i) => idsOf(p).map((id): [string, number] => [normName(byId.get(id)?.name ?? id), i]))), [plans, byId]);
 
-  const find = (source = text) => {
-    const next = parsePaste(source, courses, app.student.entryYear);
+  /** 초과학기에 다니면 4-2가 지금 학기라 그 뒤에 들은 과목은 4-2에 담는다 */
+  const isExtra = ({ term }: PasteGroup) => current === REGULAR - 1 && !!term?.cal && calIndex(term.cal) > calIndex(calOf(current)) && calIndex(term.cal) <= now;
+  const aim = (list: PasteGroup[]) => defaultTargets(list, current, calOf).map((t, i) => (t === TARGET_ASK && isExtra(list[i]!) ? current : t));
+
+  const find = (source = text, official = !!sheet) => {
+    const next = parsePaste(source, courses, app.student.entryYear, official);
     const rows = next.groups.flatMap((g) => g.rows);
     if (rows.length === 0) {
       setError("과목을 찾지 못했습니다. 줄마다 과목코드나 과목 이름이 있어야 합니다.");
@@ -146,17 +214,31 @@ export function PastImport() {
     }
     setResult(next);
     setPicks(Object.fromEntries(rows.map((r) => [r.line, firstPick(r)])));
-    setTargets(defaultTargets(next.groups, current, calOf));
+    setTargets(aim(next.groups));
     setTried(false);
     setSay(`과목 ${rows.length}개를 읽었습니다.`);
+  };
+  // 시작 화면에서 넘어온 성적표는 바로 읽는다
+  useEffect(() => {
+    if (!kept.run || kept.who !== saved.studentId) return;
+    kept = { ...kept, run: false };
+    find(kept.text, !!kept.from);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const readSheet = (got: GradeSheet) => {
+    const table = sheetText(got);
+    write(table, infoOf(got, saved.studentId));
+    setRecord(null);
+    find(table, true);
   };
   /** 성적이 있는 학기에 맞춰 다닌 학기를 고친 뒤 담을 학기를 다시 맞춘다 */
   const [refit, setRefit] = useState(false);
   useEffect(() => {
     if (!refit || !result) return;
     setRefit(false);
-    setTargets(defaultTargets(result.groups, current, calOf));
+    setTargets(aim(result.groups));
     setSay("다닌 학기를 성적표에 맞췄습니다.");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refit, result, current, calOf]);
   /** 학교와 이어져 있으면 이수 내역을 받아 붙여 넣은 표와 똑같이 읽는다 */
   const [busy, setBusy] = useState(false);
@@ -181,13 +263,13 @@ export function PastImport() {
     const next = { gpa: data.gpa, failed: data.failed, admission: data.admission };
     app.setRecord(next);
     setRecord(next);
-    find(table);
+    find(table, false);
   };
   const paste = async () => {
     try {
       const got = await navigator.clipboard.readText();
       if (!got.trim()) throw new Error();
-      write(text.trim() ? `${text.trimEnd()}\n${got}` : got);
+      write(text.trim() ? `${text.trimEnd()}\n${got}` : got, text.trim() && sheet ? { ...sheet, edited: true } : undefined);
       setSay("붙여 넣었습니다.");
     } catch {
       setSay("");
@@ -203,7 +285,8 @@ export function PastImport() {
   const filled = plans.map((_, i) => i).filter((i) => i < Math.max(current, emptied + 1) && isFilled(plans[i]));
   const awayGone = filled.reduce((acc, i) => acc + (plans[i]!.away?.credits ?? 0), 0);
   const missed = (result?.ignored ?? []).filter((x) => x.missed);
-  const skipped = (result?.ignored ?? []).filter((x) => !x.missed);
+  // 성적 PDF로 만든 표에서 넘긴 줄은 앱이 적은 머리 줄뿐이다
+  const skipped = sheet && !sheet.edited ? [] : (result?.ignored ?? []).filter((x) => !x.missed);
   const groups = (result?.groups ?? []).map((group, gi) => {
     const target = targets[gi]!;
     const items = group.rows.map((row): Item => {
@@ -222,11 +305,16 @@ export function PastImport() {
   /** 달력에 맞는 학기가 없는 묶음 */
   const lost = groups.filter((g) => g.target === TARGET_ASK && g.group.term);
   // 표에 적힌 학기만 다닌 것으로 보면 쉰 학기가 나온다. 그대로 고치면 묶음이 모두 제 학기를 찾을 때만 권한다
-  const now = calIndex(upcomingCalendar());
-  const graded = groups.flatMap(({ group: { term } }) => (term?.cal && !term.season ? [calIndex(term.cal)] : []));
+  const graded = [...new Set([...groups.flatMap(({ group: { term } }) => (term?.cal && !term.season ? [calIndex(term.cal)] : [])), ...(sheet?.slots ?? [])])];
   const { entryYear } = app.student;
-  const fitted = lost.length && graded.length ? standingOf(entryYear, attendedFrom(entryYear, graded, now, attendedOf(entryYear, plans, calOf, current, now).base), now) : null;
+  const attended = attendedOf(entryYear, plans, calOf, current, now);
+  /** 다닌 것으로 되어 있는데 성적 PDF에 없는 학기. PDF의 마지막 학기까지만 본다. 교환학생은 성적이 따로 없다 */
+  const idle: number[] = [];
+  if (sheet?.slots.length && !sheet.other && !sheet.edited)
+    for (let s = entryYear * 2; s < Math.max(...sheet.slots); s++) if (!sheet.slots.includes(s) && !attended.off.includes(s) && !plans.some((p, i) => p.away && calIndex(calOf(i)) === s)) idle.push(s);
+  const fitted = (lost.length || idle.length) && graded.length ? standingOf(entryYear, attendedFrom(entryYear, graded, now, attended, true), now) : null;
   const canFit = !!fitted?.save && graded.every((s) => fitted.stepOf(s) !== undefined);
+  const extra = groups.filter((g) => isExtra(g.group) && g.target === current && g.live.length);
   const inOrder = result ? targetsInOrder(result.groups, current) : [];
   const canOrder = groups.every((g, i) => !g.group.term || inOrder[i] !== TARGET_ASK);
   // 넓은 화면에서는 한 해가 한 줄이고 왼쪽이 1학기, 오른쪽이 2학기다. 계절학기는 앞 학기 아래에 쌓는다
@@ -238,8 +326,18 @@ export function PastImport() {
     if (last?.key === key) last.at.push(i);
     else halves.push({ key, second, at: [i] });
   });
+  /** 성적 PDF의 트랙이 내 정보의 트랙과 다른 것 */
+  const offTracks = ([1, 2] as const).flatMap((slot) => {
+    if (!sheet || sheet.other) return [];
+    const guess = sheet.tracks[slot - 1]!;
+    const mine = slot === 1 ? app.student.track1 : app.student.track2;
+    return (guess && guess.ref.track.id !== mine?.track.id) || (slot === 2 && sheet.second > 0 && !mine) ? [{ slot, guess, mine: mine?.track.name }] : [];
+  });
   const kinds = useMemo(() => kindChoices(trackCount(app.student)), [app.student]);
   const kindOf = (key: string) => kinds.flatMap((g) => g.kinds).find((k) => k.key === key)?.kind;
+
+  /** 성적표에는 전공인데 셀 트랙이 없어 일반선택으로 담는 과목. 트랙을 고르면 다시 센다 */
+  const isWaiting = ({ row: { draft }, pick }: Item) => !!draft.category?.startsWith("전공") && draft.kind?.category === "일반선택" && pick.kind === kindKey(draft.kind);
 
   const edit = (line: number, patch: Partial<Pick>) => setPicks((prev) => ({ ...prev, [line]: { ...prev[line]!, ...patch } }));
   /** 같은 과목은 한 번만 담으므로 하나를 켜면 이름이 같은 다른 줄은 꺼진다 */
@@ -263,7 +361,7 @@ export function PastImport() {
               semester: target,
               season: group.term?.season,
               courseIds: list.flatMap((x) => (x.pick.own ? [] : [x.row.course!.id])),
-              own: list.flatMap((x) => (x.pick.own ? [{ name: x.pick.name, credits: x.pick.credits!, ...kindOf(x.pick.kind)! }] : [])),
+              own: list.flatMap((x) => (x.pick.own ? [{ name: x.pick.name, credits: x.pick.credits!, ...kindOf(x.pick.kind)!, waits: isWaiting(x) }] : [])),
             },
           ]
         : [],
@@ -291,6 +389,9 @@ export function PastImport() {
     setResult(null);
     dropPaste();
     setText("");
+    setSheet(undefined);
+    // 이어서 더 담을 때 방금 담은 것을 비우지 않는다
+    setWipe(false);
   }, [job, app]);
 
   const status = (
@@ -335,7 +436,11 @@ export function PastImport() {
         {status}
         {current === 0 && <Notice warn>지금 학기가 {labelOf(0)}이라 지난 학기가 없습니다. 다르면 위의 학기 변경에서 고칩니다.</Notice>}
         <div className="cols cols--7-5 pi-step" ref={box}>
-          <Panel title={SCHOOL.records ? "이수 내역 가져오기" : "성적표 붙여 넣기"} meta="이 기기 안에서만 읽습니다">
+          <Panel title={SCHOOL.records ? "이수 내역 가져오기" : "성적표에서 담기"} meta="이 기기 안에서만 읽습니다">
+            <div className="pi-pdf">
+              <SheetPick variant="btn--pri btn--lg" onRead={readSheet} />
+              <p>종합정보시스템에서 저장한 성적 PDF를 고르면 학기별 과목을 읽습니다. 파일은 이 기기 밖으로 나가지 않습니다.</p>
+            </div>
             {SCHOOL.records && (
               <Button variant="pri" icon="school" disabled={busy} onClick={() => void fetchNow()}>
                 {busy ? "가져오는 중" : `${SYSTEMS.records.name}에서 가져오기`}
@@ -350,7 +455,7 @@ export function PastImport() {
               }}
             >
               <div className="field">
-                <label htmlFor={`${uid}-text`}>복사한 표</label>
+                <label htmlFor={`${uid}-text`}>PDF가 없으면 복사한 표 붙여 넣기</label>
                 <textarea
                   ref={area}
                   id={`${uid}-text`}
@@ -362,7 +467,7 @@ export function PastImport() {
                   value={text}
                   aria-invalid={!!error}
                   aria-describedby={error ? `${uid}-error` : undefined}
-                  onChange={(e) => write(e.target.value)}
+                  onChange={(e) => write(e.target.value, e.target.value.trim() && sheet ? { ...sheet, edited: true } : undefined)}
                 />
               </div>
               {error && (
@@ -409,11 +514,11 @@ export function PastImport() {
               </div>
             </form>
           </Panel>
-          <Panel title="복사하는 곳" level="sub">
+          <Panel title="성적 PDF 저장하는 법" level="sub">
             <ol className="pi-how">
               <li>종합정보시스템의 「성적」에서 「성적조회(누적)」 열기</li>
-              <li>표를 끌어서 복사</li>
-              <li>「복사한 표」 칸에 붙여 넣기</li>
+              <li>브라우저 메뉴의 인쇄에서 「PDF로 저장」</li>
+              <li>「성적 PDF 고르기」에서 저장한 파일 고르기</li>
             </ol>
             <ul className="pi-go">
               <li>
@@ -451,6 +556,7 @@ export function PastImport() {
             <>
               읽은 과목
               {text.startsWith(EXAMPLE) && <span className="badge">예시 표</span>}
+              {sheet && <span className="badge">성적 PDF</span>}
             </>
           }
           aside={
@@ -465,7 +571,81 @@ export function PastImport() {
             <Stat label="고를 곳" value={todo} unit="곳" />
           </div>
           {record && recordText(record) && <p className="text">내 정보에 저장: {recordText(record)}</p>}
-          {lost.length > 0 && (
+          {sheet?.matched !== undefined && !sheet.edited && <p className="text">학기마다 읽은 학점이 학교가 적은 신청학점과 같습니다. 모두 {sheet.matched}학점입니다. F와 N, 재수강 전 기록은 빼고 담습니다.</p>}
+          {!!sheet?.zero.length && !sheet.edited && <p className="text">0학점 과목은 졸업학점에 들어가지 않아 담지 않습니다: {sheet.zero.join(", ")}</p>}
+          {sheet?.other && (
+            <div className="confirm" role="group" aria-label="다른 학번의 성적 PDF">
+              <b>다른 학번의 성적 PDF입니다</b>
+              <p>{saved.demo ? "지금은 예시 학생입니다. 이 PDF로 새로 시작하면 학번과 트랙, 다닌 학기까지 채웁니다." : "그대로 담으면 다른 학생의 과목이 내 이수 현황에 들어갑니다. 내 성적표가 맞으면 학번을 고치고, 다른 학생이면 지금 자료를 지우고 새로 시작합니다."}</p>
+              <div className="confirm__btns">
+                {!saved.demo && (
+                  <Button
+                    size="sm"
+                    variant="pri"
+                    onClick={() => {
+                      handSheet(sheet.other!, "typo");
+                      go("start");
+                    }}
+                  >
+                    내 성적표라 학번 고치기
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant={saved.demo ? "pri" : undefined}
+                  onClick={() => {
+                    handSheet(sheet.other!, "other");
+                    go("start");
+                  }}
+                >
+                  이 PDF로 새로 시작
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    write("");
+                    setResult(null);
+                  }}
+                >
+                  다른 PDF 고르기
+                </Button>
+              </div>
+            </div>
+          )}
+          {!!sheet?.gaps.length && !sheet.edited && <Notice warn>읽은 학점이 신청학점과 다른 학기가 있습니다: {sheet.gaps.join(", ")}. 빠진 과목은 학업계획에서 직접 담습니다.</Notice>}
+          {!!sheet?.unread.length && !sheet.edited && <Notice warn>몇 학기인지 알 수 없어 읽지 못한 묶음이 있습니다: {sheet.unread.join(", ")}. 이 과목은 학업계획에서 직접 담습니다.</Notice>}
+          {!!sheet?.blank.length && !sheet.edited && <Notice warn>성적을 읽지 못한 과목이 있습니다: {sheet.blank.join(", ")}. F면 꺼 둡니다.</Notice>}
+          {!!sheet?.short && !sheet.edited && <Notice warn>읽은 학기의 취득학점이 전체 취득학점보다 {sheet.short}학점 적습니다. PDF에 모든 학기가 있는지 확인하시기 바랍니다.</Notice>}
+          {offTracks.map(({ slot, guess, mine }) => (
+            <Notice key={slot} warn>
+              {guess
+                ? `성적 PDF의 제${slot}트랙 과목 ${guess.of}개 가운데 ${guess.hit}개가 ${guess.ref.track.name} 교육과정에 있습니다. ${mine ? `내 정보의 제${slot}트랙은 ${mine}입니다.` : `내 정보에 제${slot}트랙이 없어 일반선택으로 읽었습니다.`} `
+                : `제2트랙 과목 ${sheet!.second}개가 있는데 제2트랙을 고르지 않아 일반선택으로 읽었습니다. `}
+              <a href="#/me">내 정보에서 트랙</a>을 고친 뒤 다시 읽습니다.
+            </Notice>
+          ))}
+          {extra.length > 0 && !idle.length && !sheet?.other && <Notice>초과학기에 들은 {extra.map((g) => termName(g.group.term!)).join(", ")} 과목은 {labelOf(current)}에 담습니다. {labelOf(current)}는 지금 학기라 학업 현황에는 수강 중으로 나옵니다.</Notice>}
+          {idle.length > 0 && !(lost.length > 0 && canFit) && (
+            <div className="confirm" role="group" aria-label="성적 PDF에 없는 학기">
+              <b>성적 PDF에 없는 학기 {idle.length}개</b>
+              <p>{idle.map((s) => termName({ cal: calFrom(s), season: false })).join(", ")}가 다닌 학기로 되어 있습니다. 휴학했으면 휴학으로 바꿉니다.</p>
+              {canFit && (
+                <div className="confirm__btns">
+                  <Button
+                    size="sm"
+                    variant="pri"
+                    onClick={() => {
+                      app.setAttended(fitted!.save!);
+                      setRefit(true);
+                    }}
+                  >
+                    휴학으로 바꾸기
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+          {lost.length > 0 && !sheet?.other && (
             <div className="confirm" role="group" aria-label="학기 맞추기">
               <b>맞는 학기가 없는 묶음 {lost.length}개</b>
               <p>{canFit ? "성적이 없는 학기를 휴학으로 바꾸면 모두 맞습니다." : "휴학한 학기를 빼면 맞습니다. 여기서 바로 골라도 됩니다."}</p>

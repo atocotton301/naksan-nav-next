@@ -248,6 +248,7 @@ interface Columns {
   /** 이 묶음이 시작하는 칸. 두 단 표가 아니면 0 */
   from: number;
   size: number;
+  kind: number;
   name: number;
   credits: number;
   grade: number;
@@ -264,6 +265,7 @@ function readHeader(raw: string): Columns[] | null {
     return {
       from,
       size: cells.length,
+      kind: at(/^이수구분$/),
       name: at(/^(?:교과목명?|과목명?|강좌명)$/),
       credits: at(/^(?:신청|이수|취득)?학점$/),
       grade: at(/^(?:취득)?(?:성적|등급)$/),
@@ -404,6 +406,15 @@ interface Read {
   code?: string;
   grade?: string;
   guess: ("name" | "credits")[];
+}
+
+/** 성적 PDF에서 만든 표의 과목 줄. 칸마다 무엇인지 정해져 있어서 짐작하지 않고 그 칸만 읽는다 */
+function readExact(raw: string, cols: Columns): Read & { kind: string } {
+  const cells = cellsOf(raw);
+  const kind = cells[cols.kind] ?? "";
+  const rest = cells.slice(cols.name + 1);
+  const slot = rest.map((c) => /^제([12])트랙$/.exec(c)?.[1]).find(Boolean);
+  return { kind, name: cells[cols.name]!, credits: asCredits(cells[cols.credits]), category: KIND_WORDS.get(normName(kind)) ?? null, area: rest.map(areaOf).find(Boolean), ...(slot && { slot: Number(slot) as 1 | 2 }), grade: gradeOf(cells[cols.grade] ?? ""), guess: [] };
 }
 
 function readLine(raw: string, tokens: string[], cols: Columns | null): Read {
@@ -622,6 +633,16 @@ export function parsePaste(text: string, courses: Course[], entryYear = 0, offic
     const raw = source.replace(/^ +| +$/g, "");
     if (!raw.trim()) return;
     const line = i + 1;
+    // 성적 PDF로 만든 표의 과목 줄은 이름에 학기나 「합계」 같은 글자가 있어도 과목이다
+    const table = official && term && blocks.length === 1 && blocks[0]!.kind >= 0 ? blocks[0]! : null;
+    if (table && isExact(raw, table)) {
+      const at = orderOf(term);
+      const group = groups.get(at) ?? { term, rows: [] };
+      groups.set(at, group);
+      idle = [];
+      group.rows.push(readRow(line, raw, raw, tokensOf(raw), table, byCell(cellsOf(raw)[table.name]!, index), index, term!.cal?.year, true));
+      return;
+    }
     // 학기만 적힌 줄. 앞뒤의 괄호와 글머리 기호는 떼고 본다
     const bare = raw.replace(/^[^0-9가-힣]+|[^0-9가-힣]+$/g, "");
     if (RE_YEAR.test(bare)) {
@@ -710,8 +731,17 @@ export function parsePaste(text: string, courses: Course[], entryYear = 0, offic
   return { groups: ordered, ignored };
 }
 
-function readRow(line: number, raw: string, rest: string, tokens: string[], cols: Columns | null, found: Found | null, index: Index, year?: number): PasteRow {
-  const read = { ...readLine(rest, tokens, cols), ...(year && { year }) };
+/** 머리 줄과 칸 수가 같고 이름과 학점 칸이 채워진 줄인지 */
+const isExact = (raw: string, cols: Columns) => {
+  const cells = raw.includes("\t") ? cellsOf(raw) : [];
+  return cells.length === cols.size && !!cells[cols.name] && /^\d{1,3}(\.\d+)?$/.test(cells[cols.credits] ?? "");
+};
+
+/** exact는 성적 PDF에서 만든 표의 줄인지다 (isExact) */
+function readRow(line: number, raw: string, rest: string, tokens: string[], cols: Columns | null, found: Found | null, index: Index, year?: number, exact = false): PasteRow {
+  const read = { ...(exact ? readExact(raw, cols!) : readLine(rest, tokens, cols)), ...(year && { year }) };
+  // 부전공이나 교직처럼 앱이 모르는 구분이 적혀 있으면 이름이 같아도 내 트랙의 전공으로 세지 않고 학생이 고르게 한다
+  const strange = "kind" in read && !!read.kind && !read.category;
   // 트랙마다 이수구분이 다른 과목은 줄에 적힌 이수구분과 같은 쪽을 고른다
   const same = found?.list.filter((c) => c.category === read.category) ?? [];
   const hit = found && (same.find((c) => c.trackSlot === read.slot) ?? same[0] ?? found.list[0]!);
@@ -728,7 +758,7 @@ function readRow(line: number, raw: string, rest: string, tokens: string[], cols
   const credits = read.guess.includes("credits") ? null : read.credits;
   // 개설 자료가 없어 채워 둔 예시 과목은 학점과 이수구분이 지어낸 값이다. 이름만 믿고 직접 입력으로 담는다
   if (hit.source === "sample") {
-    const kind = read.category && read.category !== hit.category ? settled.kind : own;
+    const kind = strange || (read.category && (index.official || read.category !== hit.category)) ? settled.kind : own;
     const guess: Draft["guess"] = [...(credits ? [] : (["credits"] as const)), ...(!kind || (read.category && settled.sure) ? [] : (["kind"] as const))];
     return { ...base, course: null, draft: { name: hit.name, credits: credits ?? hit.credits, kind, category: read.category, guess }, differs: [], own: true };
   }
@@ -736,7 +766,7 @@ function readRow(line: number, raw: string, rest: string, tokens: string[], cols
   // 성적표에는 어느 트랙과 어느 분야로 세었는지까지 적혀 있다
   if (index.official && !differs.includes("category") && ((read.slot && hit.trackSlot && read.slot !== hit.trackSlot) || (read.area && hit.group !== read.area))) differs.push("place");
   // 트랙은 그대로 두고 이수구분만 줄을 따른다 (전공필수 ↔ 전공선택)
-  const kind = differs.includes("place")
+  const kind = strange || differs.includes("place")
     ? settled.kind
     : !differs.includes("category")
       ? own
@@ -749,7 +779,7 @@ function readRow(line: number, raw: string, rest: string, tokens: string[], cols
     how: found!.how,
     draft: { name: found!.how === "level" ? found!.name! : hit.name, credits: credits ?? hit.credits, kind, category: read.category, guess: index.official && kind === settled.kind && !settled.sure ? ["kind"] : [] },
     differs,
-    own: differs.includes("credits") || (index.official && differs.length > 0 && !!kind),
+    own: strange || differs.includes("credits") || (index.official && differs.length > 0),
   };
 }
 

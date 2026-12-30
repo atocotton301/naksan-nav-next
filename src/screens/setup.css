@@ -194,6 +194,19 @@
 .su-v [aria-invalid="true"] {
   border-color: var(--red);
 }
+/* 학번 칸과 성적 PDF 단추를 한 줄에 */
+.su-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.su-line > .su-id {
+  flex: 1 1 160px;
+  width: auto;
+  min-width: 0;
+  max-width: 220px;
+}
 /* 관심 분야 고르기: 공용 .tags 위에 맨 윗줄만 뗀다 */
 .su-tags .tags__group:first-child {
   padding-top: 0;
@@ -208,7 +221,26 @@
 .su-wait {
   color: var(--ink-2);
 }
+.su-read {
+  padding: 11px 14px;
+  border-radius: var(--r-ctl);
+  background: var(--soft);
+}
+.su-read b {
+  font-weight: 700;
+}
 .su-sure {
+  justify-self: start;
+}
+.su-whose {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.su-whose > b {
+  font-weight: 700;
+}
+.su-whose > .seg {
   justify-self: start;
 }
 .su-swap {
@@ -317,6 +349,10 @@
     align-items: baseline;
     flex-wrap: wrap;
     gap: 0 8px;
+  }
+  .su-line > .su-id {
+    flex-basis: 100%;
+    max-width: none;
   }
 }
 

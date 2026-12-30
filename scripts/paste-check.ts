@@ -4,13 +4,17 @@ import { buildCatalog, majorCourses, sharedTrack2Courses } from "../src/data/cur
 import { normName } from "../src/data/hansung";
 import { COLLEGES } from "../src/data/majors";
 import { entryOf, FREE_ENTRY_ID } from "../src/data/entries";
-import { attendedOf, lastWent, standingOf, withAttended } from "../src/lib/attended";
+import { attendedFrom, attendedOf, lastWent, standingOf, withAttended } from "../src/lib/attended";
+import { readGradePdf, sheetBlank, sheetGaps, sheetShort, sheetSlots, sheetText, sheetZero, type GradeSheet } from "../src/lib/gradePdf";
 import { defaultTargets, groupName, kindChoices, kindKey, parsePaste, TARGET_ASK, targetsInOrder, termName, type PasteResult } from "../src/lib/pasteImport";
+import { PdfError } from "../src/lib/pdfText";
 import { planView } from "../src/lib/planView";
 import { applyRequirementVersion, evaluate } from "../src/lib/requirements";
+import { guessTrack, guessTracks } from "../src/lib/sheetTracks";
 import { emptyTerm, type SemesterPlan } from "../src/lib/termPlan";
-import { relabelAll } from "../src/lib/trackSwitch";
+import { relabelAll, relabelTaken } from "../src/lib/trackSwitch";
 import type { Course, Student, TrackRef } from "../src/types";
+import { samplePdf, type SampleRow, type SampleTerm } from "./pdf-sample";
 
 const refs: TrackRef[] = COLLEGES.flatMap((c) => c.units.flatMap((u) => u.tracks.filter((t) => !t.disabled).map((track) => ({ college: c.name, unit: u.name, track }))));
 const ref = (name: string) => refs.find((r) => r.track.name === name)!;
@@ -406,6 +410,149 @@ const TWO = `${S1} 또는 ${S2}`;
       }
   check(`학번과 트랙을 ${tried}가지로 고쳐도 과목과 학점이 남음`, lost.length === 0, lost.slice(0, 8));
   applyRequirementVersion(2024);
+}
+
+// 23) 성적 PDF에서 읽은 표. 과목과 성적은 지어낸 것이다. 22학번이 2022~2023년을 다니고 2024~2025년을 쉰 뒤 돌아왔다
+{
+  const r = (kind: string, name: string, credits: number, grade: string, more: { area?: string; slot?: 1 | 2 } = {}) => ({ kind, name, credits, grade, ...more });
+  const sheet: GradeSheet = {
+    studentId: "2271234",
+    dept: "빅데이터트랙",
+    terms: [
+      { year: 2022, term: 1, season: false, applied: 9, rows: [r("교필", "사고와표현(읽기와 쓰기)", 2, "A0"), r("교필", "디자인 씽킹", 3, "B+"), r("전기", "컴퓨터프로그래밍", 3, "B+", { slot: 1 }), r("교필", "사회봉사Ⅰ", 1, "N")] },
+      { year: 2022, term: 2, season: false, applied: 6, rows: [r("전필", "자료구조", 3, "F", { slot: 1 }), r("교필", "세계화와 세계시민", 3, "A0")] },
+      { year: 2022, term: 2, season: true, applied: 3, rows: [r("일교", "옛날 여행 이야기", 3, "A0", { area: "인문학" })] },
+      { year: 2023, term: 1, season: false, applied: 9, rows: [r("전필", "자료구조", 3, "B0", { slot: 1 }), r("전선", "웹프로그래밍", 3, "A0", { slot: 1 }), r("전선", "옛날 지능 개론", 3, "A0", { slot: 2 })] },
+      { year: 2023, term: 2, season: false, applied: 6, rows: [r("전선", "데이터마이닝", 3, "A0", { slot: 1 })] },
+      { year: 2026, term: 1, season: false, applied: 3, rows: [r("교필", "옛 교양필수", 3, "P")] },
+    ],
+  };
+  const me: Student = { ...student, studentId: "2271234", entryYear: 2022 };
+  applyRequirementVersion(me);
+  const list: Course[] = [...buildCatalog(me).courses, ...sharedTrack2Courses(me)];
+  const got = parsePaste(sheetText(sheet), list, 2022, true);
+  same("PDF: 학기가 모두 나뉨", terms(got), ["2022년 1학기", "2022년 2학기", "2022년 겨울학기", "2023년 1학기", "2023년 2학기", "2026년 1학기"]);
+  same("PDF: 줄 수가 같음", rowsOf(got).length, sheet.terms.flatMap((t) => t.rows).length);
+  const kindOf = (name: string) => rowsOf(got).filter((x) => normName(x.draft.name) === normName(name)).map((x) => (x.off ? x.off : x.draft.kind ? kindKey(x.draft.kind) : "?"));
+  same("PDF: N과 F는 담지 않음", [kindOf("사회봉사Ⅰ"), kindOf("자료구조")[0]], [["fail"], "fail"]);
+  same("PDF: 재수강한 과목은 표에 적힌 전공필수로 셈", kindOf("자료구조")[1], kindKey({ category: "전공필수", trackSlot: 1 }));
+  same("PDF: 표의 트랙이 교육과정과 다르면 표를 따름", kindOf("웹프로그래밍"), [kindKey({ category: "전공선택", trackSlot: 1 })]);
+  same("PDF: 교육과정에 없는 전공은 적힌 트랙으로", kindOf("옛날 지능 개론"), [kindKey({ category: "전공선택", trackSlot: 2 })]);
+  same("PDF: 분야가 적힌 일반교양은 선택필수교양", kindOf("옛날 여행 이야기"), [kindKey({ category: "선택필수교양", group: "인문학적 상상력" })]);
+  same("PDF: 없어진 교양필수는 인정 분야로", [kindOf("디자인 씽킹"), kindOf("세계화와 세계시민")], [[kindKey({ category: "선택필수교양", group: "융합적 상상력" })], [kindKey({ category: "선택필수교양", group: "사회과학적 상상력" })]]);
+  same("PDF: 모르는 교양필수는 졸업학점에만", kindOf("옛 교양필수"), [kindKey({ category: "필수교양" })]);
+  same("PDF: 학점 합이 다른 학기만 알림", sheetGaps(sheet).map((t) => [t.year, t.term, t.read, t.applied]), [[2023, 2, 3, 6]]);
+  const oneList = buildCatalog({ ...me, track2: undefined }).courses;
+  same("PDF: 제2트랙을 고르지 않았으면 그 과목은 일반선택", rowsOf(parsePaste(sheetText(sheet), oneList, 2022, true)).filter((x) => x.draft.name === "옛날 지능 개론").map((x) => x.draft.kind && kindKey(x.draft.kind)), [kindKey({ category: "일반선택" })]);
+  // 성적이 없는 2024~2025년 네 학기를 쉰 것으로 보고 2027년 1학기는 4-1이 된다
+  const now = 2027 * 2;
+  const st = standingOf(2022, attendedFrom(2022, sheetSlots(sheet), now), now);
+  same("PDF: 쉰 학기와 지금 학기", [st.rested, st.step, st.save?.rests], [4, 6, { 4: 4 }]);
+  const plans = withAttended(Array.from({ length: 8 }, emptyTerm), st.save!);
+  const view = planView({ student: me, byId: new Map(list.map((c) => [c.id, c])), plans, current: st.save!.current, anchor: st.save!.anchor });
+  same("PDF: 학기마다 제자리에 담김", defaultTargets(got.groups, st.save!.current, view.calOf).filter((_, i) => i !== 2), [0, 1, 2, 3, 4]);
+  applyRequirementVersion(2024);
+}
+
+// 24) 성적 PDF 파일 읽기. 지어낸 성적으로 만든 PDF를 읽어 넣은 것과 한 줄씩 맞춘다 (scripts/pdf-sample.ts)
+{
+  const t1 = ["현재 : 제1트랙"];
+  const row = (kind: string, name: string | string[], credits: number, grade: string, note?: string[]): SampleRow => ({ kind, name: [name].flat(), credits, grade, note });
+  const list: SampleTerm[] = [
+    { title: "2026 학년도 1 학기", rows: Array.from({ length: 7 }, (_, i) => row("전선", `마지막 학기 과목 ${"가나다라마바사"[i]}`, 3, "A0", i % 2 ? t1 : ["현재 : 제2트랙", "제1트랙변경시(전선)"])) },
+    { title: "2025 학년도 2 학기", rows: [row("일선", "현장실습(심화)", 12, "P"), row("전필", ["세 줄로 접힌 아주", "긴 이름의 과목과", "그 이야기"], 3, "B+", t1), row("전선", "3D 모델링", 3, "C+", t1)] },
+    { title: "2025 학년도 여름학기", rows: [row("일교", "1인 미디어와 융합콘텐츠", 3, "B0")] },
+    { title: "2025 학년도 1 학기", rows: [row("전기", "전기전자회로실험", 3, "B+", t1), row("전기", "전기회로", 3, "F", t1), row("일교", "일교차와 날씨", 2, "A+"), row("부전선", "부전공 과목", 3, "A0"), row("선필교", ["4차 산업혁명시대 메이커의", "이해와 기초"], 3, "A0", ["선필교(자연과학 및", "정보기술 분야)"])] },
+  ];
+  const want = list.map((t) => t.rows.map((x) => `${x.kind} ${normName(x.name.join(""))} ${x.credits} ${x.grade}`)).reverse();
+  const read = (sheet: GradeSheet) => sheet.terms.map((t) => t.rows.map((x) => `${x.kind} ${normName(x.name)} ${x.credits} ${x.grade}`));
+  const me = "홍길동 (2571234) 전자트랙 2 학년 재학";
+  const sheet = readGradePdf(samplePdf(me, list));
+  same("PDF 파일: 학번과 학과", [sheet.studentId, sheet.dept], ["2571234", "전자트랙"]);
+  same("PDF 파일: 과목이 모두 같음", read(sheet), want);
+  same("PDF 파일: 분야와 트랙", sheet.terms[0]!.rows.map((x) => x.area ?? x.slot ?? ""), [1, 1, "", "", "자연과학및정보기술"]);
+  same("PDF 파일: 변경시 트랙이 아니라 현재 트랙", sheet.terms[3]!.rows.map((x) => x.slot), [2, 1, 2, 1, 2, 1, 2]);
+  same("PDF 파일: 학점이 맞으면 알리지 않음", [sheetGaps(sheet).length, sheetShort(sheet)], [0, 0]);
+  // 쪽이 어디에서 잘려도 같아야 한다
+  const cuts = Array.from({ length: 60 }, (_, i) => 150 + i * 4).filter((cut) => JSON.stringify(read(readGradePdf(samplePdf(me, list, { cut })))) !== JSON.stringify(want));
+  same("PDF 파일: 쪽이 잘리는 자리 60가지", cuts, []);
+  same("PDF 파일: 배율 네 가지", [0.6, 0.8, 1.4, 2].filter((scale) => JSON.stringify(read(readGradePdf(samplePdf(me, list, { scale })))) !== JSON.stringify(want)), []);
+  // 브라우저가 쪽마다 적은 머리글과 바닥글이 표보다 글자가 많아도 자리를 잃지 않는다. 학기 수가 홀수면 왼쪽 단만, 짝수면 두 단이 넘어간다
+  const url = "https://info.example.ac.kr/servlet/s_jik.jik_0900_s_list?year=2026&term=1&page=print";
+  for (const [name, part] of [["홀수", list.slice(1)], ["짝수", list]] as const) {
+    const full = part.map((t, k) => (k === part.length - 1 ? { ...t, rows: [...t.rows, row("전선", "맨 끝의 과목", 3, "F", ["현재 : 제2트랙"])] } : t));
+    const all = read(readGradePdf(samplePdf(me, full)));
+    const lost = Array.from({ length: 80 }, (_, i) => 150 + i * 3).filter((cut) => JSON.stringify(read(readGradePdf(samplePdf(me, full, { cut, url })))) !== JSON.stringify(all));
+    same(`PDF 파일: 머리글이 있는 쪽이 잘리는 자리 80가지 (학기 ${name})`, lost, []);
+  }
+  // 몇 학기인지 모르는 상자는 옆 학기에 섞지 않고 알린다
+  const odd = readGradePdf(samplePdf(me, [list[0]!, list[1]!, { title: "2025 학년도 계절학기(여름)", rows: [row("일교", "여름에 들은 과목", 3, "A0")] }, { title: "2025 학년도 상상더학기", rows: [row("일교", "모르는 학기의 과목", 3, "A0")] }, list[3]!]));
+  same("PDF 파일: 모르는 학기 제목은 알림", [odd.unread, odd.terms.map((t) => `${t.year}-${t.term}${t.season ? " 계절" : ""} ${t.rows.length}`), sheetGaps(odd).length], [["2025 학년도 상상더학기"], ["2025-1 5", "2025-1 계절 1", "2025-2 3", "2026-1 7"], 0]);
+  // 소수 학점은 옆 과목에 섞이지 않고 학점만 고르게 한다. 0학점과 성적을 못 읽은 과목은 이름을 알린다
+  const part = readGradePdf(samplePdf(me, [{ title: "2025 학년도 1 학기", rows: [row("전선", "보통 과목 하나", 3, "A0", t1), row("일교", "한 학점 반", 1.5, "P"), row("교필", "영 학점 과목", 0, "P"), row("전선", "보통 과목 둘", 3, "", t1)] }]));
+  same("PDF 파일: 소수 학점과 0학점", read(part), [["전선 보통과목하나 3 A0", "일교 한학점반 1.5 P", "교필 영학점과목 0 P", "전선 보통과목둘 3 "]]);
+  same("PDF 파일: 0학점과 빈 성적은 따로 알림", [sheetZero(part).map((x) => x.name), sheetBlank(part).map((x) => x.name), sheetGaps(part).length], [["영 학점 과목"], ["보통 과목 둘"], 0]);
+  same("PDF 파일: 소수 학점은 학생이 고름", rowsOf(parsePaste(sheetText(part), courses, 2024, true)).map((x) => [x.draft.name, x.draft.credits]), [["보통 과목 하나", 3], ["한 학점 반", null], ["보통 과목 둘", 3]]);
+
+  // 과목을 읽지 못한 학기는 휴학으로 넘기지 않고 알린다
+  const hollow = readGradePdf(samplePdf(me, [list[0]!, { title: "2025 학년도 2 학기", rows: [], applied: 18 }, { title: "2024 학년도 2 학기", rows: [], applied: 0 }]));
+  same("PDF 파일: 못 읽은 학기는 알리고 다닌 학기로 둠", [sheetGaps(hollow).map((t) => [t.year, t.term, t.read, t.applied]), sheetSlots(hollow)], [[[2025, 2, 0, 18]], [2025 * 2 + 1, 2026 * 2]]);
+  const why = (bytes: Uint8Array) => {
+    try {
+      readGradePdf(bytes);
+      return "읽음";
+    } catch (e) {
+      return e instanceof PdfError ? e.message : `다른 오류 ${e}`;
+    }
+  };
+  check("PDF 파일: 다른 PDF는 까닭을 알림", why(samplePdf(me, [])).startsWith("학기별 성적을 찾지 못했습니다"), why(samplePdf(me, [])));
+  check("PDF 파일: PDF가 아니면 까닭을 알림", why(new TextEncoder().encode("성적표입니다")) === "PDF 파일이 아닙니다.", why(new TextEncoder().encode("성적표입니다")));
+
+  // 트랙 짐작: 두 트랙의 전공 과목을 섞어 넣으면 그 두 트랙이 나온다
+  const wrong: string[] = [];
+  let tried = 0;
+  const real = refs.filter((x) => majorCourses(x, 1).filter((c) => c.source !== "sample").length >= 12);
+  for (const [i, a] of real.entries()) {
+    const b = real[(i + 1) % real.length]!;
+    const rows = ([1, 2] as const).flatMap((slot) => majorCourses(slot === 1 ? a : b, slot).filter((c) => c.source !== "sample").slice(0, 10).map((c) => ({ kind: "전선", name: c.name, credits: c.credits, grade: "A0", slot })));
+    const made: GradeSheet = { terms: [{ year: 2025, term: 1, season: false, rows }] };
+    tried += 1;
+    for (const [slot, x] of [[1, a], [2, b]] as const) {
+      const guess = guessTrack(made, slot, refs);
+      if (guess && guess.ref.track.id !== x.track.id) wrong.push(`${x.track.name} → ${guess.ref.track.name} ${guess.hit}/${guess.of}`);
+    }
+  }
+  same(`트랙 짐작 ${tried}가지에 틀린 트랙 없음`, wrong, []);
+  // 두 트랙의 과목이 한 곳에 모이면 지금은 없어진 트랙이라 답하지 않는다
+  const merged = majorCourses(ref("AI응용학과"), 1).filter((c) => c.source !== "sample").slice(0, 10);
+  same("두 짐작이 같은 트랙이면 답하지 않음", guessTracks({ terms: [{ year: 2025, term: 1, season: false, rows: merged.map((c, i) => ({ kind: "전선", name: c.name, credits: 3, grade: "A0", slot: i % 2 ? 2 : 1 })) }] }, refs), [null, null]);
+  same("트랙 과목이 하나뿐이면 짐작하지 않음", guessTrack({ terms: [{ year: 2025, term: 1, season: false, rows: [{ kind: "전선", name: "자료구조", credits: 3, grade: "A0", slot: 1 }] }] }, 1, refs), null);
+}
+
+// 25) 성적 PDF로 만든 표의 줄은 칸만 믿는다. 지어낸 과목과 성적이다
+{
+  const mine = major1[0]!;
+  const twin = major2[0]!;
+  const sheet = (rows: GradeSheet["terms"][number]["rows"]): GradeSheet => ({ terms: [{ year: 2025, term: 1, season: false, rows }] });
+  const read = (rows: GradeSheet["terms"][number]["rows"], list = courses) => rowsOf(parsePaste(sheetText(sheet(rows)), list, 2024, true));
+  const kinds = (rows: ReturnType<typeof read>) => rows.map((x) => (x.draft.kind ? kindKey(x.draft.kind) : "고름"));
+  const strange = read(["부전선", "연전선", "교직", "전선"].map((kind) => ({ kind, name: mine.name, credits: mine.credits, grade: "A0" })));
+  same("PDF 표: 부전공과 연계전공, 교직은 이름이 같아도 내 전공으로 세지 않음", strange.slice(0, 3).map((x) => [x.own, x.draft.kind]), Array(3).fill([true, null]));
+  same("PDF 표: 이름에 합계나 학기가 들어도 과목", read(["도시종합계획론", "1학년 1학기 세미나", "소계와 누계의 이해", "컴퓨터 A 활용"].map((name) => ({ kind: "일선", name, credits: 3, grade: "B0" }))).map((x) => [x.draft.name, x.grade]), ["도시종합계획론", "1학년 1학기 세미나", "소계와 누계의 이해", "컴퓨터 A 활용"].map((n) => [n, "B0"]));
+  same("PDF 표: 마지막 줄의 빈 칸이 있어도 이름을 바르게", read([{ kind: "교직", name: "교육학개론", credits: 2, grade: "B+" }]).map((x) => [x.draft.name, x.draft.credits, x.draft.kind]), [["교육학개론", 2, null]]);
+  same("PDF 표: 성적이 비고 이름이 숫자로 끝나도 학점 칸의 학점", read([{ kind: "일선", name: "옛날 수학 이야기 2", credits: 3, grade: "" }]).map((x) => [x.draft.name, x.draft.credits, x.grade ?? null]), [["옛날 수학 이야기 2", 3, null]]);
+  same("PDF 표: 분야를 못 읽은 선필교는 고르게 함", read([{ kind: "선필교", name: mine.name, credits: mine.credits, grade: "A0" }]).map((x) => [x.own, x.draft.kind]), [[true, null]]);
+  // 제2트랙을 고르기 전에 담은 전공은 트랙을 고르면 다시 전공이 된다
+  const before = buildCatalog({ ...student, track2: undefined }).courses;
+  same("PDF 표: 제2트랙이 없으면 일반선택", kinds(read([{ kind: "전선", name: twin.name, credits: twin.credits, grade: "A0", slot: 2 }], before)), [kindKey({ category: "일반선택" })]);
+  const waiting: Course = { id: "gen:my-1", name: twin.name, credits: twin.credits, category: "일반선택", grade: 0, tags: [], source: "own" };
+  same("기다리는 전공은 트랙을 고르면 전공", [relabelTaken([waiting], majorCourses(student.track1!, 1), majorCourses(student.track2!, 2)).taken[0]!.trackSlot, relabelAll([waiting], { track1: student.track1, track2: undefined }, student, courses)[0]!.trackSlot], [2, 2]);
+  // 다닌 학기: 이번 학기와 바로 앞 학기의 휴학, 복학 예정은 성적표로 알 수 없어 전에 고른 것을 따른다
+  const now = 2027 * 2;
+  const was = { base: 0, off: [2025 * 2, now - 1, now], back: now + 2 };
+  same("다닌 학기: 최근 휴학과 복학 예정은 그대로", attendedFrom(2024, [2024 * 2, 2024 * 2 + 1, 2026 * 2], now, was), { base: 0, off: [2025 * 2, 2025 * 2 + 1, now - 1, now], back: now + 2 });
+  same("다닌 학기: 바로 앞 학기의 성적이 있으면 다닌 것", attendedFrom(2026, [2026 * 2, 2026 * 2 + 1], now, { base: 0, off: [now - 1] }).off, []);
+  same("다닌 학기: 저장한 자료가 성적표보다 새것이면 그 뒤는 그대로", [attendedFrom(2024, [2024 * 2, 2024 * 2 + 1], now, { base: 0, off: [2025 * 2] }, true).off, attendedFrom(2024, [2024 * 2, 2024 * 2 + 1], now).off], [[2025 * 2], [2025 * 2, 2025 * 2 + 1, 2026 * 2]]);
 }
 
 console.log(failed ? `\n실패 ${failed}건` : "\n모두 통과");

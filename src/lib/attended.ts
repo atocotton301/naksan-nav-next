@@ -102,9 +102,13 @@ export function attendedOf(entryYear: number, plans: SemesterPlan[], calOf: (sem
   return back === undefined ? { base, off } : { base, off, back };
 }
 
-/** 성적이 있는 학기로 다닌 학기를 고른다. 바로 앞 학기는 성적이 아직 안 나왔을 수 있어 다닌 것으로 둔다 */
-export function attendedFrom(entryYear: number, graded: number[], now: number, base = 0): Attended {
+/**
+ * 성적이 있는 학기로 다닌 학기를 고른다. 바로 앞 학기와 이번 학기는 성적이 없어도 쉬었는지 알 수 없어서 was(전에 고른 값)를 따른다. 없으면 다닌 것으로 둔다.
+ * late가 참이면 성적표의 마지막 학기보다 뒤도 was를 따른다. 저장해 둔 내 자료가 오래된 성적표보다 새것일 때 쓴다
+ */
+export function attendedFrom(entryYear: number, graded: number[], now: number, was?: Attended, late = false): Attended {
   const off: number[] = [];
-  for (let s = entryYear * 2; s < now - 1; s++) if (!graded.includes(s)) off.push(s);
-  return { base, off };
+  const end = late && graded.length ? Math.min(now - 1, Math.max(...graded) + 1) : now - 1;
+  for (let s = entryYear * 2; s <= now; s++) if (!graded.includes(s) && (s < end || was?.off.includes(s))) off.push(s);
+  return { base: was?.base ?? 0, off, ...(was?.back !== undefined && { back: was.back }) };
 }
