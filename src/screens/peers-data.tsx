@@ -14,6 +14,7 @@ import { clean } from "../lib/text";
 import { trackOf, type App } from "../state/store";
 import type { Category, Course, Student, TrackRef } from "../types";
 import { Icon, type IconName } from "../ui/icons";
+import { blockOf } from "./roadmap-bits";
 
 /* ───────── 공유 주소 읽기 ───────── */
 
@@ -176,7 +177,7 @@ export function scopeOf(student: Student, s: SharedRoadmap): Scope {
   else if (!mySolo && theirSolo) major(`상대는 심화전공이고 나는 ${two(!!student.track2)}`, "t1", "t2");
   else if (!slot.t1 && !slot.t2) major("트랙이 달라", "t1", "t2");
   else if (!slot.t1) major("제1트랙이 달라", "t1");
-  else if (!slot.t2 && !mySolo) major(student.track2 ? "제2트랙이 달라" : "나는 제2트랙을 정하지 않아", "t2");
+  else if (!slot.t2 && !mySolo) major(!student.track2 ? "나는 제2트랙을 정하지 않아" : refs.length < 2 ? "상대는 제2트랙을 정하지 않아" : "제2트랙이 달라", "t2");
 
   const [mine, theirs] = [student.entryYear, 2000 + s.entry];
   if (requirementVersion(mine) !== requirementVersion(theirs)) {
@@ -199,13 +200,26 @@ interface Part {
 export interface NeedRow {
   key: NeedKey;
   label: string;
-  /** 숫자를 적는 줄. 전공 합계만 차면 되는지 전공필수가 남았는지에 따라 다르다 */
-  item: RequirementItem;
+  /** 좁은 폭에서 한 줄에 들어가게 줄인 이름 */
+  short?: string;
+  /** 이 요건만 모자랄 때 큰 글에 적는 이름 */
+  name: string;
+  /** 숫자를 적는 요건. 전공 합계만 차면 되는지 전공필수나 전공기초가 남았는지에 따라 다르다 */
+  items: RequirementItem[];
   open: boolean;
   /** 이 줄에서 더 들어야 하는 학점. 다른 줄과 겹치지 않는다. 분야 수만 모자라면 0이다 */
   credits: number;
+  /** 줄의 숫자만으로는 큰 글의 학점이 나오지 않을 때 적는 말 */
   note?: string;
+  /** 줄의 숫자에 이미 들어 있는 세부 요건 */
+  within?: string;
   parts: Part[];
+}
+
+/** 줄의 숫자. 두 요건을 한 줄에 적을 때는 한쪽에서 넘친 학점이 다른 쪽을 채우지 못하므로 기준까지만 더한다 */
+export function figureOf(items: RequirementItem[]): { total: number; need: number } {
+  if (items.length === 1) return items[0]!;
+  return { total: items.reduce((acc, it) => acc + Math.min(it.total, it.need), 0), need: items.reduce((acc, it) => acc + it.need, 0) };
 }
 
 /**
@@ -221,27 +235,30 @@ export function needRows(app: App): NeedRow[] {
     const key = `t${slot}` as const;
     const none = items.get(`${key}-none`);
     if (none) {
-      rows.push({ key, label: none.fullLabel, item: none, open: true, credits: none.lack, parts: [] });
+      rows.push({ key, label: none.fullLabel, name: none.fullLabel, items: [none], open: true, credits: none.lack, parts: [] });
       continue;
     }
     const total = items.get(`${key}-total`);
     if (!total) continue;
     const subs = [items.get(`${key}-required`)!, items.get(`${key}-basic`)!].filter((it) => it.lack > 0);
     const under = subs.reduce((acc, it) => acc + it.lack, 0);
-    const label = total.fullLabel.replace(" 합계", "");
-    // 세부 요건을 채우면 합계도 차는 때에는 세부 요건을 적는다
+    const name = total.fullLabel.replace(" 합계", "");
+    // 세부 요건을 채우면 합계도 차는 때에는 세부 요건을 적는다. 둘 다 모자라면 한 줄에 함께 적어야 하나가 빠져 보이지 않는다
     const whole = subs.length === 0 || total.lack > under;
-    const item = whole ? total : subs[0]!;
+    const both = !whole && subs.length === 2;
+    const label = whole ? name : both ? `${subs[0]!.fullLabel}·${subs[1]!.label}` : subs[0]!.fullLabel;
     rows.push({
       key,
-      label: whole ? label : item.fullLabel,
-      item,
+      label,
+      short: both && !REQ.solo ? label.replace(/전공/g, "") : undefined,
+      name: both ? name : label,
+      items: whole ? [total] : subs,
       open: total.lack > 0 || under > 0,
       credits: Math.max(total.lack, under),
-      note: (whole ? subs.map((it) => `${it.label} ${it.lack}학점 포함`) : subs.slice(1).map((it) => `${it.label} ${it.lack}학점도 모자람`)).join(" · ") || undefined,
+      within: whole && subs.length > 0 ? `${subs.map((it) => `${it.label} ${it.lack}학점`).join(" · ")} 포함` : undefined,
       parts: [
         ...subs.map((it): Part => ({ label: it.fullLabel, lack: it.lack, unit: "학점", has: (c) => c.trackSlot === slot && c.category === it.label })),
-        { label, lack: total.lack - under, unit: "학점", has: (c) => c.trackSlot === slot },
+        { label: name, lack: total.lack - under, unit: "학점", has: (c) => c.trackSlot === slot },
       ],
     });
   }
@@ -250,7 +267,8 @@ export function needRows(app: App): NeedRow[] {
   rows.push({
     key: "basic",
     label: basic.fullLabel,
-    item: basic,
+    name: basic.fullLabel,
+    items: [basic],
     open: basic.lack > 0,
     credits: basic.lack,
     // 필수교양은 묶음마다 따로 채운다
@@ -262,13 +280,15 @@ export function needRows(app: App): NeedRow[] {
     const inArea = (c: Course) => c.category === "선택필수교양" && !!c.group && REQ.liberalAreas.includes(c.group);
     const fresh = plan.areas.filter((a) => a.credits === 0).map((a) => a.name);
     const onlyCount = credits.lack <= 0 && count.lack > 0;
+    const label = onlyCount ? count.fullLabel : "선택필수교양";
     rows.push({
       key: "area",
-      label: onlyCount ? count.fullLabel : "선택필수교양",
-      item: onlyCount ? count : credits,
+      label,
+      name: label,
+      items: [onlyCount ? count : credits],
       open: credits.lack > 0 || count.lack > 0,
       credits: credits.lack,
-      note: !onlyCount && count.lack > 0 ? `새 분야 ${count.lack}개 포함` : undefined,
+      within: !onlyCount && count.lack > 0 ? `새 분야 ${count.lack}개 포함` : undefined,
       parts: [
         { label: "선택필수교양", lack: credits.lack, unit: "학점", has: inArea },
         { label: "선택필수교양 새 분야", lack: count.lack, unit: "개", has: (c) => inArea(c) && fresh.includes(c.group!) },
@@ -281,7 +301,8 @@ export function needRows(app: App): NeedRow[] {
   rows.push({
     key: "total",
     label: total.fullLabel,
-    item: total,
+    name: total.fullLabel,
+    items: [total],
     open: rest > 0,
     credits: rest,
     note: rest > 0 && rows.some((r) => r.open) ? `위 요건 말고 ${rest}학점` : undefined,
@@ -291,24 +312,27 @@ export function needRows(app: App): NeedRow[] {
 }
 
 /** 큰 글 한 줄. [앞, 모자라는 만큼, 뒤] */
-export function headline(open: NeedRow[]): [string, string, string] {
+export function headline(rows: NeedRow[]): [string, string, string] {
+  const open = rows.filter((r) => r.open);
   if (open.length === 0) return ["모자라는 졸업요건이 없습니다", "", ""];
-  // 졸업학점만 모자라면 「졸업까지 N학점」이다
-  const one = open.length === 1 && open[0]!.key !== "total" ? open[0]! : undefined;
-  if (one?.item.unit === "개") return [`${one.label} `, `${one.item.lack}개`, "가 모자랍니다"];
-  if (one && one.item.lack === one.credits) return [`${one.label} `, `${one.credits}학점`, "이 모자랍니다"];
+  const total = rows.find((r) => r.key === "total")!.items[0]!;
   const sum = open.reduce((acc, r) => acc + r.credits, 0);
   // 분야 수만 모자란 줄은 학점을 알 수 없다. 졸업학점의 남는 몫이 있으면 그 안에서 채워진다
-  const more = open.some((r) => r.item.unit === "개") && !open.some((r) => r.key === "total");
-  return ["졸업까지 ", `${sum}학점`, more ? " 이상 모자랍니다" : "이 모자랍니다"];
+  const count = open.find((r) => r.items[0]!.unit === "개");
+  const one = open.length === 1 && open[0]!.key !== "total" ? open[0]! : undefined;
+  if (one && count) return [`${one.name} `, `${one.items[0]!.lack}개`, "가 모자랍니다"];
+  if (one) return [`${one.name} `, `${sum}학점`, "이 모자랍니다"];
+  const end = count && !open.some((r) => r.key === "total") ? " 이상 모자랍니다" : "이 모자랍니다";
+  // 자유 선택이나 다른 과목으로 졸업학점을 먼저 채웠으면 요건마다 모자란 학점의 합이 더 크다. 「졸업까지」라고 적으면 학업 현황의 졸업학점과 어긋나 보인다
+  return [sum === total.lack ? "졸업까지 " : `요건 ${open.length}개에 `, `${sum}학점`, end];
 }
 
 /** 상대가 같은 요건에 담은 학점. 견주지 않는 줄이면 null */
-export function theirItem(items: RequirementItem[], scope: Scope, row: NeedRow): RequirementItem | null {
+export function theirFigure(items: RequirementItem[], scope: Scope, row: NeedRow): { total: number; need: number } | null {
   if (scope.apart.has(row.key)) return null;
   const slot = row.key === "t1" || row.key === "t2" ? scope.slot[row.key] : undefined;
-  const key = slot ? row.item.key.replace(/^t\d/, `t${slot}`) : row.item.key;
-  return items.find((it) => it.key === key) ?? null;
+  const same = row.items.flatMap((mine) => items.find((it) => it.key === (slot ? mine.key.replace(/^t\d/, `t${slot}`) : mine.key)) ?? []);
+  return same.length === row.items.length ? figureOf(same) : null;
 }
 /** 상대의 졸업요건 줄. 상대의 학번과 트랙의 기준으로 센다 */
 export function itemsOfShare(s: SharedRoadmap): RequirementItem[] {
@@ -430,6 +454,10 @@ function fillOf(rows: NeedRow[], c: Course): Pick["fill"] {
 
 /** 지금 학기 뒤에 담을 수 있는 학기 */
 const termsAfter = (app: App) => app.plans.map((_, i) => i).filter((i) => i > app.current && i < app.termCount);
+/** 지금 학기 뒤에 이 과목을 담을 학기가 있는지. 없으면 담기 버튼을 두지 않는다 */
+export const fits = (app: App, c: Course) => termsAfter(app).some((i) => !blockOf(app, i, c));
+/** 자유 선택 학점을 줄이면 이 과목을 담을 학기가 생기는지 */
+export const fitsByFree = (app: App, c: Course) => termsAfter(app).some((i) => blockOf(app, i, c) === "한도 초과" && app.loadOf(i) - app.plans[i]!.free + c.credits <= app.limitOf(i));
 
 /**
  * 상대만 담은 과목 가운데 내 트랙과 교양 목록에 있는 것. 모자란 요건을 채우는 과목이 먼저다.

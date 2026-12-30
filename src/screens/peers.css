@@ -1137,21 +1137,25 @@
   .pr-gap small {
     line-height: 1.3;
   }
-  /* 줄이 많으면 더 좁히고 졸업학점 말고는 덧붙인 말을 뺀다. 어느 요건을 채우는지는 아래 과목마다 적혀 있다 */
+  /* 세부 요건은 아래 과목마다 적혀 있어 좁은 폭에서는 뺀다 */
+  .pr-gap small.only-w {
+    display: none;
+  }
+  /* 줄이 많으면 더 좁힌다 */
   .pr-gap.is-long tbody th,
   .pr-gap.is-long tbody td {
     padding-top: 3px;
     padding-bottom: 3px;
     line-height: 1.4;
   }
-  .pr-gap.is-long tr:not(:last-child) small {
-    display: none;
-  }
   .page > .pr-ans + .panel {
     padding-top: 16px;
   }
   .pr-ans + .panel:not(.pr-shut) .panel__hd {
     margin-bottom: 12px;
+  }
+  .pr-picks li {
+    align-items: start;
   }
   .pr-sems {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1196,9 +1200,6 @@
   }
   .pr-gap thead th {
     white-space: normal;
-  }
-  .pr-gap tr:not(:last-child) small {
-    display: none;
   }
 }
 @media print {

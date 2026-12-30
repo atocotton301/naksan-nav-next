@@ -7,7 +7,7 @@ import { Icon } from "../ui/icons";
 import { Button, Notes, Panel, usePrinting } from "../ui/kit";
 import { CourseName } from "../ui/words";
 import { AreaPairs } from "./peers-charts";
-import { areaRows, Dots, entryText, Events, itemsOfShare, longTerm, needRows, pairRoads, picksOf, refsOf, roadOf, scopeOf, shortTerm, termPairs, theirItem, whenText, type AreaRow, type Pick, type TermPair, type TermSide } from "./peers-data";
+import { areaRows, Dots, entryText, Events, itemsOfShare, longTerm, needRows, pairRoads, picksOf, refsOf, roadOf, scopeOf, shortTerm, termPairs, theirFigure, whenText, type AreaRow, type Pick, type TermPair, type TermSide } from "./peers-data";
 import { Fold, Lead, Picks } from "./peers-lead";
 import { RoadFlow, RoadKey } from "./road-flow";
 
@@ -173,7 +173,7 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
         )}
       </div>
 
-      <Lead app={app} vs={[nameOf(peer), entryText(peer)]} rows={rows} picks={picks} theirs={(row) => theirItem(items, scope, row)} />
+      <Lead app={app} vs={[nameOf(peer), entryText(peer)]} rows={rows} picks={picks} theirs={(row) => theirFigure(items, scope, row)} />
       <Picks app={app} picks={picks} rows={rows} onAdd={(p) => setAdded(new Map(added).set(p.key, p))} />
       <Who peer={peer} same={pair.both.length} only={pair.onlyTheirs.length} why={scope.why} />
 
