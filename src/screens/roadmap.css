@@ -434,17 +434,21 @@
   outline-offset: -2px;
 }
 /* 「수정」을 켰을 때의 과목 줄. 이름이 먼저 보이게 윗줄에는 이름만 두고 아랫줄에 학점과 옮길 학기, 줄 끝에 둥근 빼기 버튼을 둔다 */
-.rm-plan .crs:has(.crs__actions) {
+.rm-plan .crs:has(.crs__actions),
+.au-plan .crs:has(.crs__actions) {
   grid-template-columns: 40px auto minmax(0, 1fr) auto;
 }
-.rm-plan .crs:has(.crs__actions) .crs__name {
+.rm-plan .crs:has(.crs__actions) .crs__name,
+.au-plan .crs:has(.crs__actions) .crs__name {
   grid-column: 2 / 4;
 }
-.rm-plan .crs:has(.crs__actions) .crs__credit {
+.rm-plan .crs:has(.crs__actions) .crs__credit,
+.au-plan .crs:has(.crs__actions) .crs__credit {
   grid-column: 2;
   grid-row: 2;
 }
-.rm-plan .crs__actions {
+.rm-plan .crs__actions,
+.au-plan .crs__actions {
   display: contents;
 }
 /* 옮길 학기와 신청 한도: 글과 화살표만 보이고 그 위에 투명한 고르기가 덮여 있다. 누르는 높이는 40px이다 */
@@ -861,6 +865,24 @@
   grid-row: 1 / span 2;
   align-self: center;
   padding: 0;
+}
+/* 검색했을 때 맨 위에 나오는 이미 담은 과목. 재수강이면 여기서 이 학기로 옮긴다 */
+.rm-placed {
+  border-bottom: 1px solid var(--line);
+}
+.rm-placed h3 {
+  padding: 14px var(--pad) 2px;
+  font-size: var(--fs-2);
+}
+.rm-placed h3 small {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-1);
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.rm-placed__own {
+  padding: 14px var(--pad) 20px;
 }
 .rm-pick__more {
   display: flex;

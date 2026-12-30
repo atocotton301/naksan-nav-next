@@ -176,7 +176,7 @@ function buildModel(input: AutoPlanInput): Model {
   const matchOf = (c: Course) => c.tags.filter((t) => wanted.has(t));
   // 일반선택은 학생이 직접 고를 몫이라 자유 선택 학점으로만 잡는다. 이미 담아 둔 것만 그대로 둔다.
   const usable = input.courses.filter(
-    (c) => !takenIds.has(c.id) && (pinnedAt.has(c.id) || (!takenNames.has(normName(c.name)) && c.category !== "일반선택")),
+    (c) => !takenIds.has(c.id) && (pinnedAt.has(c.id) || (!c.apply && !takenNames.has(normName(c.name)) && c.category !== "일반선택")),
   );
   // 분야별 선택필수교양 후보 줄이기
   const perArea = new Map<string, Course[]>();

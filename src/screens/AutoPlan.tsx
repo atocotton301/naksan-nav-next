@@ -3,13 +3,13 @@
 // 그림과 표의 숫자는 풀이가 준 학기별 과목을 담았을 때의 값을 lib의 요건 계산으로 다시 센 것이다 (autoplan-data.tsx).
 // 놓는 순서: 설계 조건 → 설계 결과(판정을 가장 크게, 계획에 담기, 졸업학점 막대) → 못 채운 요건의 원인 → 졸업요건(요건마다 막대) → 학기별 학점 → 설계 과목(학년 열 보드, 계획에 담기) → 전제.
 import "./autoplan.css";
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { go } from "../App";
 import { type GraduationPlan, type LpSolver, type Shortfall } from "../lib/autoPlan";
 import { catTotals, creditSplit, TERM_STATE_LABEL, type TermDatum } from "../lib/chartData";
 import { loadSolver, resetSolver } from "../lib/highsSolver";
 import { REQ, requirementVersion } from "../lib/requirements";
-import { AWAY_LABEL, cutByEarly, EARLY_AT, isAbroad } from "../lib/termPlan";
+import { AWAY_LABEL, cutByEarly, EARLY_AT, isAbroad, isOwn } from "../lib/termPlan";
 import { isFreshman } from "../lib/schoolLink";
 import { EARLY_SEASONS, seasonCount } from "../lib/termRules";
 import { calIndex, REGULAR, useApp, type App } from "../state/store";
@@ -18,7 +18,8 @@ import { Icon } from "../ui/icons";
 import { Board, Button, CourseRow, Empty, Note, Notes, OfficeNote, Panel, Seg, SemBox, useNarrow, YearCol } from "../ui/kit";
 import { PastHint } from "../ui/PastHint";
 import { LeadFigure, ReqCompareTable, ReqFigure } from "./autoplan-charts";
-import { capText, CAUSE, changeOf, designView, optsFor, reasonText, solveDesign, type DesignView } from "./autoplan-data";
+import { capText, CAUSE, changeOf, optsFor, reasonText, solveDesign, type DesignView } from "./autoplan-data";
+import { EditBar, EditStart, FreeStep, RowActs, useDesignEdit, type TermEdit } from "./autoplan-edit";
 import { FirstYear } from "./first-year";
 
 type Run = { state: "loading" } | { state: "done" } | { state: "none" } | { state: "error"; message: string };
@@ -150,8 +151,10 @@ const emptyText = (state: TermDatum["state"]) => (state === "done" ? "이수 과
  * 설계한 과목이 모두 새 과목이거나 새 과목이 없으면 (tagFresh가 false) 가르는 것이 없으므로 적지 않고 판 머리에 한 번 적는다.
  * 저장된 계획의 다른 학기에 있던 과목은 새 과목이 아니라 「3-2에서 이동」이다 (트랙 비교와 같은 말).
  */
-function Term({ app, view, t, narrow, showWhy, tagFresh }: { app: App; view: DesignView; t: TermDatum; narrow: boolean; showWhy: boolean; tagFresh: boolean }) {
+function Term({ app, view, t, narrow, showWhy, tagFresh, edit }: { app: App; view: DesignView; t: TermDatum; narrow: boolean; showWhy: boolean; tagFresh: boolean; edit: TermEdit | null }) {
   const designed = view.designed.has(t.index);
+  /** 설계한 학기만 고친다. 앞 학기와 교환학생 학기는 설계가 건드리지 않는다 */
+  const fix = designed ? edit : null;
   const list = view.after.mainOf(t.index);
   const abroad = t.away?.kind === "exchange";
   const reasons = view.final.reasons;
@@ -200,8 +203,16 @@ function Term({ app, view, t, narrow, showWhy, tagFresh }: { app: App; view: Des
       tone={t.state === "now" ? "now" : t.extra ? "extra" : undefined}
       foldable={narrow}
       defaultOpen={designed}
+      foot={
+        fix && (
+          <button type="button" className="rm-add" data-edit={`add-${t.index}`} aria-label={`${t.label} 설계에 과목 더하기`} onClick={() => fix.pick(t.index)}>
+            <Icon name="add" />
+            과목 더하기
+          </button>
+        )
+      }
     >
-      {list.length === 0 && t.total === 0 ? (
+      {list.length === 0 && t.total === 0 && !fix ? (
         <p className="sem__empty">{emptyText(t.state)}</p>
       ) : (
         <ul className="sem__list">
@@ -244,10 +255,11 @@ function Term({ app, view, t, narrow, showWhy, tagFresh }: { app: App; view: Des
                   </>
                 }
                 sub={showWhy && why.length > 0 ? whyLine(why) : undefined}
+                actions={fix && !isOwn(c.id) && <RowActs edit={fix} course={c} at={t.index} />}
               />
             );
           })}
-          {t.free > 0 && (
+          {(t.free > 0 || fix) && (
             <CourseRow
               category="일반선택"
               name="자유 선택"
@@ -258,6 +270,7 @@ function Term({ app, view, t, narrow, showWhy, tagFresh }: { app: App; view: Des
                   <small>과목 미지정</small>
                 </>
               }
+              actions={fix && <FreeStep edit={fix} t={t} />}
             />
           )}
           {/* 설계가 건드리지 않는 일정. 학업계획에서 넣은 그대로다 */}
@@ -351,7 +364,7 @@ function Designer() {
   const [used, setUsed] = useState<Cond>(draft);
   const [tries, setTries] = useState(0);
   const [run, setRun] = useState<Run>({ state: "loading" });
-  const [plan, setPlan] = useState<GraduationPlan | null>(null);
+  const [solved, setPlan] = useState<GraduationPlan | null>(null);
   /** 과목마다 배정 사유를 보일지. 계산과는 상관없다. 핸드폰에서는 접어 둔다 */
   const [showWhy, setShowWhy] = useState(() => !window.matchMedia("(max-width: 719px)").matches);
   /** 핸드폰에서 조건 칸을 펼쳤는지 */
@@ -409,8 +422,9 @@ function Designer() {
   }, [courses, plans, saved.anchor, used, tries]);
 
   const busy = run.state === "loading";
-  // 풀이가 준 계획을 담았을 때의 값. 요건과 학기 값은 lib의 계산 함수로 다시 센다.
-  const view = useMemo(() => (plan ? designView(app, plan, used) : null), [app, plan, used]);
+  // 풀이가 준 설계를 고치는 중이면 고친 것으로 바꿔 보인다. 요건과 학기 값은 lib의 계산 함수로 다시 센다.
+  const fix = useDesignEdit(app, solved, used);
+  const { plan, view } = fix;
   const dirty = draft.start !== used.start || draft.light !== used.light || draft.keepStart !== used.keepStart || draft.early !== used.early || draft.boost !== used.boost;
   // 다시 계산하는 동안 이전 결과는 흐리게 남겨 둔다.
   const stale = busy ? "au-stale" : "";
@@ -543,6 +557,7 @@ function Designer() {
         </div>
         {early && !shut && <Note>조기졸업은 전체 평점 4.0 이상, F와 Non-pass 없음, 계절학기 {EARLY_SEASONS}회 이내일 때 신청할 수 있습니다. {app.saved.school?.record ? "" : "성적은 앱에서 확인하지 않습니다."}</Note>}
         {boost && !shut && <Note>{REQ.maxCreditsPerSemester}학점은 직전 학기에 15학점 이상을 듣고 평점 4.0 이상, F가 없을 때 신청할 수 있습니다. 학기마다 성적을 확인하시기 바랍니다.</Note>}
+        {fix.changes > 0 && dirty && <Note>다시 설계하면 직접 고친 {fix.changes}건이 사라집니다.</Note>}
         {closed > 0 && <Note>{labelOf(start)} 과목 가운데 이 학기에 열리지 않는 {closed}개는 다시 배정합니다.</Note>}
       </Panel>
 
@@ -577,6 +592,7 @@ function Designer() {
                 <Button className="btn--lg" variant={dirty ? "soft" : "pri"} icon="plan" onClick={apply}>
                   계획에 담기
                 </Button>
+                <EditStart fix={fix} />
                 {verdict.pickTrack && (
                   <Button className="btn--lg" icon="compare" href="#/compare">
                     트랙 비교
@@ -708,19 +724,25 @@ function Designer() {
             meta={courseText(view)}
             lead="학기마다 들을 과목입니다. 학년 옆의 막대는 그해에 신청할 수 있는 학점 가운데 담은 만큼이고 색은 과목 종류입니다."
             aside={
-              <label className="check au-switch au-whycheck">
-                <input type="checkbox" checked={showWhy} onChange={(e) => setShowWhy(e.target.checked)} />
-                배정 사유
-              </label>
+              <>
+                <label className="check au-switch au-whycheck">
+                  <input type="checkbox" checked={showWhy} onChange={(e) => setShowWhy(e.target.checked)} />
+                  배정 사유
+                </label>
+                <Button size="sm" variant={fix.editing ? "pri" : "soft"} icon={fix.editing ? "check" : "edit"} disabled={busy} onClick={() => fix.setEditing(!fix.editing)}>
+                  {fix.editing ? "고치기 끝" : "고치기"}
+                </Button>
+              </>
             }
             className={`au-plan ${stale}`}
           >
+            <EditBar fix={fix} verdict={verdict!} />
             <div className="au-board" data-cols={years.length} style={{ "--n": lastTerms } as CSSProperties}>
               <Board>
                 {years.map((y) => (
                   <YearCol key={y.key} title={y.title} credits={y.load} cap={y.cap} season={y.season} bar={<YearBar year={y} />}>
                     {y.terms.map((t) => (
-                      <Term key={t.index} app={app} view={view} t={t} narrow={narrow} showWhy={showWhy} tagFresh={tagFresh} />
+                      <Term key={t.index} app={app} view={view} t={t} narrow={narrow} showWhy={showWhy} tagFresh={tagFresh} edit={busy ? null : fix.edit} />
                     ))}
                   </YearCol>
                 ))}

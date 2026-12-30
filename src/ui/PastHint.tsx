@@ -1,9 +1,11 @@
 // 지난 학기가 통째로 비어 있거나 예시로 채워져 있을 때 먼저 할 일을 알리는 한 줄. 학업 현황, 학업계획, 자동 설계의 맨 위에 둔다.
+// 학업계획과 자동 설계에서는 막 끝난 학기만 비어 있을 때도 알린다. 그대로 설계하면 그 학기의 학점이 남은 학기로 밀린다.
 // 들은 과목을 담지 않으면 남은 학점과 요건이 실제보다 많이 나온다.
 import "../screens/past-import.css";
 import { useState } from "react";
+import { recentGaps, termName } from "../lib/pasteImport";
 import { isFilled } from "../lib/termPlan";
-import { useApp, type Saved } from "../state/store";
+import { calIndex, upcomingCalendar, useApp, type App, type Saved } from "../state/store";
 import { Icon } from "./icons";
 import { Button } from "./kit";
 
@@ -26,12 +28,22 @@ export const pastIsExample = ({ demo, versions, plans, current }: Saved) => {
   return !!demo && (!example || past(example.data.plans) === past(plans));
 };
 
+/** 바로 앞 학기가 비었으면 비어 있는 학기의 이름. 「3학년 2학기 과목 없음」. filled로 아직 담지 않은 것까지 셀 수 있다 */
+export const gapTitle = (app: App, filled?: (i: number) => boolean) => {
+  const gaps = recentGaps(app, calIndex(upcomingCalendar()), filled);
+  return gaps.length ? `${gaps.map((i) => termName({ at: i, season: false })).join(", ")} 과목 없음` : "";
+};
+export const GAP_WHY = "성적 정정기간에는 누적 성적표에 없습니다";
+
 export function PastHint({ at }: { at: "home" | "plan" | "auto" }) {
-  const { saved, plans, current } = useApp();
+  const app = useApp();
+  const { saved, plans, current } = app;
   const [closed, setClosed] = useState(closedAs);
   const empty = !plans.slice(0, current).some(isFilled);
-  const kind = empty ? "empty" : "demo";
-  if (current === 0 || (!empty && !pastIsExample(saved)) || closed === kind) return null;
+  const demo = !empty && pastIsExample(saved);
+  const gap = empty || demo || at === "home" ? "" : gapTitle(app);
+  const kind = empty ? "empty" : demo ? "demo" : "gap";
+  if (current === 0 || (kind === "gap" && !gap) || closed === kind) return null;
   const close = () => {
     try {
       sessionStorage.setItem(KEY, kind);
@@ -43,13 +55,14 @@ export function PastHint({ at }: { at: "home" | "plan" | "auto" }) {
   };
   return (
     <aside className="past noprint" aria-label="지난 학기 안내">
-      <Icon name={empty ? "alert" : "info"} />
+      <Icon name={demo ? "info" : "alert"} />
       <p>
-        <b>{empty ? "지난 학기가 비어 있습니다" : "지난 학기는 예시 과목입니다"}</b>
+        <b>{gap || (empty ? "지난 학기가 비어 있습니다" : "지난 학기는 예시 과목입니다")}</b>
         {empty && <span>{at === "auto" ? "들은 과목 없이 설계합니다" : "들은 과목을 담아야 남은 학점이 정확합니다"}</span>}
+        {gap && <span>{GAP_WHY}. 「성적조회(현학기)」 표를 붙여 넣거나 직접 담습니다</span>}
       </p>
       <Button size="sm" variant="pri" href="#/import">
-        {empty ? "과목 담기" : "내 과목으로"}
+        {demo ? "내 과목으로" : "과목 담기"}
       </Button>
       <button type="button" className="past__x" aria-label="안내 닫기" onClick={close}>
         <Icon name="close" />

@@ -7,7 +7,7 @@
 // - 두 트랙이 서로 인정하는 과목은 성적이 나온 뒤에도 신청 기간에 인정 트랙을 바꿀 수 있다.
 // 상호인정 과목 목록 자료가 없어서 "새 트랙 교육과정에 같은 이름으로 있는 과목"을 상호인정 과목으로 본다.
 // 이 가정은 화면에도 적는다.
-import { buildCatalog, majorCourses, preferTerm, sharedTrack2Courses, takesFreeEntry } from "../data/curriculum";
+import { buildCatalog, commonCourses, majorCourses, preferTerm, sharedTrack2Courses, takesFreeEntry } from "../data/curriculum";
 import { normName } from "../data/hansung";
 import { applyReassigned, autoPlan, planToGraduate, type AutoPlanInput, type AutoPlanResult, type GraduationPlan, type LpSolver } from "./autoPlan";
 import { REQ, withRequirement } from "./requirements";
@@ -126,6 +126,8 @@ export function relabelAll(taken: Course[], from: Tracks, to: Tracks, catalog: C
   return taken.map((c) => {
     const wasGeneral = c.id.startsWith(GENERAL_PREFIX);
     const key = normName(c.name);
+    // 학교 공통 과목은 어느 트랙이든 같은 자리에 센다
+    if (c.apply && !wasGeneral) return ids.get(c.id) ?? asGeneral(c);
     if (c.trackSlot) {
       const slot = c.trackSlot;
       const track = trackIn(from, slot);
@@ -150,7 +152,7 @@ export function relabelTaken(taken: Course[], track1: Course[], next2: Course[])
   const out = taken.map((c) => {
     // 이전 제2트랙 전공과목, 그리고 앞서 트랙을 바꾸면서 일반선택이 된 과목만 다시 본다.
     const wasGeneral = c.id.startsWith(GENERAL_PREFIX);
-    if (c.trackSlot !== 2 && !wasGeneral) return c;
+    if ((c.trackSlot !== 2 || c.apply) && !wasGeneral) return c;
     const key = normName(c.name);
     const as2 = by2.get(key);
     if (as2) {
@@ -189,7 +191,7 @@ function prepare(ctx: SwitchContext, ref: TrackRef, anchor?: Record<string, numb
   const next2 = majorCourses(ref, 2);
   const { taken, moves } = countAs(ctx, ref, next2);
   // 교육과정 밖 과목은 담아 둔 것을 그대로 두려고 목록에 함께 넣는다 (자동 설계는 일반선택을 새로 고르지 않는다).
-  const base = [...buildCatalog(student).courses, ...sharedTrack2Courses(student)];
+  const base = [...buildCatalog(student).courses, ...sharedTrack2Courses(student), ...commonCourses(student)];
   const baseIds = new Set(base.map((c) => c.id));
   const courses = [...base, ...ctx.extraCourses.filter((c) => !baseIds.has(c.id))];
 

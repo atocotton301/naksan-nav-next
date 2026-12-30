@@ -312,37 +312,25 @@
   .at__years {
     display: none;
   }
-  /* 로드맵 비교: 나는 검정, 상대는 회색. 그래프 둘과 학기 상자는 두 줄로 놓고 쪽 사이에서 자르지 않는다 */
+  /* 로드맵 비교: 나는 검정, 상대는 회색. 학기 상자는 두 줄로 놓고 쪽 사이에서 자르지 않는다 */
   .pr-cmp,
   .pr-row {
     --you: #6e6e6e;
-    --you-3: #f2f2f2;
   }
   .pr-shut {
     display: none;
   }
-  .cols.pr-charts,
   .pr-terms {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--gap);
   }
-  .pr-charts,
-  .pr-duo,
   .pr-term,
   .pr-picks > li {
     break-inside: avoid;
   }
-  .cols.pr-charts > * + * {
-    margin-top: 0;
-  }
   .pr-cmp:has(.pr-terms) {
     break-before: page;
-  }
-  .pr-venn svg,
-  .pr-charts svg[viewBox] {
-    max-width: 100%;
-    height: auto;
   }
   /* 커뮤니티: 지금 창구의 글만 찍는다. talk.css에만 두면 뒤에 오는 app.css가 이긴다 */
   .tk-side {

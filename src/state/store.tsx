@@ -1,7 +1,7 @@
 // 앱의 상태 한 곳. 서버가 없어서 이 기기의 localStorage에만 저장한다.
 // 화면은 useApp()으로 값을 읽고 동작을 부른다. 계산은 lib/ 의 함수를 그대로 쓴다.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { buildCatalog, majorCourses, preferTerm, sharedTrack2Courses, takesFreeEntry } from "../data/curriculum";
+import { buildCatalog, commonCourses, majorCourses, preferTerm, sharedTrack2Courses, takesFreeEntry } from "../data/curriculum";
 import { entryOf } from "../data/entries";
 import { normName } from "../data/hansung";
 import { COLLEGES } from "../data/majors";
@@ -9,6 +9,7 @@ import { lastWent, withAttended, type AttendedSave } from "../lib/attended";
 import type { AutoPlanInput, AutoPlanResult } from "../lib/autoPlan";
 import { withTopic } from "../lib/josa";
 import { todayOf } from "../lib/days";
+import { placeAll } from "../lib/pasteImport";
 import { FREE_ID, planView, REGULAR, type PlanView } from "../lib/planView";
 import { applyRequirementVersion, entryYearOf, REQ } from "../lib/requirements";
 import { cleanRecord, type SchoolKept, type StudyRecord, type Points } from "../lib/schoolLink";
@@ -169,6 +170,8 @@ export interface App extends PlanView {
   saved: Saved;
   /** 고를 수 있는 모든 과목 */
   courses: Course[];
+  /** 신청하고 승인받아 듣는 학교 공통 과목. 과목 검색과 성적표 읽기에만 쓴다 */
+  common: Course[];
   byId: Map<string, Course>;
 
   /** 시작 학기에 담아 둔 것 가운데 자동 설계가 그대로 둘 수 있는 과목 */
@@ -183,7 +186,8 @@ export interface App extends PlanView {
   /** 목록에 없는 과목을 직접 적어 담는다. 담지 못하면 이유를 돌려준다 */
   addOwn: (semester: number, input: OwnCourse, season?: boolean) => string | null;
   /**
-   * 여러 학기의 과목을 한 번에 담는다 (지난 학기 이수 내역). 이미 담은 과목은 건너뛰고 담은 수를 돌려준다.
+   * 여러 학기의 과목을 한 번에 담는다 (지난 학기 이수 내역). 담은 수를 돌려준다.
+   * 앞 학기에 담겨 있던 과목은 재수강이라 뒤 학기로 옮기고, 같은 학기나 더 뒤의 지난 학기에 있으면 건너뛴다 (pasteImport의 placeAll).
    * 학생이 확인한 기록이라 개설 학기와 한도는 따지지 않는다. 담기 전 설계는 버전으로 남긴다
    */
   importCourses: (entries: { semester: number; courseIds: string[]; own?: OwnCourse[]; season?: boolean }[], kept?: boolean) => number;
@@ -191,6 +195,8 @@ export interface App extends PlanView {
   removeCourse: (semester: number, courseId: string) => void;
   /** 과목을 다른 학기로 옮긴다. 옮기지 못하면 이유를 돌려준다 */
   moveCourse: (courseId: string, from: number, to: number) => string | null;
+  /** 이미 담은 과목을 다시 들은 학기로 옮긴다 (재수강). 계절학기에서도, 계절학기로도 옮긴다. back이면 옮긴 것을 되돌리는 것이라 한도와 개설 학기를 따지지 않는다 */
+  retake: (courseId: string, to: number, season?: boolean, back?: boolean) => string | null;
   setFree: (semester: number, credits: number, season?: boolean) => void;
   /** 그 학기의 신청 한도. null이면 기본 한도로 되돌린다 */
   setCap: (semester: number, cap: number | null) => void;
@@ -288,18 +294,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const base = catalogOf(student);
     const ids = new Set(base.map((c) => c.id));
     const courses = [...base, ...saved.extraCourses.filter((c) => !ids.has(c.id))];
-    return { student, courses, byId: new Map(courses.map((c) => [c.id, c])) };
+    const common = commonCourses(student);
+    return { student, courses, common, byId: new Map([...common, ...courses].map((c) => [c.id, c])) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved?.studentId, saved?.track1, saved?.entry, saved?.track2, saved?.extraCourses, saved?.interests]);
 
   const app = useMemo<App | null>(() => {
     if (!saved || !catalog) return null;
-    const { student, courses, byId } = catalog;
+    const { student, courses, common, byId } = catalog;
     const { plans } = saved;
     const view = planView({ student, byId, plans, current: saved.current, anchor: saved.anchor });
     const { labelOf, calOf, capOf, limitOf, loadOf, mainOf, coursesOf, seasonOf, ownOf, settled } = view;
 
     const placedAt = (courseId: string) => plans.findIndex((p) => p.courseIds.includes(courseId));
+    /** 과목을 담은 학기와 그 뒤의 계절학기인지 */
+    const spotOf = (courseId: string) => {
+      const semester = plans.findIndex((p) => idsOf(p).includes(courseId));
+      return semester < 0 ? null : { semester, season: !plans[semester]!.courseIds.includes(courseId) };
+    };
     const seasonLoad = (semester: number) => sum(seasonOf(semester)) + (plans[semester]?.season?.free ?? 0);
     /** 그 학기에 이 과목을 놓을 수 있는지. 못 놓으면 이유 */
     const blocked = (semester: number, course: Course, ignore?: string, season?: boolean) => {
@@ -378,6 +390,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ...view,
       saved,
       courses,
+      common,
       byId,
 
       keepable,
@@ -387,7 +400,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const v = early === view.early ? view : planView({ student, byId, plans: withEarly(plans, early), current: saved.current, anchor: saved.anchor });
         return {
           // 직접 적어 넣은 과목은 taken에 들어 있어 다시 고르지 않는다
-          courses: courses.filter((c) => !isOwn(c.id)),
+          courses: [...courses.filter((c) => !isOwn(c.id)), ...common],
           taken: v.settled(start),
           semesters: openFrom(start, v),
           regular: v.lastTerm + 1,
@@ -430,24 +443,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return null;
       },
       importCourses: (entries, kept = false) => {
-        const placed = new Set(plans.flatMap(idsOf).map((id) => normName(byId.get(id)?.name ?? id)));
         const made: Course[] = [];
-        const next = plans.map((p) => p);
-        let count = 0;
-        for (const e of entries) {
-          if (!next[e.semester]) continue;
+        const list = entries.map((e) => {
           const own = (e.own ?? []).map(ownCourse);
-          for (const c of [...e.courseIds.flatMap((id) => byId.get(id) ?? []), ...own]) {
-            const key = normName(c.name);
-            if (!key || placed.has(key)) continue;
-            placed.add(key);
-            next[e.semester] = put(next[e.semester]!, c.id, e.season);
-            if (own.includes(c)) made.push(c);
-            count += 1;
-          }
-        }
-        if (count) update((prev) => ({ ...prev, versions: kept ? prev.versions : [...prev.versions, version(prev, "과목 가져오기 전")], extraCourses: [...prev.extraCourses, ...made], plans: next }));
-        return count;
+          made.push(...own);
+          return { semester: e.semester, season: e.season, courses: [...e.courseIds.flatMap((id) => byId.get(id) ?? []), ...own] };
+        });
+        const { plans: next, added, gone } = placeAll(plans, list, (id) => byId.get(id)?.name ?? id, saved.current);
+        if (added.length)
+          update((prev) => ({
+            ...prev,
+            versions: kept ? prev.versions : [...prev.versions, version(prev, "과목 가져오기 전")],
+            extraCourses: [...prev.extraCourses.filter((c) => !gone.includes(c.id)), ...made.filter((c) => added.includes(c))],
+            plans: next,
+          }));
+        return added.length;
       },
       removeCourse: (semester, courseId) =>
         update((prev) => ({
@@ -467,6 +477,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
             i === from ? { ...p, courseIds: p.courseIds.filter((id) => id !== courseId) } : i === to ? { ...p, courseIds: [...p.courseIds, courseId] } : p,
           ),
         }));
+        return null;
+      },
+      retake: (courseId, to, season, back) => {
+        const course = byId.get(courseId);
+        const spot = spotOf(courseId);
+        if (!course || !spot || !plans[to]) return "과목을 찾지 못했습니다.";
+        if (spot.semester === to && spot.season === !!season) return null;
+        const why = back ? null : blocked(to, course, courseId, season);
+        if (why) return why;
+        update((prev) => ({ ...prev, plans: prev.plans.map((p, i) => (i === to ? put(drop(p, courseId), courseId, season) : drop(p, courseId))) }));
         return null;
       },
       setFree: (semester, credits, season) =>
@@ -505,7 +525,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const track1 = trackOf(input.track1);
           const next: Student = { studentId: input.studentId, entryYear, track1, track2: track1 && trackOf(input.track2), entry: entryOf(input.entry, entryYear), interests: input.interests };
           const same = prev.studentId === input.studentId && prev.track1 === input.track1 && prev.track2 === input.track2 && prev.entry === input.entry;
-          const counted = same ? {} : recount(prev, (placed) => relabelAll(placed, student, next, catalogOf(next)));
+          const counted = same ? {} : recount(prev, (placed) => relabelAll(placed, student, next, [...catalogOf(next), ...commonCourses(next)]));
           return {
             ...prev,
             ...counted,
@@ -574,7 +594,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if ((!next.track1 && !next.entry) || (prev.track1 === trackId && prev.entry === entry)) return prev;
           return {
             ...prev,
-            ...recount(prev, (placed) => relabelAll(placed, student, next, catalogOf(next))),
+            ...recount(prev, (placed) => relabelAll(placed, student, next, [...catalogOf(next), ...commonCourses(next)])),
             versions: [...prev.versions, version(prev, prev.track1 ? "제1트랙 변경 전" : "제1트랙 선택 전")],
             track1: next.track1?.track.id ?? null,
             entry,
@@ -584,7 +604,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       previewTrack1: (trackId) => {
         const placed = plans.flatMap((p) => idsOf(p).flatMap((id) => byId.get(id) ?? []));
         const next = withTrack1(saved, trackId);
-        const after = relabelAll(placed, student, next, catalogOf(next));
+        const after = relabelAll(placed, student, next, [...catalogOf(next), ...commonCourses(next)]);
         return placed.map((from, i) => ({ from, to: after[i]! }));
       },
       applyFirstYear: (terms) =>

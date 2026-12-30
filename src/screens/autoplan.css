@@ -511,6 +511,79 @@ h3 + div > .au-row:first-child {
   height: 14px;
 }
 
+/* ───────── 설계 고치기: 과목 줄의 옮길 학기와 바꾸기, 판 맨 위의 판정과 되돌리기 ───────── */
+.au-acts {
+  grid-column: 3;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+.au-swap {
+  position: relative;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+/* 글자는 작아도 누르는 높이는 40px이다 */
+.au-swap::before {
+  content: "";
+  position: absolute;
+  inset: -7px -6px;
+}
+.au-swap:hover {
+  color: var(--ink);
+}
+.au-edit {
+  position: sticky;
+  top: 60px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-box);
+  background: var(--white);
+  scroll-margin-top: 72px;
+}
+.au-edit:focus {
+  outline: none;
+}
+.au-edit__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--fs-1);
+  color: var(--ink-2);
+}
+.au-edit__text b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-2);
+  color: var(--blue);
+}
+.au-edit__text.is-bad b {
+  color: var(--red);
+}
+.au-edit__text .i {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.au-edit__acts {
+  display: flex;
+  gap: 8px;
+}
+
 /* ───────── 전제 ───────── */
 .au-premise {
   padding: 0 4px;

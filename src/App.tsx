@@ -16,6 +16,7 @@ import { Talk } from "./screens/Talk";
 import { Roadmap } from "./screens/Roadmap";
 import { Setup } from "./screens/Setup";
 import { useApp, useRoot } from "./state/store";
+import { FaqDialog } from "./ui/FaqDialog";
 import { Guide, guideSeen, markGuideSeen, type GuideStep } from "./ui/Guide";
 import { Icon, Mark, type IconName } from "./ui/icons";
 import { hashParts, useHashParts } from "./lib/route";
@@ -304,6 +305,7 @@ function Shell() {
   const whoText = [f.idText, `지금 ${labelOf(saved.current)}`, ...(student.track1 ? [`제1트랙 ${student.track1.track.name}`, f.solo ? "심화전공" : `제2트랙 ${student.track2?.track.name ?? "미선택"}`] : [`${student.entry?.name ?? ""} 트랙 미정`])].join(" · ");
   // 학기 변경 창이 열려 있는지, 첫 이용 안내의 단계 (null이면 닫힘)
   const [term, setTerm] = useState(false);
+  const [faq, setFaq] = useState(false);
   const [guide, setGuide] = useState<number | null>(() => (guideSeen() ? null : 0));
   const steps: GuideStep[] = [
     {
@@ -316,7 +318,7 @@ function Shell() {
     { target: "auto", title: "자동 설계", text: "졸업요건에 맞춰 남은 학기의 과목을 자동으로 채웁니다." },
     { target: "plan", title: "학업계획", text: "과목을 직접 담고 옮깁니다. 휴학과 교환학생, 계절학기도 여기서 넣습니다." },
     { target: "talk", title: "커뮤니티", text: "트랙 창구에서 후기와 질문을 보고 함께 나갈 팀원을 구합니다. 포트폴리오도 올립니다." },
-    { target: "me", title: "내 정보", text: "트랙과 관심 분야를 바꾸고 수상과 프로젝트를 포트폴리오에 모읍니다. 이 안내는 옆의 ? 버튼으로 다시 엽니다." },
+    { target: "me", title: "내 정보", text: "트랙과 관심 분야를 바꾸고 수상과 프로젝트를 포트폴리오에 모읍니다. 궁금한 것은 옆의 ? 버튼에서 찾습니다." },
   ];
   const who = (
     <>
@@ -324,7 +326,7 @@ function Shell() {
         <Icon name="start" />
         처음 화면
       </a>
-      <button type="button" className="help" aria-label="이용 안내 다시 보기" onClick={() => setGuide(0)}>
+      <button type="button" className="help" aria-label="질의응답" onClick={() => setFaq(true)}>
         <Icon name="help" />
       </button>
       <a className="who" data-guide="me" href="#/me" aria-label={`내 정보. ${f.idText} ${f.nowLong}`} aria-current={route === "me" ? "page" : undefined}>
@@ -370,6 +372,22 @@ function Shell() {
             markGuideSeen();
             setGuide(null);
           }}
+        />
+      )}
+      {faq && (
+        <FaqDialog
+          route={route}
+          nameOf={labelOfRoute}
+          // 시작 화면에서는 가리킬 메뉴가 없어 안내를 띄우지 않는다
+          onGuide={
+            route === "start"
+              ? undefined
+              : () => {
+                  setFaq(false);
+                  setGuide(0);
+                }
+          }
+          onClose={() => setFaq(false)}
         />
       )}
       {term && (

@@ -17,7 +17,8 @@ export const takeSheet = () => {
   return got;
 };
 
-export function SheetPick({ onRead, onFail, variant = "btn--soft", children = "성적 PDF 고르기" }: { onRead: (sheet: GradeSheet) => void; onFail?: () => void; variant?: string; children?: string }) {
+/** now면 「성적조회(현학기)」를 저장한 PDF도 읽는다. 학기 하나뿐이라 다닌 학기를 정하는 시작 화면에서는 쓰지 않는다 */
+export function SheetPick({ onRead, onFail, now, variant = "btn--soft", children = "성적 PDF 고르기" }: { onRead: (sheet: GradeSheet) => void; onFail?: () => void; now?: boolean; variant?: string; children?: string }) {
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   const [busy, setBusy] = useState(false);
@@ -27,7 +28,7 @@ export function SheetPick({ onRead, onFail, variant = "btn--soft", children = "�
     setError("");
     try {
       if (file.size > BIG) throw new PdfError("파일이 너무 큽니다. 종합정보시스템에서 저장한 성적 PDF를 고르시기 바랍니다.");
-      onRead(readGradePdf(new Uint8Array(await file.arrayBuffer())));
+      onRead(readGradePdf(new Uint8Array(await file.arrayBuffer()), now));
     } catch (e) {
       setError(e instanceof PdfError ? e.message : "PDF를 읽지 못했습니다. 종합정보시스템에서 다시 저장한 뒤 고르시기 바랍니다.");
       onFail?.();

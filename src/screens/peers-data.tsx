@@ -1,16 +1,20 @@
-// 로드맵 비교의 자료. 공유 형식(lib/share)과 로드맵 자료(lib/roadmapData)에서 꺼내기만 하고 새로 정한 기준은 없다.
+// 로드맵 비교의 자료. 공유 형식(lib/share)과 로드맵 자료(lib/roadmapData), 졸업요건 줄(lib/chartData)에서 꺼내기만 하고 새로 정한 기준은 없다.
 import { Fragment, useRef } from "react";
+import { takesFreeEntry } from "../data/curriculum";
+import { soloOf } from "../data/entries";
 import { normName } from "../data/hansung";
-import type { PlanView } from "../lib/planView";
+import { requirementItems, type RequirementItem } from "../lib/chartData";
 import { REGULAR } from "../lib/planView";
+import { REQ, requirementVersion, specFor, withRequirement } from "../lib/requirements";
 import type { AreaKey, Road, RoadBar, RoadStop } from "../lib/roadmapData";
 import { closeness, decodeShare, encodeShare, entryText as entryName, pairRoads, roadOfShare, viewOfShare, type RoadPair, type SharedRoadmap } from "../lib/share";
 import { privateText } from "../lib/talk";
-import { AWAY_LABEL, restText, type AwayKind, type SemesterPlan } from "../lib/termPlan";
+import { AWAY_LABEL, idsOf, isAbroad, restText, type AwayKind, type SemesterPlan } from "../lib/termPlan";
 import { clean } from "../lib/text";
 import { trackOf, type App } from "../state/store";
 import type { Category, Course, Student, TrackRef } from "../types";
 import { Icon, type IconName } from "../ui/icons";
+import { blockOf } from "./roadmap-bits";
 
 /* ───────── 공유 주소 읽기 ───────── */
 
@@ -139,69 +143,243 @@ export function rankPeers(student: Student, list: SharedRoadmap[]): Ranked[] {
     .map(({ peer, level }) => ({ peer, level }));
 }
 
-/* ───────── 비교 ───────── */
+/* ───────── 비교: 무엇을 견주는지 ───────── */
 
-const isFree = (b: RoadBar) => b.id.startsWith("free");
-export const sumCredits = (list: { credits: number }[]) => list.reduce((acc, c) => acc + c.credits, 0);
-/** 이 로드맵에서 센 과목들의 학점. 이름이 같아도 학번에 따라 학점이 다른 과목이 있다 (AI와 SW기초 2학점, 3학점) */
-export function creditsIn(road: Road, list: { name: string }[]): number {
-  const names = new Set(list.map((c) => normName(c.name)));
-  return sumCredits(road.stops.flatMap((s) => s.groups.flatMap((g) => g.bars.filter((b) => !isFree(b) && names.has(normName(b.name))))));
+/** 결론의 줄. 트랙마다 하나, 필수교양, 선택필수교양, 졸업학점 */
+export type NeedKey = "t1" | "t2" | "basic" | "area" | "total";
+
+export interface Scope {
+  /** 조건이 달라서 견주지 않는 줄 */
+  apart: ReadonlySet<NeedKey>;
+  /** 무엇이 달라서 무엇을 견주지 않는지 */
+  why: string[];
+  /** 내 트랙이 상대에게 몇째 트랙인지. 상대에게 없으면 없다 */
+  slot: { t1?: 1 | 2; t2?: 1 | 2 };
+}
+/** 트랙이 다르면 전공을, 졸업요건 기준이 다르면 교양을 견주지 않는다. 기준 학점이 달라 많고 적음을 말할 수 없다 */
+export function scopeOf(student: Student, s: SharedRoadmap): Scope {
+  const refs = refsOf(s);
+  const at = (ref: TrackRef | undefined) => {
+    const i = refs.findIndex((r) => r.track.id === ref?.track.id);
+    return ref && i >= 0 ? ((i + 1) as 1 | 2) : undefined;
+  };
+  const slot = { t1: at(student.track1), t2: at(student.track2) };
+  const apart = new Set<NeedKey>();
+  const why: string[] = [];
+  const [mySolo, theirSolo] = [!!soloOf(student), !!soloOf({ track1: refs[0], track2: refs[1] })];
+  const two = (has: boolean) => (has ? "두 트랙이라" : "제2트랙을 정하지 않아");
+  const major = (reason: string, ...keys: ("t1" | "t2")[]) => {
+    for (const k of keys) apart.add(k);
+    why.push(`${reason} ${keys.length === 2 ? "" : `제${keys[0] === "t1" ? 1 : 2}트랙 `}전공 학점은 견주지 않습니다.`);
+  };
+  if (!student.track1) major("나는 아직 트랙을 정하지 않아", "t1", "t2");
+  else if (mySolo && !theirSolo) major(`나는 심화전공이고 상대는 ${two(refs.length === 2)}`, "t1", "t2");
+  else if (!mySolo && theirSolo) major(`상대는 심화전공이고 나는 ${two(!!student.track2)}`, "t1", "t2");
+  else if (!slot.t1 && !slot.t2) major("트랙이 달라", "t1", "t2");
+  else if (!slot.t1) major("제1트랙이 달라", "t1");
+  else if (!slot.t2 && !mySolo) major(!student.track2 ? "나는 제2트랙을 정하지 않아" : refs.length < 2 ? "상대는 제2트랙을 정하지 않아" : "제2트랙이 달라", "t2");
+
+  const [mine, theirs] = [student.entryYear, 2000 + s.entry];
+  if (requirementVersion(mine) !== requirementVersion(theirs)) {
+    const total = specFor(mine).totalCredits !== specFor(theirs).totalCredits;
+    for (const k of ["basic", "area", ...(total ? (["total"] as const) : [])] as const) apart.add(k);
+    why.push(`졸업요건 기준이 달라(나 ${requirementVersion(mine)}, 상대 ${requirementVersion(theirs)}) 교양${total ? "과 졸업" : ""} 학점은 견주지 않습니다.`);
+  }
+  return { apart, why, slot };
 }
 
+/* ───────── 비교: 모자라는 요건 ───────── */
+
+/** 한 요건에서 아직 비어 있는 몫과 그 몫에 세어지는 과목 */
+interface Part {
+  label: string;
+  lack: number;
+  unit: "학점" | "개";
+  has: (c: Course) => boolean;
+}
+export interface NeedRow {
+  key: NeedKey;
+  label: string;
+  /** 좁은 폭에서 한 줄에 들어가게 줄인 이름 */
+  short?: string;
+  /** 이 요건만 모자랄 때 큰 글에 적는 이름 */
+  name: string;
+  /** 숫자를 적는 요건. 전공 합계만 차면 되는지 전공필수나 전공기초가 남았는지에 따라 다르다 */
+  items: RequirementItem[];
+  open: boolean;
+  /** 이 줄에서 더 들어야 하는 학점. 다른 줄과 겹치지 않는다. 분야 수만 모자라면 0이다 */
+  credits: number;
+  /** 줄의 숫자만으로는 큰 글의 학점이 나오지 않을 때 적는 말 */
+  note?: string;
+  /** 줄의 숫자에 이미 들어 있는 세부 요건 */
+  within?: string;
+  parts: Part[];
+}
+
+/** 줄의 숫자. 두 요건을 한 줄에 적을 때는 한쪽에서 넘친 학점이 다른 쪽을 채우지 못하므로 기준까지만 더한다 */
+export function figureOf(items: RequirementItem[]): { total: number; need: number } {
+  if (items.length === 1) return items[0]!;
+  return { total: items.reduce((acc, it) => acc + Math.min(it.total, it.need), 0), need: items.reduce((acc, it) => acc + it.need, 0) };
+}
+
+/**
+ * 계획까지 넣어도 모자라는 요건. 숫자는 요건 표와 같은 requirementItems에서 온다.
+ * 전공필수를 들으면 전공 합계도 차므로 트랙마다 한 줄로 묶고, 졸업학점은 다른 요건을 채우고도 남는 몫만 센다.
+ */
+export function needRows(app: App): NeedRow[] {
+  const items = new Map(requirementItems(app).map((it) => [it.key, it]));
+  const plan = app.statusPlan;
+  const rows: NeedRow[] = [];
+
+  for (const slot of [1, 2] as const) {
+    const key = `t${slot}` as const;
+    const none = items.get(`${key}-none`);
+    if (none) {
+      rows.push({ key, label: none.fullLabel, name: none.fullLabel, items: [none], open: true, credits: none.lack, parts: [] });
+      continue;
+    }
+    const total = items.get(`${key}-total`);
+    if (!total) continue;
+    const subs = [items.get(`${key}-required`)!, items.get(`${key}-basic`)!].filter((it) => it.lack > 0);
+    const under = subs.reduce((acc, it) => acc + it.lack, 0);
+    const name = total.fullLabel.replace(" 합계", "");
+    // 세부 요건을 채우면 합계도 차는 때에는 세부 요건을 적는다. 둘 다 모자라면 한 줄에 함께 적어야 하나가 빠져 보이지 않는다
+    const whole = subs.length === 0 || total.lack > under;
+    const both = !whole && subs.length === 2;
+    const label = whole ? name : both ? `${subs[0]!.fullLabel}·${subs[1]!.label}` : subs[0]!.fullLabel;
+    rows.push({
+      key,
+      label,
+      short: both && !REQ.solo ? label.replace(/전공/g, "") : undefined,
+      name: both ? name : label,
+      items: whole ? [total] : subs,
+      open: total.lack > 0 || under > 0,
+      credits: Math.max(total.lack, under),
+      within: whole && subs.length > 0 ? `${subs.map((it) => `${it.label} ${it.lack}학점`).join(" · ")} 포함` : undefined,
+      parts: [
+        ...subs.map((it): Part => ({ label: it.fullLabel, lack: it.lack, unit: "학점", has: (c) => c.trackSlot === slot && c.category === it.label })),
+        { label: name, lack: total.lack - under, unit: "학점", has: (c) => c.trackSlot === slot },
+      ],
+    });
+  }
+
+  const basic = items.get("liberal-basic")!;
+  rows.push({
+    key: "basic",
+    label: basic.fullLabel,
+    name: basic.fullLabel,
+    items: [basic],
+    open: basic.lack > 0,
+    credits: basic.lack,
+    // 필수교양은 묶음마다 따로 채운다
+    parts: REQ.liberalBasic.map((g, i) => ({ label: basic.fullLabel, lack: g.need - (plan.liberalBasic[i]?.have ?? 0), unit: "학점", has: (c) => c.category === "필수교양" && c.group === g.group })),
+  });
+
+  const [credits, count] = [items.get("area-credits"), items.get("area-count")];
+  if (credits && count) {
+    const inArea = (c: Course) => c.category === "선택필수교양" && !!c.group && REQ.liberalAreas.includes(c.group);
+    const fresh = plan.areas.filter((a) => a.credits === 0).map((a) => a.name);
+    const onlyCount = credits.lack <= 0 && count.lack > 0;
+    const label = onlyCount ? count.fullLabel : "선택필수교양";
+    rows.push({
+      key: "area",
+      label,
+      name: label,
+      items: [onlyCount ? count : credits],
+      open: credits.lack > 0 || count.lack > 0,
+      credits: credits.lack,
+      within: !onlyCount && count.lack > 0 ? `새 분야 ${count.lack}개 포함` : undefined,
+      parts: [
+        { label: "선택필수교양", lack: credits.lack, unit: "학점", has: inArea },
+        { label: "선택필수교양 새 분야", lack: count.lack, unit: "개", has: (c) => inArea(c) && fresh.includes(c.group!) },
+      ],
+    });
+  }
+
+  const total = items.get("total")!;
+  const rest = Math.max(0, total.lack - rows.reduce((acc, r) => acc + r.credits, 0));
+  rows.push({
+    key: "total",
+    label: total.fullLabel,
+    name: total.fullLabel,
+    items: [total],
+    open: rest > 0,
+    credits: rest,
+    note: rest > 0 && rows.some((r) => r.open) ? `위 요건 말고 ${rest}학점` : undefined,
+    parts: [{ label: total.fullLabel, lack: rest, unit: "학점", has: () => true }],
+  });
+  return rows;
+}
+
+/** 큰 글 한 줄. [앞, 모자라는 만큼, 뒤] */
+export function headline(rows: NeedRow[]): [string, string, string] {
+  const open = rows.filter((r) => r.open);
+  if (open.length === 0) return ["모자라는 졸업요건이 없습니다", "", ""];
+  const total = rows.find((r) => r.key === "total")!.items[0]!;
+  const sum = open.reduce((acc, r) => acc + r.credits, 0);
+  // 분야 수만 모자란 줄은 학점을 알 수 없다. 졸업학점의 남는 몫이 있으면 그 안에서 채워진다
+  const count = open.find((r) => r.items[0]!.unit === "개");
+  const one = open.length === 1 && open[0]!.key !== "total" ? open[0]! : undefined;
+  if (one && count) return [`${one.name} `, `${one.items[0]!.lack}개`, "가 모자랍니다"];
+  if (one) return [`${one.name} `, `${sum}학점`, "이 모자랍니다"];
+  const end = count && !open.some((r) => r.key === "total") ? " 이상 모자랍니다" : "이 모자랍니다";
+  // 자유 선택이나 다른 과목으로 졸업학점을 먼저 채웠으면 요건마다 모자란 학점의 합이 더 크다. 「졸업까지」라고 적으면 학업 현황의 졸업학점과 어긋나 보인다
+  return [sum === total.lack ? "졸업까지 " : `요건 ${open.length}개에 `, `${sum}학점`, end];
+}
+
+/** 상대가 같은 요건에 담은 학점. 견주지 않는 줄이면 null */
+export function theirFigure(items: RequirementItem[], scope: Scope, row: NeedRow): { total: number; need: number } | null {
+  if (scope.apart.has(row.key)) return null;
+  const slot = row.key === "t1" || row.key === "t2" ? scope.slot[row.key] : undefined;
+  const same = row.items.flatMap((mine) => items.find((it) => it.key === (slot ? mine.key.replace(/^t\d/, `t${slot}`) : mine.key)) ?? []);
+  return same.length === row.items.length ? figureOf(same) : null;
+}
+/** 상대의 졸업요건 줄. 상대의 학번과 트랙의 기준으로 센다 */
+export function itemsOfShare(s: SharedRoadmap): RequirementItem[] {
+  const view = viewOfShare(s);
+  return withRequirement(view.student, () => requirementItems(view), takesFreeEntry(view.student));
+}
+
+/* ───────── 비교: 영역별 학점과 학기별 과목 ───────── */
+
+const isFree = (b: RoadBar) => b.id.startsWith("free");
+
 export interface AreaSide {
-  /** 트랙 이름 */
-  track?: string;
-  /** 그 사람의 제1트랙인지 제2트랙인지 */
-  slot?: 1 | 2;
   have: number;
   need?: number;
 }
 export interface AreaRow {
   key: string;
   label: string;
-  mine: AreaSide | null;
+  /** 트랙 이름. 상대에게는 몇째 트랙인지 다르면 함께 적는다 */
+  track?: string;
+  mine: AreaSide;
+  /** 견주지 않는 영역이면 null */
   theirs: AreaSide | null;
 }
 
 /** 영역마다 나와 상대의 학점과 기준. 트랙 순서가 서로 반대면 같은 트랙끼리 짝짓는다 */
-export function areaRows(mine: Road, theirs: Road): AreaRow[] {
+export function areaRows(mine: Road, theirs: Road, scope: Scope): AreaRow[] {
   const area = (road: Road, key: AreaKey) => road.areas.find((a) => a.key === key);
-  const lane = (road: Road, key: string): AreaSide | null => {
+  const lane = (road: Road, key: string): AreaSide => {
     const l = road.areas.flatMap((a) => a.lanes).find((x) => x.key === key);
-    return l ? { have: l.total, need: l.need } : null;
+    return { have: l?.total ?? 0, need: l?.need };
   };
-  const track = (road: Road, key: "t1" | "t2"): AreaSide | null => {
-    const a = area(road, key);
-    return a ? { track: a.note, slot: key === "t1" ? 1 : 2, have: a.have, need: a.need } : null;
+  const side = (road: Road, key: AreaKey): AreaSide => ({ have: area(road, key)?.have ?? 0, need: area(road, key)?.need });
+  const track = (key: "t1" | "t2"): AreaRow[] => {
+    const a = area(mine, key);
+    if (!a) return [];
+    const slot = scope.apart.has(key) ? undefined : scope.slot[key];
+    return [{ key, label: a.label, track: `${a.note}${slot && key !== `t${slot}` ? ` (상대는 제${slot}트랙)` : ""}`, mine: side(mine, key), theirs: slot ? side(theirs, `t${slot}`) : null }];
   };
-  const [m1, m2, p1, p2] = [track(mine, "t1"), track(mine, "t2"), track(theirs, "t1"), track(theirs, "t2")];
-  const straight = m1?.track === p1?.track || (!!m2 && m2.track === p2?.track);
-  const crossed = !straight && ((!!p2 && m1?.track === p2.track) || (!!m2 && m2.track === p1?.track));
-  const [q1, q2] = crossed ? [p2, p1] : [p1, p2];
-  const gen = (road: Road): AreaSide => ({ have: area(road, "gen")?.have ?? 0 });
+  const liberal = (key: "basic" | "area", label: string, name: string): AreaRow => ({ key, label, mine: lane(mine, name), theirs: scope.apart.has(key) ? null : lane(theirs, name) });
   return [
-    { key: "basic", label: "필수교양", mine: lane(mine, "liberal-basic"), theirs: lane(theirs, "liberal-basic") },
-    { key: "area", label: "선택필수교양", mine: lane(mine, "area-credits"), theirs: lane(theirs, "area-credits") },
-    { key: "t1", label: "제1트랙", mine: m1, theirs: q1 },
-    ...(m2 || q2 ? [{ key: "t2", label: "제2트랙", mine: m2, theirs: q2 }] : []),
-    { key: "gen", label: "일반선택", mine: gen(mine), theirs: gen(theirs) },
+    liberal("basic", "필수교양", "liberal-basic"),
+    liberal("area", "선택필수교양", "area-credits"),
+    ...track("t1"),
+    ...track("t2"),
+    { key: "gen", label: "일반선택", mine: side(mine, "gen"), theirs: side(theirs, "gen") },
   ];
-}
-
-export interface LineSide {
-  /** 학기마다 그 학기까지의 학점. 담은 과목이 끝난 뒤의 학기는 넣지 않는다 */
-  values: number[];
-  /** 지나온 마지막 학기 (지금 학기 포함) */
-  now: number;
-  need: number;
-  /** 바로 앞에 휴학이 있는 학기 */
-  rests: number[];
-}
-export function lineOf(road: Road, view: PlanView): LineSide {
-  const now = Math.min(view.current, road.stops.length - 1);
-  const end = Math.max(now, view.lastPlanned);
-  return { values: road.stops.slice(0, end + 1).map((s) => s.cumulative), now, need: road.split.need, rests: road.stops.flatMap((s) => (s.rest ? [s.index] : [])) };
 }
 
 export interface TermCourse {
@@ -212,47 +390,38 @@ export interface TermCourse {
   /** 계절학기에 듣는 과목이면 「여름학기」 */
   season?: string;
 }
+export interface TermSide {
+  courses: TermCourse[];
+  credits: number;
+  events: TermEvent[];
+}
 export interface TermPair {
   index: number;
-  /** 같은 학기에 둘 다 듣는 과목 */
-  both: TermCourse[];
-  mine: TermCourse[];
-  theirs: TermCourse[];
-  mineCredits: number;
-  theirCredits: number;
-  mineEvents: TermEvent[];
-  theirEvents: TermEvent[];
+  mine: TermSide;
+  theirs: TermSide;
 }
 
-/** 학기마다 두 로드맵의 과목. 다른 학기에 듣는 같은 과목은 그 학기를 함께 적는다 */
+/** 학기마다 두 로드맵의 과목. 둘 다 담은 과목에는 다른 쪽이 듣는 학기를 함께 적고 앞에 둔다 */
 export function termPairs(mine: Road, theirs: Road, pair: RoadPair, plans: { mine: SemesterPlan[]; theirs: SemesterPlan[] }): TermPair[] {
   const both = new Map(pair.both.map((c) => [normName(c.name), c]));
-  const listOf = (road: Road, i: number, side: "mine" | "theirs"): (TermCourse & { same: boolean })[] =>
-    (road.stops[i]?.groups ?? [])
+  const sideOf = (road: Road, i: number, side: "mine" | "theirs"): TermSide => {
+    const stop = road.stops[i];
+    const courses = (stop?.groups ?? [])
       .flatMap((g) => g.bars)
       // 교환학생과 계절학기의 학점은 일정(eventsOf)에 이미 적는다
       .filter((b) => !/^free-(away|season)-/.test(b.id))
-      .map((b) => {
+      .map((b): TermCourse => {
         const hit = isFree(b) ? undefined : both.get(normName(b.name));
-        const other = side === "mine" ? hit?.theirs : hit?.mine;
-        const season = plans[side][i]?.season?.courseIds.includes(b.id) ? road.stops[i]?.season?.name : undefined;
-        return { id: b.id, name: isFree(b) ? `${b.name} ${b.credits}학점` : b.name, other, season, same: other === i };
+        return {
+          id: b.id,
+          name: isFree(b) ? `${b.name} ${b.credits}학점` : b.name,
+          other: side === "mine" ? hit?.theirs : hit?.mine,
+          season: plans[side][i]?.season?.courseIds.includes(b.id) ? stop?.season?.name : undefined,
+        };
       });
-  // 어긋난 과목(같은 과목, 다른 학기)을 먼저 보인다
-  const rest = (list: (TermCourse & { same: boolean })[]) => list.filter((c) => !c.same).sort((a, b) => Number(b.other !== undefined) - Number(a.other !== undefined));
-  return Array.from({ length: Math.max(mine.stops.length, theirs.stops.length) }, (_, index) => {
-    const [a, b] = [listOf(mine, index, "mine"), listOf(theirs, index, "theirs")];
-    return {
-      index,
-      both: a.filter((c) => c.same),
-      mine: rest(a),
-      theirs: rest(b),
-      mineCredits: mine.stops[index]?.total ?? 0,
-      theirCredits: theirs.stops[index]?.total ?? 0,
-      mineEvents: eventsOf(mine.stops[index]),
-      theirEvents: eventsOf(theirs.stops[index]),
-    };
-  });
+    return { courses: [...courses.filter((c) => c.other !== undefined), ...courses.filter((c) => c.other === undefined)], credits: stop?.total ?? 0, events: eventsOf(stop) };
+  };
+  return Array.from({ length: Math.max(mine.stops.length, theirs.stops.length) }, (_, index) => ({ index, mine: sideOf(mine, index, "mine"), theirs: sideOf(theirs, index, "theirs") }));
 }
 
 /* ───────── 내 계획에 담기 ───────── */
@@ -264,27 +433,65 @@ export interface Pick {
   course: Course;
   /** 상대가 듣는 학기 */
   theirs: number;
+  /** 모자란 요건을 채우는지, 이미 다 채운 요건의 과목인지 */
+  list: "need" | "more";
+  /** 채우는 요건. 「제1트랙 전공필수 3학점」 */
+  fill?: { row: NeedKey; text: string };
+  /** 남은 학기에는 열리지 않는 과목 */
+  never: boolean;
+  /** 이 화면에서 담아 둔 학기 */
+  at?: number;
+  /** 목록에서의 자리. 졸업학점만 채우는 과목이 뒤로 간다 */
+  rank: number;
 }
-/** 상대만 담은 과목 가운데 내 트랙과 교양 목록에 있는 것. kept에 든 이름은 이미 담았어도 남긴다 (방금 담은 줄이 사라지지 않게) */
-export function picksOf(app: App, pair: RoadPair, kept: ReadonlySet<string>): Pick[] {
-  const mine = new Map<string, Course>();
+
+/** 이 과목이 채우는 요건. 더 좁은 요건이 먼저다 */
+function fillOf(rows: NeedRow[], c: Course): Pick["fill"] {
+  for (const row of rows)
+    for (const part of row.parts) if (part.lack > 0 && part.has(c)) return { row: row.key, text: `${part.label} ${part.unit === "개" ? "1개" : `${Math.min(part.lack, c.credits)}학점`}` };
+  return undefined;
+}
+
+/** 지금 학기 뒤에 담을 수 있는 학기 */
+const termsAfter = (app: App) => app.plans.map((_, i) => i).filter((i) => i > app.current && i < app.termCount);
+/** 지금 학기 뒤에 이 과목을 담을 학기가 있는지. 없으면 담기 버튼을 두지 않는다 */
+export const fits = (app: App, c: Course) => termsAfter(app).some((i) => !blockOf(app, i, c));
+/** 자유 선택 학점을 줄이면 이 과목을 담을 학기가 생기는지 */
+export const fitsByFree = (app: App, c: Course) => termsAfter(app).some((i) => blockOf(app, i, c) === "한도 초과" && app.loadOf(i) - app.plans[i]!.free + c.credits <= app.limitOf(i));
+
+/**
+ * 상대만 담은 과목 가운데 내 트랙과 교양 목록에 있는 것. 모자란 요건을 채우는 과목이 먼저다.
+ * kept는 이 화면에서 담은 과목이다. 담을 때의 자리에 그대로 두어야 누른 줄이 사라지거나 옮겨 다니지 않고 되돌릴 수 있다.
+ */
+export function picksOf(app: App, pair: RoadPair, rows: NeedRow[], kept: ReadonlyMap<string, Pick>): Pick[] {
+  const mine = new Map<string, Course[]>();
   for (const c of app.courses) {
     if (!c.trackSlot && c.category !== "필수교양" && c.category !== "선택필수교양") continue;
     const key = normName(c.name);
-    if (!mine.has(key)) mine.set(key, c);
+    mine.set(key, [...(mine.get(key) ?? []), c]);
   }
+  const after = termsAfter(app);
+  const rank = (fill: Pick["fill"]) => (!fill ? 2 : fill.row === "total" ? 1 : 0);
   return [...pair.onlyTheirs, ...pair.both.filter((c) => kept.has(normName(c.name)))]
     .flatMap((c): Pick[] => {
       const key = normName(c.name);
-      const course = mine.get(key);
-      return course && c.theirs !== undefined ? [{ key, course, theirs: c.theirs }] : [];
+      const held = kept.get(key);
+      const at = held ? app.plans.findIndex((t) => idsOf(t).includes(held.course.id)) : -1;
+      if (held && at >= 0) return [{ ...held, at }];
+      // 두 트랙에 다 있는 과목은 모자란 쪽의 것으로 담는다
+      const [best] = (mine.get(key) ?? []).map((course) => ({ course, fill: fillOf(rows, course) })).sort((a, b) => rank(a.fill) - rank(b.fill));
+      if (!best || c.theirs === undefined || c.mine !== undefined) return [];
+      const { course } = best;
+      const never = after.length > 0 && !after.some((i) => !isAbroad(app.plans[i]) && (!course.term || course.term === app.calOf(i).term));
+      const fill = never ? undefined : best.fill;
+      return [{ key, course, theirs: c.theirs, never, fill, list: held?.list ?? (fill ? "need" : "more"), rank: held?.rank ?? rank(fill) }];
     })
-    .sort((a, b) => PICK_ORDER[a.course.category] - PICK_ORDER[b.course.category] || a.theirs - b.theirs || a.course.name.localeCompare(b.course.name, "ko"));
+    .sort((a, b) => a.rank - b.rank || PICK_ORDER[a.course.category] - PICK_ORDER[b.course.category] || a.theirs - b.theirs || a.course.name.localeCompare(b.course.name, "ko"));
 }
 
 /** 지금 학기 뒤의 학기에 담는다. 상대가 듣는 학기를 먼저 보고 안 되면 앞에서부터 찾는다 */
 export function addAfterNow(app: App, pick: Pick): { semester: number } | { why: string } {
-  const after = app.plans.map((_, i) => i).filter((i) => i > app.current && i < app.termCount);
+  const after = termsAfter(app);
   const order = [...after.filter((i) => i === pick.theirs), ...after.filter((i) => i !== pick.theirs)];
   let first = "";
   let full = "";
@@ -298,4 +505,4 @@ export function addAfterNow(app: App, pick: Pick): { semester: number } | { why:
   return { why: full || first };
 }
 
-export { pairRoads, viewOfShare };
+export { pairRoads };
