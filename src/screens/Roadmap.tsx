@@ -124,6 +124,9 @@ export function Roadmap() {
           <Button variant="pri" icon="route" href="#/auto">
             자동 설계
           </Button>
+          <Button icon="calendar" href="#/timetable">
+            시간표 짜기
+          </Button>
           {/* 첫 학기에는 지난 학기가 없다 */}
           {current > 0 && (
             <Button icon="paste" href="#/import">

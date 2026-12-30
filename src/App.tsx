@@ -14,6 +14,7 @@ import { Road } from "./screens/Road";
 import { SharedOnly } from "./screens/Peers";
 import { Talk } from "./screens/Talk";
 import { Roadmap } from "./screens/Roadmap";
+import { TimeTable } from "./screens/TimeTable";
 import { Setup } from "./screens/Setup";
 import { useApp, useRoot } from "./state/store";
 import { FaqDialog } from "./ui/FaqDialog";
@@ -25,7 +26,7 @@ import { PAGE_SLOT } from "./ui/kit";
 import { CourseName } from "./ui/words";
 import { TermDialog } from "./ui/TermDialog";
 
-export type Route = "home" | "road" | "plan" | "auto" | "compare" | "talk" | "folio" | "me" | "import" | "calendar" | "basis" | "start";
+export type Route = "home" | "road" | "plan" | "auto" | "compare" | "talk" | "folio" | "me" | "import" | "calendar" | "timetable" | "basis" | "start";
 
 /**
  * icon은 [보통, 고른 칸]이고 폰의 아래 메뉴에서만 보인다. icon이 없는 쪽은 메뉴에 넣지 않는다.
@@ -44,6 +45,7 @@ const ROUTES: { id: Route; label: string; short?: string; icon?: [IconName, Icon
   { id: "me", label: "내 정보" },
   { id: "import", label: "지난 학기 담기" },
   { id: "calendar", label: "학사일정" },
+  { id: "timetable", label: "시간표 짜기" },
   { id: "basis", label: "계산 근거" },
   { id: "start", label: "시작 화면" },
 ];
@@ -359,6 +361,7 @@ function Shell() {
       {route === "me" && <Me />}
       {route === "import" && <PastImport />}
       {route === "calendar" && <Calendar />}
+      {route === "timetable" && <TimeTable />}
       {route === "basis" && <Basis />}
       {/* 예시 학생이 새로 시작하면 다른 학생이므로 다시 그린다 */}
       {route === "start" && <Setup key={saved.studentId} />}
