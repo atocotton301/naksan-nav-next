@@ -1,3 +1,4 @@
+import { COMMON_2026 } from "./common2026";
 import { CUR_2026_2 } from "./cur2026_2";
 import type { Category, Course, EntryUnit, Family, Student, TrackRef } from "../types";
 import { FREE_ENTRY, FREE_ENTRY_SINCE } from "./entries";
@@ -628,6 +629,19 @@ export function entryCourses(entry: EntryUnit): Course[] {
  * 다른 단과대학 학생에게는 열리지 않는 과목으로 둔다. 목록에서 빼면 이미 담아 둔 학생의 계획에서 말없이 사라진다
  */
 const GLOBAL_ONLY = ["GEN1054", "GEN1055"];
+
+/**
+ * 학과 없이 여는 과목: 상상설계 진로, 현장실습, IPP, 일학습병행, 창업동아리. 과목 검색과 성적표 읽기에만 쓴다.
+ * 전공선택은 제1트랙, 복수전공선택은 제2트랙 학점이다 (2026-2 학업이수가이드 54쪽). 전공필수로 인정되는 것은 트랙제뿐이다 (50쪽).
+ */
+export function commonCourses(student: Pick<Student, "track1" | "track2">): Course[] {
+  return COMMON_2026.flatMap(([code, name, kind, credits, open]): Course[] => {
+    const base = { id: `js-any-${code}`, code, name, credits, grade: 0, tags: [], open: open === 1, source: "official" as const, apply: true as const };
+    if (kind === 4) return [{ ...base, category: "일반선택" }];
+    if (!student.track1 || (kind !== 2 && !student.track2)) return [];
+    return [{ ...base, category: kind === 1 ? "전공필수" : "전공선택", trackSlot: kind === 3 ? 2 : 1 }];
+  });
+}
 
 export function buildCatalog(student: Pick<Student, "track1" | "track2" | "entryYear" | "entry">): { courses: Course[] } {
   const courses: Course[] = student.track1 ? [...majorCourses(student.track1, 1)] : student.entry ? entryCourses(student.entry) : [];

@@ -47,7 +47,7 @@ export interface DesignPick {
 const scopeOf = (c: Course): Scope => (c.trackSlot === 1 ? "t1" : c.trackSlot === 2 ? "t2" : c.category === "일반선택" ? "gen" : "lib");
 
 export function Picker({ app, term, season, design, onClose }: { app: App; term: TermDatum; season: boolean; design?: DesignPick; onClose: () => void }) {
-  const { saved, courses, byId, student } = app;
+  const { saved, courses, common, byId, student } = app;
   const { index } = term;
   const narrow = useNarrow();
   // 지난 학기는 실제로 들은 기록이라 개설 학기를 따지지 않는다 (스토어도 지난 학기에는 따지지 않는다). 지금 학기부터는 그 학기에 열리는 과목만 보인다.
@@ -91,10 +91,10 @@ export function Picker({ app, term, season, design, onClose }: { app: App; term:
     const first = (c: Course) => (!instead ? 0 : c.category !== instead.category || c.trackSlot !== instead.trackSlot ? 2 : c.group !== instead.group ? 1 : 0);
     const placed = new Set(saved.plans.flatMap(idsOf).map((id) => normName(byId.get(id)?.name ?? "")));
     if (instead) placed.add(normName(instead.name));
-    return courses
+    return [...courses, ...common]
       .filter((c) => (past || c.open !== false) && (past || season || !c.term || c.term === term.term) && !placed.has(normName(c.name)))
-      .sort((a, b) => first(a) - first(b) || rank(a.category) - rank(b.category) || a.grade - b.grade || a.name.localeCompare(b.name, "ko"));
-  }, [courses, byId, saved.plans, past, season, term.term, instead]);
+      .sort((a, b) => Number(!!a.apply) - Number(!!b.apply) || first(a) - first(b) || rank(a.category) - rank(b.category) || a.grade - b.grade || a.name.localeCompare(b.name, "ko"));
+  }, [courses, common, byId, saved.plans, past, season, term.term, instead]);
 
   const key = normName(query).toLowerCase();
   const found = offered.filter((c) => inScope(c, scope) && (!key || normName(c.name).toLowerCase().includes(key)));
@@ -401,7 +401,7 @@ export function Picker({ app, term, season, design, onClose }: { app: App; term:
                       name={c.name}
                       credits={c.credits}
                       badges={c.source === "sample" ? <span className="badge">예시</span> : isOwn(c.id) && <span className="badge">직접 입력</span>}
-                      sub={[countsAs(c), past && !season && !isOwn(c.id) && (c.term ? `${c.term}학기 개설` : "매 학기 개설"), c.grade > 0 && `${c.grade}학년 권장`].filter(Boolean).join(" · ")}
+                      sub={[countsAs(c), past && !season && !isOwn(c.id) && (c.term ? `${c.term}학기 개설` : "매 학기 개설"), c.grade > 0 && `${c.grade}학년 권장`, c.apply && "신청·승인 뒤 수강"].filter(Boolean).join(" · ")}
                       actions={
                         // 담지 못하는 까닭은 목록 위에 한 번 적고 버튼의 이름으로도 읽어 준다.
                         <button type="button" className="btn btn--sm btn--soft" aria-label={why ? `${c.name} 담기 불가, ${why === "한도 초과" ? `잔여 ${left}학점` : why}` : `${c.name} 담기`} disabled={why !== null} onClick={() => add(c)}>

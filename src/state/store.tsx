@@ -1,7 +1,7 @@
 // 앱의 상태 한 곳. 서버가 없어서 이 기기의 localStorage에만 저장한다.
 // 화면은 useApp()으로 값을 읽고 동작을 부른다. 계산은 lib/ 의 함수를 그대로 쓴다.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { buildCatalog, majorCourses, preferTerm, sharedTrack2Courses, takesFreeEntry } from "../data/curriculum";
+import { buildCatalog, commonCourses, majorCourses, preferTerm, sharedTrack2Courses, takesFreeEntry } from "../data/curriculum";
 import { entryOf } from "../data/entries";
 import { normName } from "../data/hansung";
 import { COLLEGES } from "../data/majors";
@@ -170,6 +170,8 @@ export interface App extends PlanView {
   saved: Saved;
   /** 고를 수 있는 모든 과목 */
   courses: Course[];
+  /** 신청하고 승인받아 듣는 학교 공통 과목. 과목 검색과 성적표 읽기에만 쓴다 */
+  common: Course[];
   byId: Map<string, Course>;
 
   /** 시작 학기에 담아 둔 것 가운데 자동 설계가 그대로 둘 수 있는 과목 */
@@ -292,13 +294,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const base = catalogOf(student);
     const ids = new Set(base.map((c) => c.id));
     const courses = [...base, ...saved.extraCourses.filter((c) => !ids.has(c.id))];
-    return { student, courses, byId: new Map(courses.map((c) => [c.id, c])) };
+    const common = commonCourses(student);
+    return { student, courses, common, byId: new Map([...common, ...courses].map((c) => [c.id, c])) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved?.studentId, saved?.track1, saved?.entry, saved?.track2, saved?.extraCourses, saved?.interests]);
 
   const app = useMemo<App | null>(() => {
     if (!saved || !catalog) return null;
-    const { student, courses, byId } = catalog;
+    const { student, courses, common, byId } = catalog;
     const { plans } = saved;
     const view = planView({ student, byId, plans, current: saved.current, anchor: saved.anchor });
     const { labelOf, calOf, capOf, limitOf, loadOf, mainOf, coursesOf, seasonOf, ownOf, settled } = view;
@@ -387,6 +390,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ...view,
       saved,
       courses,
+      common,
       byId,
 
       keepable,
@@ -396,7 +400,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const v = early === view.early ? view : planView({ student, byId, plans: withEarly(plans, early), current: saved.current, anchor: saved.anchor });
         return {
           // 직접 적어 넣은 과목은 taken에 들어 있어 다시 고르지 않는다
-          courses: courses.filter((c) => !isOwn(c.id)),
+          courses: [...courses.filter((c) => !isOwn(c.id)), ...common],
           taken: v.settled(start),
           semesters: openFrom(start, v),
           regular: v.lastTerm + 1,
@@ -521,7 +525,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const track1 = trackOf(input.track1);
           const next: Student = { studentId: input.studentId, entryYear, track1, track2: track1 && trackOf(input.track2), entry: entryOf(input.entry, entryYear), interests: input.interests };
           const same = prev.studentId === input.studentId && prev.track1 === input.track1 && prev.track2 === input.track2 && prev.entry === input.entry;
-          const counted = same ? {} : recount(prev, (placed) => relabelAll(placed, student, next, catalogOf(next)));
+          const counted = same ? {} : recount(prev, (placed) => relabelAll(placed, student, next, [...catalogOf(next), ...commonCourses(next)]));
           return {
             ...prev,
             ...counted,
@@ -590,7 +594,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if ((!next.track1 && !next.entry) || (prev.track1 === trackId && prev.entry === entry)) return prev;
           return {
             ...prev,
-            ...recount(prev, (placed) => relabelAll(placed, student, next, catalogOf(next))),
+            ...recount(prev, (placed) => relabelAll(placed, student, next, [...catalogOf(next), ...commonCourses(next)])),
             versions: [...prev.versions, version(prev, prev.track1 ? "제1트랙 변경 전" : "제1트랙 선택 전")],
             track1: next.track1?.track.id ?? null,
             entry,
@@ -600,7 +604,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       previewTrack1: (trackId) => {
         const placed = plans.flatMap((p) => idsOf(p).flatMap((id) => byId.get(id) ?? []));
         const next = withTrack1(saved, trackId);
-        const after = relabelAll(placed, student, next, catalogOf(next));
+        const after = relabelAll(placed, student, next, [...catalogOf(next), ...commonCourses(next)]);
         return placed.map((from, i) => ({ from, to: after[i]! }));
       },
       applyFirstYear: (terms) =>

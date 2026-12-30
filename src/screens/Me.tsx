@@ -4,7 +4,7 @@
 import "./me.css";
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { go } from "../App";
-import { buildCatalog, sharedTrack2Courses } from "../data/curriculum";
+import { buildCatalog, commonCourses, sharedTrack2Courses } from "../data/curriculum";
 import { entryOf, FREE_ENTRY, track2Note } from "../data/entries";
 import { MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
 import { entryYearOf, REQ, requirementVersion } from "../lib/requirements";
@@ -117,7 +117,7 @@ export function Me() {
         // 학번마다 교양 과목의 목록이 달라서 그 설계의 학번으로 찾는다
         const entryYear = studentId ? entryYearOf(studentId) : student.entryYear;
         const who = { track1: trackOf(track1), track2: trackOf(track2), entry: entryOf(entry, entryYear), entryYear };
-        table = new Map([...buildCatalog(who).courses, ...sharedTrack2Courses(who)].map((c) => [c.id, c.credits]));
+        table = new Map([...buildCatalog(who).courses, ...sharedTrack2Courses(who), ...commonCourses(who)].map((c) => [c.id, c.credits]));
         tables.set(key, table);
       }
       return table;

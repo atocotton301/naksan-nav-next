@@ -215,7 +215,7 @@ export function PastImport() {
   const aim = (list: PasteGroup[]) => defaultTargets(list, current, calOf).map((t, i) => (t === TARGET_ASK && isExtra(list[i]!) ? current : t));
 
   const find = (source = text, official = !!sheet) => {
-    const next = parsePaste(source, courses, app.student.entryYear, official);
+    const next = parsePaste(source, [...courses, ...app.common], app.student.entryYear, official);
     const rows = next.groups.flatMap((g) => g.rows);
     if (rows.length === 0) {
       setError("과목을 찾지 못했습니다. 줄마다 과목코드나 과목 이름이 있어야 합니다.");

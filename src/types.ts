@@ -81,6 +81,8 @@ export interface Course {
   group?: string;
   /** 제1트랙을 정하기 전에 듣는 전공기초. 이 과목을 전공기초로 두는 후보 트랙의 이름이다 */
   forTracks?: string[];
+  /** 신청하고 승인받아야 듣는 학교 공통 과목 (data/common2026.ts). 추천과 자동 설계는 고르지 않는다 */
+  apply?: true;
 }
 
 export type AdmissionKind = "신입학" | "일반편입" | "학사편입" | "미래플러스" | "대학원" | "평생교육";
