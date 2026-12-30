@@ -1,6 +1,6 @@
 // 지난 학기 붙여넣기 읽기(lib/pasteImport.ts)를 실제 교육과정 자료로 돌려 보는 점검 스크립트. 실행: npm run check:paste
 // 종합정보시스템 화면의 실제 복사 글이 아니라 표를 복사했을 때 나올 법한 꼴 여러 가지로 만든 글을 쓴다.
-import { buildCatalog, majorCourses, sharedTrack2Courses } from "../src/data/curriculum";
+import { buildCatalog, commonCourses, majorCourses, sharedTrack2Courses } from "../src/data/curriculum";
 import { normName } from "../src/data/hansung";
 import { COLLEGES } from "../src/data/majors";
 import { entryOf, FREE_ENTRY_ID } from "../src/data/entries";
@@ -765,6 +765,24 @@ const NOW_ROWS = [
   check("현학기 PDF: 쪽이 잘리는 자리 70가지에서 틀리게 읽지 않음", cuts.every((x) => x === all || x.startsWith(PASTE)) && cuts.includes(all), cuts.filter((x) => x !== all && !x.startsWith(PASTE)).slice(0, 2));
   check("현학기 PDF: 시작 화면에서는 누적 성적표를 고르라고 알림", why(samplePdfNow(NOW_TITLE, rows)).includes("여기서는 「성적조회(누적)」"), why(samplePdfNow(NOW_TITLE, rows)));
   same("누적 PDF: 이름 앞의 재수강 표시를 뗌", readGradePdf(samplePdf("홍길동 (2571234) 전자트랙 2 학년 재학", [{ title: "2025 학년도 1 학기", rows: [{ kind: "전선", name: ["(R)다시 들은 과목"], credits: 3, grade: "A0" }] }])).terms[0]!.rows.map((x) => [x.name, x.again]), [["다시 들은 과목", true]]);
+}
+
+// 30) 학교 공통 과목: 성적표에서 제 과목으로 읽고, 트랙을 바꾸거나 빼도 셀 자리가 바르다
+{
+  const all = [...courses, ...commonCourses(student)];
+  const read = (rows: string[]) => rowsOf(parsePaste(["2025학년도 1학기", ...rows].join("\n"), all, 2024)).map((x) => `${x.course?.id ?? "?"} ${x.course?.category ?? x.draft.name} ${x.course?.trackSlot ?? 0} ${x.off ?? "담음"}`);
+  same("공통 과목: 코드와 이름으로 찾음", read(["M111005\t상상설계 진로1(상상더학기)\t전공선택\t3\tP"]).map((x) => x.replace(/^js-any-\w+ /, "")), ["전공선택 1 담음"]);
+  same("공통 과목이 있어도 다른 과목은 그대로", rowsOf(parsePaste(["2025학년도 1학기", ...major1.map((c) => `${c.code}\t${c.name}\t${c.category}\t${c.credits}\tA0`)].join("\n"), all, 2024)).map((x) => x.course?.id), major1.map((c) => c.id));
+  const pickOf = (n: string) => all.find((c) => c.apply && c.name.startsWith(n))!;
+  const three = ["상상설계 진로1", "상상설계 진로4", "상상설계 진로7"].map(pickOf);
+  same("공통 과목: 1은 제1트랙, 4는 일반선택, 7은 제2트랙", three.map((c) => [c.category, c.trackSlot ?? 0]), [["전공선택", 1], ["일반선택", 0], ["전공선택", 2]]);
+  const other = { track1: student.track1, track2: ref("모바일소프트웨어트랙") };
+  same("공통 과목: 제2트랙을 바꿔도 같은 자리", relabelAll(three, student, other, [...buildCatalog({ ...student, ...other }).courses, ...commonCourses(other)]).map((c) => [c.id, c.trackSlot ?? 0]), three.map((c) => [c.id, c.trackSlot ?? 0]));
+  same("공통 과목: 제2트랙 비교에서도 같은 자리", relabelTaken(three, majorCourses(student.track1!, 1), majorCourses(other.track2, 2)).taken.map((c) => c.id), three.map((c) => c.id));
+  const solo = { track1: student.track1, track2: undefined };
+  same("공통 과목: 제2트랙이 없으면 7은 일반선택", relabelAll(three, student, solo, [...buildCatalog({ ...student, ...solo }).courses, ...commonCourses(solo)]).map((c) => [c.category, c.trackSlot ?? 0]), [["전공선택", 1], ["일반선택", 0], ["일반선택", 0]]);
+  const ids = commonCourses(student).map((c) => c.id);
+  check("공통 과목: 다른 과목과 id가 겹치지 않음", new Set([...ids, ...courses.map((c) => c.id)]).size === ids.length + new Set(courses.map((c) => c.id)).size);
 }
 
 console.log(failed ? `\n실패 ${failed}건` : "\n모두 통과");
