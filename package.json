@@ -14,6 +14,7 @@
     "check:terms": "esbuild scripts/term-check.ts --bundle --platform=node --format=esm --jsx=automatic --external:highs --log-level=warning --outfile=node_modules/.cache/term-check.mjs && node node_modules/.cache/term-check.mjs",
     "check:paste": "esbuild scripts/paste-check.ts --bundle --platform=node --format=esm --jsx=automatic --log-level=warning --outfile=node_modules/.cache/paste-check.mjs && node node_modules/.cache/paste-check.mjs",
     "check:school": "esbuild scripts/school-check.ts --bundle --platform=node --format=esm --jsx=automatic --log-level=warning --outfile=node_modules/.cache/school-check.mjs && node node_modules/.cache/school-check.mjs",
+    "check:faq": "esbuild scripts/faq-check.ts --bundle --platform=node --format=esm --jsx=automatic --log-level=warning --outfile=node_modules/.cache/faq-check.mjs && node node_modules/.cache/faq-check.mjs",
     "check:autoplan": "esbuild scripts/autoplan-check.ts --bundle --platform=node --format=esm --external:highs --log-level=warning --outfile=node_modules/.cache/autoplan-check.mjs && node scripts/check-parts.mjs node_modules/.cache/autoplan-check.mjs"
   },
   "dependencies": {
