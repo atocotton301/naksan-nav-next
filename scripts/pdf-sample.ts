@@ -18,8 +18,8 @@ const FAILED = new Set(["F", "N"]);
 const W = 680;
 const H = 842;
 
-/** cut은 한 쪽에 들어가는 높이다. 그보다 아래로 내려간 줄은 다음 쪽 위에서 이어진다 */
-export function samplePdf(head: string, terms: SampleTerm[], { cut = H, scale = 1 } = {}): Uint8Array {
+/** cut은 한 쪽에 들어가는 높이다. 그보다 아래로 내려간 줄은 다음 쪽 위에서 이어진다. url을 주면 브라우저처럼 쪽마다 머리글과 바닥글을 조금 큰 글자로 적는다 */
+export function samplePdf(head: string, terms: SampleTerm[], { cut = H, scale = 1, url = "" } = {}): Uint8Array {
   const pages: string[][] = [[]];
   const codes = new Map<string, number>();
   const hex = (s: string) =>
@@ -31,10 +31,9 @@ export function samplePdf(head: string, terms: SampleTerm[], { cut = H, scale = 
       .join("");
   const sizeOf = (s: string, size: number) => s.length * size;
   /** y는 첫 쪽의 위에서부터 잰 자리다 */
-  const put = (text: string, x: number, y: number, size = 7.5) => {
-    const page = Math.floor(y / cut);
+  const put = (text: string, x: number, y: number, size = 7.5, page = Math.floor(y / cut)) => {
     while (pages.length <= page) pages.push([]);
-    pages[page]!.push(`BT /F1 ${size * scale} Tf ${(x * scale).toFixed(2)} ${((H - 20 - (y % cut)) * scale).toFixed(2)} Td <${hex(text)}> Tj ET`);
+    pages[page]!.push(`BT /F1 ${size * scale} Tf ${(x * scale).toFixed(2)} ${((H - 20 - (y - page * cut)) * scale).toFixed(2)} Td <${hex(text)}> Tj ET`);
   };
   const mid = (text: string, x: number, y: number, size = 7.5) => put(text, x - sizeOf(text, size) / 2, y, size);
   const earned = (t: SampleTerm) => t.rows.reduce((acc, r) => acc + (FAILED.has(r.grade) ? 0 : r.credits), 0);
@@ -71,6 +70,14 @@ export function samplePdf(head: string, terms: SampleTerm[], { cut = H, scale = 
     });
     y = Math.max(...ends) + 24;
   }
+
+  if (url)
+    pages.forEach((_, i) => {
+      put("26. 12. 30. 오후 5:44", 20, i * cut - 12, 8, i);
+      put("성적조회(누적)", 300, i * cut - 12, 8, i);
+      put(url, 20, i * cut + cut + 14, 8, i);
+      put(`${i + 1}/${pages.length}`, 640, i * cut + cut + 14, 8, i);
+    });
 
   const objects: string[] = [];
   const add = (body: string) => objects.push(body);
