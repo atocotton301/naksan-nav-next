@@ -27,7 +27,7 @@ import { guessTrack, guessTracks } from "../src/lib/sheetTracks";
 import { emptyTerm, type SemesterPlan } from "../src/lib/termPlan";
 import { relabelAll, relabelTaken } from "../src/lib/trackSwitch";
 import type { Course, Student, TrackRef } from "../src/types";
-import { samplePdf, type SampleRow, type SampleTerm } from "./pdf-sample";
+import { samplePdf, samplePdfNow, type NowRow, type SampleRow, type SampleTerm } from "./pdf-sample";
 
 const refs: TrackRef[] = COLLEGES.flatMap((c) => c.units.flatMap((u) => u.tracks.filter((t) => !t.disabled).map((track) => ({ college: c.name, unit: u.name, track }))));
 const ref = (name: string) => refs.find((r) => r.track.name === name)!;
@@ -665,6 +665,46 @@ const NOW_ROWS = [
   // F를 받고 다시 들은 과목. 표시가 한쪽에만 있어도 같은 과목이다
   const again = lines("2025학년도 1학기", "자료구조\t전공선택\t3\tF", "알고리즘\t전공선택\t3\tD+", "2025학년도 2학기", "(R)자료구조\t전공선택\t3\tB+", "알고리즘\t전공선택\t3\tA0");
   same("같은 표의 두 학기에 나온 과목", rowsOf(again).map((x) => [x.draft.name, x.off ?? "담음", !!x.again]), [["자료구조", "fail", false], ["알고리즘", "repeat", false], ["자료구조", "담음", true], ["알고리즘", "담음", true]]);
+}
+
+// 30) 「성적조회(현학기)」를 저장한 PDF. 칸이 모두 맞을 때만 읽고 아니면 까닭과 할 일을 알린다
+{
+  const rows: NowRow[] = NOW_ROWS.map(([, code, name, section, kind, credits, a, b, d, grade]) => ({ code: code!, name: [name!.replace("（Ｒ） ", "(R)")], section: section!, kind: kind!, credits: Number(credits), grade: grade!, people: [a!.slice(0, 3), b!, d!.slice(0, 7)] }));
+  rows[1]!.name = ["기업연계", "AI캡스톤디자인"];
+  rows[4]!.name = ["의료", "인공지능과", "아주 긴 이야기"];
+  const read = (sheet: GradeSheet) => sheet.terms.map((t) => [`${t.year}-${t.term}${t.season ? " 계절" : ""}`, ...t.rows.map((x) => [x.code, normName(x.name), x.kind, x.credits, x.grade, x.again ? "재수강" : ""].join(" "))]);
+  const want = [["2026-2", ...rows.map((x) => [x.code, normName(splitAgain(x.name.join(" ")).name), x.kind, x.credits, x.grade, splitAgain(x.name.join(" ")).again ? "재수강" : ""].join(" "))]];
+  const why = (bytes: Uint8Array, now?: boolean) => {
+    try {
+      return JSON.stringify(read(readGradePdf(bytes, now)));
+    } catch (e) {
+      return e instanceof PdfError ? e.message : `다른 오류 ${e}`;
+    }
+  };
+  const sheet = readGradePdf(samplePdfNow(NOW_TITLE, rows), true);
+  same("현학기 PDF: 과목이 모두 같음", [sheet.now, read(sheet)], [true, want]);
+  check("현학기 PDF: 교수와 연락처를 읽지 않음", !/김가나|강사|000-|@/.test(JSON.stringify(sheet) + sheetText(sheet)));
+  same("현학기 PDF: 배율과 머리글", [0.7, 1.5].map((scale) => why(samplePdfNow(NOW_TITLE, rows, { scale, url: "https://info.example.ac.kr/now?page=print" }), true)), Array(2).fill(JSON.stringify(want)));
+  same("현학기 PDF: 성적을 못 읽은 과목은 알림", [sheetBlank(sheet).map((x) => normName(x.name)), sheetGaps(sheet).length], [["의료인공지능과아주긴이야기"], 0]);
+  same("현학기 PDF: 붙여 넣은 표와 같게 읽음", rowsOf(parsePaste(sheetText(sheet), nowList, 2022, true)).map((x) => [x.course?.code ?? "", x.off ?? "담음", !!x.again, x.own]), rowsOf(parsePaste([...NOW_TITLE, ...NOW_ROWS.map((r) => r.join("\t"))].join("\n"), nowList, 2022)).map((x) => [x.course?.code ?? "", x.off ?? "담음", !!x.again, x.own]));
+  const PASTE = "「성적조회(현학기)」 화면을 저장한 PDF입니다. 표를 복사해";
+  const unsure: [string, Uint8Array][] = [
+    ["번호가 건너뜀", samplePdfNow(NOW_TITLE, rows, { skip: 3 })],
+    ["학점 칸이 비어 있음", samplePdfNow(NOW_TITLE, rows, { lost: 2 })],
+    ["학기 제목이 없음", samplePdfNow([NOW_TITLE[0]!], rows)],
+    ["학기가 둘", samplePdfNow([...NOW_TITLE, "2026학년도 1학기 수강강좌리스트"], rows)],
+    ["과목이 없음", samplePdfNow(NOW_TITLE, [])],
+    ["이름이 비어 있음", samplePdfNow(NOW_TITLE, [{ ...rows[0]!, name: [""] }, ...rows.slice(1)])],
+    ["성적 칸에 다른 글", samplePdfNow(NOW_TITLE, [{ ...rows[0]!, grade: "미정" }, ...rows.slice(1)])],
+  ];
+  for (const [name, bytes] of unsure) check(`현학기 PDF: ${name}이면 붙여 넣으라고 알림`, why(bytes, true).startsWith(PASTE), why(bytes, true));
+  // 쪽이 잘려도 읽으면 모두 맞고 아니면 붙여 넣으라고 한다
+  const many = Array.from({ length: 9 }, (_, i) => ({ ...rows[i % rows.length]!, code: `X99100${i}` }));
+  const all = why(samplePdfNow(NOW_TITLE, many), true);
+  const cuts = Array.from({ length: 70 }, (_, i) => 100 + i * 3).map((cut) => why(samplePdfNow(NOW_TITLE, many, { cut }), true));
+  check("현학기 PDF: 쪽이 잘리는 자리 70가지에서 틀리게 읽지 않음", cuts.every((x) => x === all || x.startsWith(PASTE)) && cuts.includes(all), cuts.filter((x) => x !== all && !x.startsWith(PASTE)).slice(0, 2));
+  check("현학기 PDF: 시작 화면에서는 누적 성적표를 고르라고 알림", why(samplePdfNow(NOW_TITLE, rows)).includes("여기서는 「성적조회(누적)」"), why(samplePdfNow(NOW_TITLE, rows)));
+  same("누적 PDF: 이름 앞의 재수강 표시를 뗌", readGradePdf(samplePdf("홍길동 (2571234) 전자트랙 2 학년 재학", [{ title: "2025 학년도 1 학기", rows: [{ kind: "전선", name: ["(R)다시 들은 과목"], credits: 3, grade: "A0" }] }])).terms[0]!.rows.map((x) => [x.name, x.again]), [["다시 들은 과목", true]]);
 }
 
 console.log(failed ? `\n실패 ${failed}건` : "\n모두 통과");
