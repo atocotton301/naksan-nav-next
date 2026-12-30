@@ -1,0 +1,218 @@
+/* 졸업 후 5년: 진로 고르기, 단계 줄, 공고와 기준 목록 */
+.af-paths {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: 8px;
+}
+.af-paths button {
+  min-height: 52px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.af-paths button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--white);
+}
+.af-line {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.af-line > li {
+  position: relative;
+  min-width: 0;
+  padding: 0 0 28px 26px;
+}
+.af-line > li:last-child {
+  padding-bottom: 0;
+}
+.af-line > li::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 12px;
+  bottom: -12px;
+  width: 2px;
+  background: var(--line);
+}
+.af-line > li:last-child::before {
+  display: none;
+}
+.af-line > li::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--track);
+  border-radius: 50%;
+  background: var(--white);
+}
+.af-line > li.is-past::after {
+  border-color: var(--navy);
+  background: var(--navy);
+}
+.af-line > li.is-now::after {
+  border-color: var(--accent);
+}
+.af-line h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: var(--fs-3);
+}
+.af-mine,
+.af-steps,
+.af-notices,
+.af-crit {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.af-mine li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.af-mine label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 0;
+}
+.af-mine input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+.af-mine .is-done span {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+.af-x {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.af-write {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+.af-write input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.af-write .btn {
+  min-height: 44px;
+}
+.af-more summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font-weight: 700;
+  color: var(--blue);
+  list-style: none;
+  cursor: pointer;
+}
+.af-more summary::-webkit-details-marker {
+  display: none;
+}
+.af-more[open] summary .i {
+  transform: rotate(180deg);
+}
+.af-steps > li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.af-steps > li > div {
+  min-width: 0;
+}
+.af-steps .btn {
+  flex: none;
+  min-height: 40px;
+}
+.af-steps .badge {
+  margin-left: 6px;
+}
+.af-steps p,
+.af-crit p {
+  margin: 4px 0;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.af-steps small,
+.af-crit small,
+.af-notices small {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+.af-notices li {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.af-notices small {
+  display: block;
+  margin-top: 2px;
+}
+.af-notices .is-soon {
+  color: var(--red);
+}
+.af-notices + .btn {
+  margin-top: 14px;
+}
+.af-crit li {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.af-crit small {
+  margin-left: 8px;
+}
+@media (max-width: 599px) {
+  .af-paths {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .af-notices li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}

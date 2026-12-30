@@ -15,7 +15,7 @@ function Item({ item, open, nameOf, here, onGo }: { item: Faq; open?: boolean; n
       <p>{item.a}</p>
       {item.to && item.to !== here && (
         <a className="btn btn--sm btn--soft" href={`#/${item.to}`} onClick={onGo}>
-          {nameOf(item.to)} 열기
+          {item.to === "road/after" ? "졸업 후 5년" : nameOf(item.to)} 열기
         </a>
       )}
     </details>

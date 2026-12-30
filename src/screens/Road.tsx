@@ -1,6 +1,7 @@
 // 로드맵. 「내 로드맵」은 입학부터 졸업까지를 한 화면에 그리고, 「로드맵 비교」는 예시나 공유받은 로드맵과 나란히 본다.
 // 보기만 하는 화면이다. 과목을 담고 옮기는 일은 학업계획에서, 남은 학기를 채우는 일은 자동 설계에서 한다.
 import "./road.css";
+import { After } from "./After";
 import { useMemo } from "react";
 import { roadData } from "../lib/roadmapData";
 import { useHashParts } from "../lib/route";
@@ -14,17 +15,21 @@ import { ShareButton } from "./ShareDialog";
 export function Road() {
   const [head, sub] = useHashParts();
   const peers = head === "r" || sub === "peers";
+  const after = !peers && sub === "after";
   return (
     <>
       <nav className="tabs rd-tabs" aria-label="로드맵 보기">
-        <a href="#/road" aria-current={peers ? undefined : "page"}>
+        <a href="#/road" aria-current={peers || after ? undefined : "page"}>
           내 로드맵
         </a>
         <a href="#/road/peers" aria-current={peers ? "page" : undefined}>
           로드맵 비교
         </a>
+        <a href="#/road/after" aria-current={after ? "page" : undefined}>
+          졸업 후 5년
+        </a>
       </nav>
-      {peers ? <Peers /> : <MyRoad />}
+      {peers ? <Peers /> : after ? <After /> : <MyRoad />}
     </>
   );
 }
