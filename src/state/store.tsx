@@ -12,7 +12,7 @@ import { todayOf } from "../lib/days";
 import { FREE_ID, planView, REGULAR, type PlanView } from "../lib/planView";
 import { applyRequirementVersion, entryYearOf, REQ } from "../lib/requirements";
 import { cleanRecord, type SchoolKept, type StudyRecord, type Points } from "../lib/schoolLink";
-import { EARLY_AT, emptyTerm, idsOf, isAbroad, isFilled, isOwn, lowerCaps, mergePlan, raiseCaps, OWN, RECORD_MAX, SEASON_MAX, type Away, type Rest, type SemesterPlan, withEarly } from "../lib/termPlan";
+import { EARLY_AT, emptyTerm, idsOf, isAbroad, isFilled, isOwn, lowerCaps, mergePlan, raiseCaps, GENERAL_PREFIX, OWN, RECORD_MAX, SEASON_MAX, type Away, type Rest, type SemesterPlan, withEarly } from "../lib/termPlan";
 import { relabelAll, relabelTaken, type SwitchContext, type TrackCase } from "../lib/trackSwitch";
 import type { Category, Course, Student, TrackRef } from "../types";
 
@@ -90,12 +90,14 @@ export interface OwnCourse {
   trackSlot?: 1 | 2;
   /** 필수교양의 묶음이나 선택필수교양의 분야 */
   group?: string;
+  /** 성적표에는 전공인데 그 트랙을 아직 고르지 않아 일반선택으로 담는 과목. 트랙을 고르면 전공으로 다시 센다 (trackSwitch) */
+  waits?: boolean;
 }
 
-const ownCourse = (input: OwnCourse): Course => ({
+const ownCourse = ({ waits, ...input }: OwnCourse): Course => ({
   ...input,
   name: input.name.replace(/\s+/g, " ").trim().slice(0, 40),
-  id: `${OWN}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
+  id: `${waits ? GENERAL_PREFIX : ""}${OWN}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
   grade: 0,
   tags: [],
   source: "own",

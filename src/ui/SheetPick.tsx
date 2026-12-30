@@ -6,9 +6,11 @@ import { Icon } from "./icons";
 
 const BIG = 20 * 1024 * 1024;
 
+/** 저장된 학번과 다른 PDF를 고른 까닭. typo: 내 성적표인데 학번을 잘못 적어 두었다 · other: 다른 학생이라 새로 시작한다 */
+export type Whose = "typo" | "other";
 /** 다른 학번의 PDF를 시작 화면으로 넘길 때 잠깐 들고 있는 자리. 저장하지 않는다 */
-let handed: GradeSheet | null = null;
-export const handSheet = (sheet: GradeSheet | null) => void (handed = sheet);
+let handed: { sheet: GradeSheet; whose?: Whose } | null = null;
+export const handSheet = (sheet: GradeSheet | null, whose?: Whose) => void (handed = sheet && { sheet, whose });
 export const takeSheet = () => {
   const got = handed;
   handed = null;

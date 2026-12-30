@@ -9,11 +9,9 @@ import { entryOf, FREE_ENTRY, track2Note } from "../data/entries";
 import { MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
 import { entryYearOf, REQ, requirementVersion } from "../lib/requirements";
 import { attendedOf } from "../lib/attended";
-import { resetCalendar } from "../lib/calendarStore";
-import { clearFolio, useFolio } from "../lib/folio";
-import { clearReceived } from "../lib/share";
-import { clearTalk, dropTalk } from "../lib/talk";
+import { useFolio } from "../lib/folio";
 import { idsOf, looseOf } from "../lib/termPlan";
+import { wipeRest } from "../lib/wipe";
 import { calIndex, REGULAR, trackOf, upcomingCalendar, useApp, useRoot, type Saved, type Version } from "../state/store";
 import { Swatch, TableView } from "../ui/charts";
 import { Icon } from "../ui/icons";
@@ -69,11 +67,8 @@ export function Me() {
   const [wiping, setWiping] = useState<{ busy: boolean; why: string }>({ busy: false, why: "" });
   const wipe = async (onlyHere: boolean) => {
     setWiping({ busy: true, why: "" });
-    const why = onlyHere ? dropTalk() : await clearTalk();
+    const why = await wipeRest(onlyHere);
     if (why) return setWiping({ busy: false, why });
-    clearReceived();
-    clearFolio();
-    resetCalendar();
     dropPaste();
     reset();
   };

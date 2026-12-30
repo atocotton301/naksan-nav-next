@@ -232,6 +232,17 @@
 .su-sure {
   justify-self: start;
 }
+.su-whose {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.su-whose > b {
+  font-weight: 700;
+}
+.su-whose > .seg {
+  justify-self: start;
+}
 .su-swap {
   text-align: center;
   color: var(--ink-2);
