@@ -1,6 +1,7 @@
 // 로드맵 공유. 서버가 없어서 로드맵 하나를 주소 하나에 모두 담는다. 주소를 받은 사람은 같은 계산으로 다시 그려 본다.
 // 주소에 담는 것은 입학년도 두 자리, 트랙, 학기별 과목과 일정(휴학, 교환학생, 학점교류, 계절학기, 조기졸업), 별명, 한마디뿐이다. 학번 전체와 관심 분야, 신청 한도는 담지 않는다.
-import { buildCatalog, sharedTrack2Courses } from "../data/curriculum";
+import { buildCatalog, FREE_ENTRY_COURSE, sharedTrack2Courses, takesFreeEntry } from "../data/curriculum";
+import { entryOf, FREE_ENTRY_ID } from "../data/entries";
 import { normName } from "../data/hansung";
 import { calIndex, trackOf, type App, type SemesterPlan } from "../state/store";
 import type { Category, Course, Student } from "../types";
@@ -55,10 +56,11 @@ function openRest({ n, kind, then }: Rest): Rest {
   return then && show(then.kind) !== show(kind) ? { n, kind: show(kind), then: { n: then.n, kind: show(then.kind) } } : { n, kind: show(kind) };
 }
 
-/** 내 계획에서 공유할 것만 꺼낸다 */
+/** 내 계획에서 공유할 것만 꺼낸다. 트랙을 정하지 않았으면 열리지 않는 코드가 되므로 부르기 전에 막는다 */
 export function shareOf(app: App, name: string, note: string): SharedRoadmap {
   const extra: SharedRoadmap["extra"] = [];
-  const known = new Set([...buildCatalog(app.student).courses, ...sharedTrack2Courses(app.student)].map((c) => c.id));
+  // 입학 학부는 담지 않으므로 받는 쪽이 학번과 트랙만으로 아는 과목이 아니면 이름을 함께 담는다
+  const known = new Set([...buildCatalog({ ...app.student, entry: undefined }).courses, ...sharedTrack2Courses(app.student)].map((c) => c.id));
   const idsOf = (ids: string[]) =>
     ids.flatMap((id) => {
       if (known.has(id)) return [id];
@@ -80,7 +82,7 @@ export function shareOf(app: App, name: string, note: string): SharedRoadmap {
   }));
   const body = {
     entry: app.student.entryYear % 100,
-    track1: app.student.track1.track.id,
+    track1: app.student.track1?.track.id ?? "",
     track2: app.student.track2?.track.id ?? null,
     current: app.current,
     firstCal: calIndex(app.calOf(0)),
@@ -221,14 +223,17 @@ export function viewOfShare(s: SharedRoadmap): PlanView {
   const hit = views.get(s.id);
   if (hit) return hit;
   const student: Student = { studentId: String(s.entry), entryYear: 2000 + s.entry, track1: trackOf(s.track1)!, track2: trackOf(s.track2), interests: s.sample?.interests ?? [] };
+  // 한성 이마기난스 대신 AI+X 전공탐색을 담았으면 상상력인재학부로 입학한 학생이다. 졸업요건의 과목 이름을 그쪽으로 맞춘다
+  if (s.extra.some((e) => e.category === "필수교양" && normName(e.name) === "AI+X전공탐색") || s.plans.some((p) => p.courseIds.includes(FREE_ENTRY_COURSE.id) || p.season?.courseIds.includes(FREE_ENTRY_COURSE.id))) student.entry = entryOf(FREE_ENTRY_ID, student.entryYear);
+  const free = takesFreeEntry(student);
   const extra = s.extra.map((e, i): Course => ({ id: `${EXTRA}${i}`, name: e.name, credits: e.credits, category: e.category ?? "일반선택", trackSlot: e.trackSlot, group: e.group, grade: 0, tags: [] }));
   const byId = new Map([...buildCatalog(student).courses, ...sharedTrack2Courses(student), ...extra].map((c) => [c.id, c]));
-  const view = withRequirement(student.entryYear, () => planView({ student, byId, plans: s.plans, current: s.current, firstCal: s.firstCal }));
+  const view = withRequirement(student, () => planView({ student, byId, plans: s.plans, current: s.current, firstCal: s.firstCal }), free);
   views.set(s.id, view);
   return view;
 }
 
-export const roadOfShare = (s: SharedRoadmap): Road => withRequirement(2000 + s.entry, () => roadData(viewOfShare(s)));
+export const roadOfShare = (s: SharedRoadmap): Road => withRequirement(viewOfShare(s).student, () => roadData(viewOfShare(s)), takesFreeEntry(viewOfShare(s).student));
 
 /* ───────── 내 로드맵과 비교 ───────── */
 

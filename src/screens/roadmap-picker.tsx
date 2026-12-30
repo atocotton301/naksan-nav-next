@@ -77,7 +77,7 @@ export function Picker({ app, term, season, onClose }: { app: App; term: TermDat
   const offered = useMemo(() => {
     const placed = new Set(saved.plans.flatMap(idsOf).map((id) => normName(byId.get(id)?.name ?? "")));
     return courses
-      .filter((c) => (past || season || !c.term || c.term === term.term) && !placed.has(normName(c.name)))
+      .filter((c) => (past || c.open !== false) && (past || season || !c.term || c.term === term.term) && !placed.has(normName(c.name)))
       .sort((a, b) => rank(a.category) - rank(b.category) || a.grade - b.grade || a.name.localeCompare(b.name, "ko"));
   }, [courses, byId, saved.plans, past, season, term.term]);
 
@@ -127,7 +127,7 @@ export function Picker({ app, term, season, onClose }: { app: App; term: TermDat
   const openDraft = () => {
     setAlert(null);
     setLast(null);
-    setDraft({ name: query.trim(), ...DRAFT[scope] });
+    setDraft({ name: query.trim(), ...(scope === "t1" && !student.track1 ? {} : DRAFT[scope]) });
   };
   const closeDraft = () => {
     flushSync(() => setDraft(null));
@@ -136,7 +136,7 @@ export function Picker({ app, term, season, onClose }: { app: App; term: TermDat
 
   const scopes: { value: Scope; label: string }[] = [
     { value: "all", label: "전체" },
-    { value: "t1", label: "제1트랙" },
+    { value: "t1", label: student.track1 ? "제1트랙" : "전공기초" },
     ...(student.track2 ? [{ value: "t2" as const, label: "제2트랙" }] : []),
     { value: "lib", label: "교양" },
     { value: "gen", label: "일반선택" },

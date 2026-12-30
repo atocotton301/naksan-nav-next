@@ -107,6 +107,7 @@ export function LeadFigure({ pairs }: { pairs: ReqPair[] }) {
         </p>
         <VerdictText item={after} />
       </div>
+      <p className="lead">{same ? "막대가 끝까지 차면 졸업학점을 채운 것입니다." : "굵은 막대는 이 설계대로 들었을 때이고 가는 막대는 지금 계획입니다. 끝까지 차면 졸업학점을 채운 것입니다."}</p>
       <ul className="au-lead__key" aria-label="막대 색">
         {marks
           .filter((m) => m.grow > 0)

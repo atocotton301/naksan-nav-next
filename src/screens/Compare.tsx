@@ -1,13 +1,16 @@
 // 트랙 비교. 조건 → 지금 트랙과 후보 트랙을 나란히 놓은 비교표(이름, 판정, 요건마다 숫자와 막대) → 졸업 시점과 누적 학점 → 인정이 달라지는 과목 → 학기별 계획 → 다른 트랙 찾기 → 전제와 확인처.
 // 계산은 lib/trackSwitch.ts를 그대로 쓴다. 표와 그래프의 값은 compare-data에서 같이 받는다.
 import "./compare.css";
+import { FREE_ENTRY, offersTrack2, track2Note } from "../data/entries";
 import { ACADEMIC_OFFICE } from "../data/hansung";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { go } from "../App";
 import { creditSplit } from "../lib/chartData";
 import { loadSolver, resetSolver } from "../lib/highsSolver";
+import { FIRST_YEAR_GUIDE } from "../lib/firstYear";
+import { REQ, specFor } from "../lib/requirements";
 import { anchorOf, evaluateCase, type SwitchContext, type TakenMove, type TrackCase } from "../lib/trackSwitch";
-import { TRACK_GROUPS, useApp } from "../state/store";
+import { TRACK_GROUPS, trackOf, useApp } from "../state/store";
 import type { TrackRef } from "../types";
 import { TableView } from "../ui/charts";
 import { Icon } from "../ui/icons";
@@ -18,6 +21,7 @@ import { FillKey, ReqBar, Role, TrackLines, TrackName } from "./compare-charts";
 import { capText } from "./autoplan-data";
 import { barGroups, broken, CAUSE, endAt, factsOf, fullTitle, graduates, landed, lineData, seriesOf, signed, stateOf, sumCredits, termNames, viewOf, withRo, type LineData, type Series, type TermName } from "./compare-data";
 import { Finder } from "./compare-finder";
+import { Out, TrackChoice } from "./track-choice";
 
 type Run = { state: "loading" } | { state: "error" } | { state: "done"; ctx: SwitchContext; cases: TrackCase[] };
 
@@ -28,7 +32,78 @@ const dash = <span className="cp-z">–</span>;
 /** 인정 트랙을 바꿔 센 과목. 「자료구조(제1트랙 인정)」 */
 const reassignedNames = (c: TrackCase) => c.reassigned.map((r) => `${r.from.name}(제${r.to.trackSlot ?? 1}트랙 인정)`);
 
+/** 트랙이 없는 학생은 제1트랙부터 고르고 정한 뒤에 제2트랙을 비교한다 */
 export function Compare() {
+  const { student } = useApp();
+  const [said, setSaid] = useState("");
+  const done = (text: string) => {
+    setSaid(text);
+    window.scrollTo(0, 0);
+    document.getElementById("main")?.focus({ preventScroll: true });
+  };
+  return (
+    <>
+      <p className="said" role="status">
+        {said}
+      </p>
+      {student.track1 ? <Comparison track1={student.track1} /> : <TrackChoice onDone={done} />}
+    </>
+  );
+}
+
+/** 학과나 전공 하나로 졸업할 수 있는 학생에게 제2트랙을 고르면 무엇이 달라지는지 먼저 알린다 */
+function SoloFirst({ track1 }: { track1: TrackRef }) {
+  const { student } = useApp();
+  const solo = REQ.major;
+  const { major: two } = specFor(student.entryYear);
+  return (
+    <Panel title="제2트랙은 고르지 않아도 됩니다" level="sub">
+      <p className="text">
+        {track1.track.name}는 전공 하나로 졸업하는 심화전공을 할 수 있습니다. 제2트랙을 고르면 융합전공이 되어 전공학점 기준이 바뀝니다.
+      </p>
+      <div className="table-wrap">
+        <table className="tbl tc-solo">
+          <caption className="sr">심화전공과 융합전공의 전공 이수 기준</caption>
+          <thead>
+            <tr>
+              <th scope="col">구분</th>
+              <th scope="col">
+                심화전공 <small>제2트랙 없음</small>
+              </th>
+              <th scope="col">
+                융합전공 <small>제2트랙 선택</small>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {(
+              [
+                ["전공학점", "total"],
+                ["전공필수", "required"],
+                ["전공기초", "basic"],
+              ] as const
+            ).map(([label, key]) => (
+              <tr key={key}>
+                <th scope="row">{label}</th>
+                <td>
+                  <b>{solo[key]}학점</b>
+                </td>
+                <td>
+                  <span className="cp-nb">{two[key]}학점씩</span> <span className="cp-nb">두 개</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Note>
+        <Out href={FIRST_YEAR_GUIDE.url}>{FIRST_YEAR_GUIDE.source}</Out> 25쪽 「전공 교육과정 이수체계」 기준입니다.
+      </Note>
+    </Panel>
+  );
+}
+
+function Comparison({ track1 }: { track1: TrackRef }) {
   const app = useApp();
   const { student, saved, labelOf } = app;
   const start = saved.current;
@@ -36,13 +111,13 @@ export function Compare() {
   const narrow = useNarrow();
 
   const all = useMemo(
-    () => TRACK_GROUPS.flatMap((g) => g.refs).filter((r) => r.track.id !== student.track1.track.id && r.track.id !== student.track2?.track.id),
-    [student.track1, student.track2],
+    () => TRACK_GROUPS.flatMap((g) => g.refs).filter((r) => r.track.id !== track1.track.id && r.track.id !== student.track2?.track.id && offersTrack2(r, track1)),
+    [track1, student.track2],
   );
 
   const [picks, setPicks] = useState<[string, string]>(() => {
     // 제1트랙과 같은 학부의 다른 트랙부터. 없으면 같은 단과대학의 트랙.
-    const mate = all.find((r) => r.unit === student.track1.unit) ?? all.find((r) => r.college === student.track1.college) ?? all[0];
+    const mate = all.find((r) => r.unit === track1.unit) ?? all.find((r) => r.college === track1.college) ?? all[0];
     return [mate?.track.id ?? "", ""];
   });
   const [light, setLight] = useState(false);
@@ -130,7 +205,7 @@ export function Compare() {
   };
 
   /** 확인할 곳: 제1트랙과 비교한 트랙의 사무실 (같은 트랙은 한 번만) */
-  const offices = [student.track1, ...cases.map((c) => c.ref)].filter((r, i, list) => list.findIndex((x) => x.track.id === r.track.id) === i);
+  const offices = [track1, ...cases.map((c) => c.ref)].filter((r, i, list) => list.findIndex((x) => x.track.id === r.track.id) === i);
 
   const premises: [string, ReactNode][] = [
     ["비교 계획", `${hasTrack2 ? "지금 트랙과 후보 트랙 모두 " : ""}시작 학기에 담은 과목을 두고 남은 학기를 자동 설계한 결과. 학업계획에 담은 계획과 다를 수 있음`],
@@ -173,6 +248,7 @@ export function Compare() {
 
   return (
     <>
+      {REQ.solo && <SoloFirst track1={track1} />}
       <Panel title="비교 조건" level="sub" className="cp-cond">
         <div className="query">
           {([0, 1] as const).map((slot) => (
@@ -183,7 +259,8 @@ export function Compare() {
                 value={picks[slot]}
                 empty="선택 안 함"
                 required={slot === 0}
-                blocked={(t) => (t === student.track1.track.id ? "제1트랙" : t === student.track2?.track.id ? "지금 제2트랙" : t === picks[1 - slot] ? "다른 후보로 선택함" : null)}
+                blocked={(t) => (t === track1.track.id ? "제1트랙" : t === student.track2?.track.id ? "지금 제2트랙" : t === picks[1 - slot] ? "다른 후보로 선택함" : t === FREE_ENTRY ? "트랙이 아님" : null)}
+                note={(t) => track2Note(trackOf(t), track1, student.entryYear)}
                 onChange={(t) => pick(slot, t)}
               />
             </div>
@@ -219,7 +296,7 @@ export function Compare() {
           </div>
           <div>
             <dt>제1트랙</dt>
-            <dd>{student.track1.track.name}</dd>
+            <dd>{track1.track.name}</dd>
           </div>
         </dl>
       </Panel>
@@ -228,6 +305,7 @@ export function Compare() {
         <Panel
           title="비교 결과"
           meta="자동 설계 결과 · 교과 졸업요건 기준"
+          lead="트랙마다 남은 학기를 같은 조건으로 설계했을 때 졸업할 수 있는지입니다. 막대가 끝까지 차면 그 전공 요건을 채운 것입니다."
           aside={
             failed && (
               <Button size="sm" onClick={() => setAgain((n) => n + 1)}>
@@ -570,7 +648,7 @@ function Moves({ cases, series, tab, onTab }: { cases: TrackCase[]; series: Seri
     );
 
   return (
-    <Panel title="이수 과목 인정 변화" meta={rows.length > 0 ? `제2트랙 과목 ${rows.length}개 · ${total}학점` : undefined} className="cp-moves">
+    <Panel title="이수 과목 인정 변화" meta={rows.length > 0 ? `제2트랙 과목 ${rows.length}개 · ${total}학점` : undefined} lead={rows.length > 0 && "이미 들은 제2트랙 과목이 트랙을 바꾸면 무엇으로 인정되는지입니다. 일반선택으로 바뀌면 전공 학점에서 빠지고 졸업학점에는 남습니다."} className="cp-moves">
       {candidates.length > 1 && (
         <Tabs
           label="인정 변화를 볼 후보"
@@ -676,7 +754,7 @@ function Timing({ cases, series, lines, terms, need, start }: { cases: TrackCase
   const base = cases.find((c) => c.current);
   const cols = cases.map((c, i) => ({ c, s: series[i]!, dead: broken(c), line: lines.find((l) => l.series.id === series[i]!.id), ...factsOf(app, c, base) }));
   return (
-    <Panel title="졸업 시점" meta={`졸업 기준 ${need}학점`} className="cp-cum">
+    <Panel title="졸업 시점" meta={`졸업 기준 ${need}학점`} lead={`학기가 지나며 학점이 쌓이는 선입니다. 점선에 닿는 학기에 졸업학점 ${need}학점을 채웁니다.${lines.length > 1 ? " 선이 겹치면 쌓이는 속도가 같은 것입니다." : ""}`} className="cp-cum">
       <div className={`cp-time cp-time--${cols.length}`}>
         <TrackLines lines={lines} terms={terms} need={need} start={start} />
         <VsTable caption="트랙별 졸업 예정과 남은 학기 계획" count={cols.length} className="cp-vs--side" head={cols.map(({ s }) => <Role series={s} />)}>

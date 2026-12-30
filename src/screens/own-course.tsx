@@ -64,6 +64,8 @@ export function OwnForm({
   }, []);
 
   const major = category?.startsWith("전공");
+  // 트랙을 정하기 전에는 전공으로 셀 곳이 없다
+  const kinds = track1 ? PICK_ORDER : PICK_ORDER.filter((c) => !c.startsWith("전공"));
   const groups =
     category === "필수교양"
       ? { label: "필수교양 영역", options: REQ.liberalBasic.map((g) => ({ value: g.group, label: g.label })) }
@@ -141,7 +143,7 @@ export function OwnForm({
           {radios(
             "category",
             category,
-            PICK_ORDER.map((c) => ({ value: c, label: c })),
+            kinds.map((c) => ({ value: c, label: c })),
             (value) => {
               setCategory(value);
               setGroup("");
@@ -149,7 +151,7 @@ export function OwnForm({
             },
           )}
         </fieldset>
-        {major && track2 && (
+        {major && track1 && track2 && (
           <fieldset className="rm-opts rm-opts--2">
             <legend>전공 트랙</legend>
             {radios<1 | 2>(

@@ -1,4 +1,5 @@
-import type { Course } from "../types";
+import { soloOf } from "../data/entries";
+import type { Course, Student } from "../types";
 
 // 학번별 졸업요건. 2026-2 「수강신청 안내 및 학업이수가이드」와 「개인별 교육과정 이수 현황 조회」 화면 기준.
 // 실제 서비스에서는 backend CHECK 엔진이 학번별 요건 버전을 내려준다.
@@ -10,11 +11,13 @@ export interface RequirementSpec {
   baseCreditsPerSemester: number;
   maxCreditsPerSemester: number;
   major: { basic: number; required: number; total: number };
+  /** 제2트랙 없이 학과나 전공 하나로 졸업하는 심화전공인지 (data/entries의 soloOf). major가 그 기준으로 바뀌어 있다 */
+  solo?: boolean;
   liberalBasic: { group: string; label: string; need: number }[];
   liberalAreas: string[];
   liberalAreaMin: number;
   liberalAreaCredits: { min: number; max: number };
-  /** 아직 조사 중이라 근사치로 계산하는 버전 */
+  /** 앱의 계산과 다른 점. 있으면 이 버전은 근사치로 계산한다 */
   note?: string;
 }
 
@@ -52,10 +55,14 @@ const SPEC_24: RequirementSpec = {
   liberalAreaCredits: { min: 15, max: 15 },
 };
 
+// 18학번 이전은 교양 요건의 묶음이 달라서 19~23학번 구조로 어림잡고 실제 숫자는 note로 알린다.
+// 근거: 2026-2 학업이수가이드 19쪽(17·18학번), 21쪽(16학번), 22쪽(15학번 이전), 25쪽(16학번 이전 트랙제 전공)
+const OLD_LIBERAL = "앱은 19~23학번 구조로 계산하므로 학사운영팀 확인이 필요합니다.";
+
 const SPEC_16_18: RequirementSpec = {
   ...SPEC_19_23,
   version: "16~18학번",
-  note: "16~18학번 교양 세부 요건은 조사 중입니다. 지금은 19~23학번 교양 구조로 계산합니다.",
+  note: `16~18학번은 교양 요건이 다릅니다. 17·18학번은 교양필수 16학점에 교양 합계 22학점 이상이고 16학번은 교양필수 12학점에 교양 합계 24학점 이상입니다. 16학번의 트랙 전공은 이수구분과 상관없이 39학점씩입니다. ${OLD_LIBERAL}`,
 };
 
 const SPEC_15: RequirementSpec = {
@@ -65,7 +72,7 @@ const SPEC_15: RequirementSpec = {
   extraPoints: 0,
   baseCreditsPerSemester: 20,
   maxCreditsPerSemester: 23,
-  note: "15학번 이전은 졸업 140학점, 비교과 요건 없음. 교양·전공 세부 요건은 조사 중입니다.",
+  note: `15학번 이전은 교양 요건이 다릅니다. 교양필수와 교양 합계는 10~15학번 10학점과 22학점, 06~09학번 12학점과 24학점, 05학번 이전 8학점과 19학점 이상입니다. 트랙 전공은 이수구분과 상관없이 39학점씩입니다. ${OLD_LIBERAL}`,
 };
 
 export function specFor(entryYear: number): RequirementSpec {
@@ -82,33 +89,64 @@ export const entryYearOf = (studentId: string) => 2000 + Number(studentId.slice(
 /** 지금 로그인한 학생에게 적용 중인 요건. 로그인할 때 학번으로 바꾼다. */
 export const REQ: RequirementSpec = { ...SPEC_19_23 };
 
-export function applyRequirementVersion(entryYear: number, admission?: import("../types").Admission) {
+/** 요건을 정하는 학생의 값 */
+export type ReqStudent = Pick<Student, "entryYear" | "track1" | "track2" | "entry">;
+
+/** 교양을 따로 정한 단과대학에서 실제로 채워야 하는 것. 계산은 다른 단과대학과 같은 구조로 한다 */
+function collegeNote({ entryYear, track1, entry }: ReqStudent): string | undefined {
+  const ask = "앱은 다른 단과대학과 같은 교양 구조로 계산하므로 학사운영팀 확인이 필요합니다.";
+  const late = entryYear % 100 >= 24;
+  // 2026-2 학업이수가이드 16쪽. 24학번 이후 기준 안에 실려 있고 그 전 학번의 표는 없다
+  if (track1 ? track1.college === "글로벌인재대학" : entry?.id === "글로벌")
+    return late
+      ? `글로벌인재대학은 교양 요건이 다릅니다. 교양필수는 한국어 4과목과 대학생활 길라잡이로 13학점, 선택필수교양은 3개 영역 이상에서 15학점, 교양 합계는 31학점 이상입니다. ${ask}`
+      : `글로벌인재대학은 교양 요건이 다릅니다. 이수가이드에는 24학번 이후 기준만 있습니다. ${ask}`;
+  // 2026-2 수강신청 책자 122쪽 「미래플러스 교양안내」
+  if (track1?.college === "미래플러스대학")
+    return late
+      ? `미래플러스대학은 교양 요건이 다릅니다. 교양필수 13학점과 대학 자체 교양 5과목 15학점이 필수이고 교양 합계는 31학점 이상입니다. ${ask}`
+      : `미래플러스대학은 교양 요건이 다릅니다. 사고와 표현 1과목, 영어 2과목, 대학 자체 교양 18학점이 필수이고 교양 합계는 28학점 이상입니다. ${ask}`;
+  return undefined;
+}
+
+/** 편입한 학년마다 채워야 하는 비교과 포인트 (2026-2 학업이수가이드 35쪽) */
+const TRANSFER_POINTS: Record<number, number> = { 2: 600, 3: 400, 4: 200 };
+
+/** freeEntry는 한성 이마기난스 대신 AI+X 전공탐색을 듣는 학생이다 (data/curriculum의 takesFreeEntry). 학점은 같고 이름만 다르다 */
+export function applyRequirementVersion(who: number | ReqStudent, admission?: import("../types").Admission, freeEntry = false) {
   REQ.note = undefined;
-  Object.assign(REQ, structuredClone(specFor(entryYear)));
+  REQ.solo = undefined;
+  Object.assign(REQ, structuredClone(specFor(typeof who === "number" ? who : who.entryYear)));
+  const solo = typeof who === "number" ? null : soloOf(who);
+  if (solo) Object.assign(REQ, { major: solo, solo: true });
+  const own = typeof who === "number" ? undefined : collegeNote(who);
+  if (own) REQ.note = own;
+  if (freeEntry) for (const g of REQ.liberalBasic) if (g.group === "이마기난스") g.label = "AI+X 전공탐색";
   if (!admission) return;
-  // 편입생 졸업요건 (한성대 졸업 안내 · 학업이수가이드)
-  // 일반편입: 본교 4학기 이상 등록, 인정+취득 130학점, 비교과 2학년 편입 600pt · 3학년 편입 400pt
-  // 학사편입: 본교 4학기 이상 등록, 취득 65학점(+인정), 비교과 400pt, 교양 이수 의무 없음 (2개 트랙 각 39학점)
+  // 편입생 졸업요건 (한성대 졸업 안내, 2026-2 학업이수가이드 28쪽과 35쪽). 15학번 이전 기준은 비교과 요건이 없다
+  // 일반편입: 본교 4학기 이상 등록, 인정+취득 130학점, 비교과 2학년 편입 600pt · 3학년 편입 400pt · 4학년 편입 200pt
+  // 학사편입: 본교 4학기 이상 등록, 취득 65학점(전공 39 + 자유선택 26, 15학번 이전은 39 + 31로 70), 비교과 400pt, 교양 이수 의무 없음
+  const old = REQ.extraPoints === 0;
   if (admission.kind === "일반편입") {
-    REQ.extraPoints = admission.transferGrade === 2 ? 600 : 400;
+    if (!old) REQ.extraPoints = TRANSFER_POINTS[admission.transferGrade ?? 3] ?? 400;
     REQ.note = `${admission.transferGrade ?? 3}학년 일반편입 기준입니다. 편입 전 인정학점은 학과 학점인정 결과에 따라 다릅니다.`;
   }
   if (admission.kind === "학사편입") {
-    REQ.extraPoints = 400;
+    if (!old) REQ.extraPoints = 400;
     REQ.liberalBasic = [];
     REQ.liberalAreaMin = 0;
     REQ.liberalAreaCredits = { ...REQ.liberalAreaCredits, min: 0 };
-    REQ.note = "학사편입 기준: 본교에서 65학점 이상 취득, 교양 이수 의무 없음, 2개 트랙 각 39학점, 비교과 400pt.";
+    REQ.note = `학사편입 기준: 본교에서 전공 39학점과 자유선택 ${old ? 31 : 26}학점을 더해 ${old ? 70 : 65}학점 이상 취득. 교양 이수 의무 없음. 비교과 ${old ? "요건 없음" : "400포인트"}.`;
   }
   if (admission.kind === "미래플러스") {
-    REQ.note = "미래플러스대학(성인학습자) 기준: 130학점·800pt에 학과별 졸업작품·논문 요건이 더해집니다. 교양은 대학 자체 개설 과목으로 이수합니다.";
+    REQ.note = "미래플러스대학(성인학습자) 기준: 130학점·800pt에 학과별 졸업작품·논문 요건이 더해집니다. " + (own ?? "교양은 대학 자체 개설 과목으로 이수합니다.");
   }
 }
 
 /** 다른 학번의 기준으로 한 번 계산한다. 끝나면 지금 학생의 기준으로 되돌린다 */
-export function withRequirement<T>(entryYear: number, run: () => T): T {
-  const keep = { note: undefined, ...structuredClone(REQ) };
-  applyRequirementVersion(entryYear);
+export function withRequirement<T>(who: number | ReqStudent, run: () => T, freeEntry = false): T {
+  const keep = { note: undefined, solo: undefined, ...structuredClone(REQ) };
+  applyRequirementVersion(who, undefined, freeEntry);
   try {
     return run();
   } finally {
@@ -133,7 +171,8 @@ export interface RequirementStatus {
   areas: { name: string; credits: number }[];
   areaCount: Progress;
   areaCredits: Progress;
-  track1: TrackProgress;
+  /** 제1트랙을 정하지 않았으면 null. 전공기초로 담은 과목은 졸업학점에만 센다 */
+  track1: TrackProgress | null;
   track2: TrackProgress | null;
   majorTotal: Progress;
   totalCredits: Progress;
@@ -153,7 +192,7 @@ function trackProgress(courses: Course[], slot: 1 | 2): TrackProgress {
   };
 }
 
-export function evaluate(courses: Course[], points: number, hasTrack2: boolean): RequirementStatus {
+export function evaluate(courses: Course[], points: number, hasTrack2: boolean, hasTrack1 = true): RequirementStatus {
   const liberalBasic = REQ.liberalBasic.map((r) => ({
     label: r.label,
     have: sum(courses.filter((c) => c.category === "필수교양" && c.group === r.group)),
@@ -163,7 +202,7 @@ export function evaluate(courses: Course[], points: number, hasTrack2: boolean):
     name,
     credits: sum(courses.filter((c) => c.category === "선택필수교양" && c.group === name)),
   }));
-  const track1 = trackProgress(courses, 1);
+  const track1 = hasTrack1 ? trackProgress(courses, 1) : null;
   const track2 = hasTrack2 ? trackProgress(courses, 2) : null;
 
   return {
@@ -177,7 +216,7 @@ export function evaluate(courses: Course[], points: number, hasTrack2: boolean):
     areaCredits: { have: areas.reduce((acc, a) => acc + a.credits, 0), need: REQ.liberalAreaCredits.min },
     track1,
     track2,
-    majorTotal: { have: track1.total.have + (track2?.total.have ?? 0), need: REQ.major.total * 2 },
+    majorTotal: { have: (track1?.total.have ?? 0) + (track2?.total.have ?? 0), need: REQ.major.total * (REQ.solo ? 1 : 2) },
     totalCredits: { have: sum(courses), need: REQ.totalCredits },
     extraPoints: { have: points, need: REQ.extraPoints },
   };

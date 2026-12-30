@@ -1,5 +1,6 @@
 // 화면의 표와 그래프가 같이 쓰는 값. 스토어(useApp)가 계산해 둔 값을 표와 그래프가 쓰기 좋은 모양으로 꺼내기만 한다.
 // 여기서 새로 세는 것은 없다. 더하기와 빼기뿐이다. 표와 그래프는 이 파일의 같은 함수에서 값을 받아야 숫자가 어긋나지 않는다.
+import { soloOf } from "../data/entries";
 import type { Category } from "../types";
 import { STUDY_LABELS } from "./terms";
 import type { PlanView } from "./planView";
@@ -94,9 +95,12 @@ export interface RequirementItem extends CreditSplit {
   sub: boolean;
   unit: "학점" | "개";
   verdict: ReqVerdict;
-  /** 제2트랙을 아직 고르지 않아서 생긴 줄 */
+  /** 트랙을 아직 고르지 않아서 생긴 줄. 트랙을 골라야 채울 수 있다 */
   pickTrack?: boolean;
 }
+
+/** 제1트랙을 정하지 않은 학생의 트랙 이름 자리에 적는 말 */
+export const UNDECIDED = "트랙 미정";
 
 /** 「분야 수」는 줄이 바뀔 때 한 덩어리로 내려간다 (좁은 칸에서 「수」만 혼자 떨어지지 않게 끊지 않는 빈칸을 쓴다) */
 const AREA_COUNT = "선택필수교양 분야\u00A0수";
@@ -106,7 +110,8 @@ const verdictOf = (s: CreditSplit): ReqVerdict => (s.have >= s.need ? "met" : s.
 /**
  * 졸업요건 줄. 학업 현황의 막대와 표, 학업계획의 표가 같은 줄을 같은 순서로 쓴다.
  * 순서: 졸업학점, 제1트랙(전공 합계, 전공기초, 전공필수), 제2트랙, 교양(필수교양, 선택필수교양 학점, 선택필수교양 분야 수).
- * 선택필수교양은 기준이 0이면 줄을 두지 않는다. 제2트랙을 고르지 않았으면 「전공 합계」 한 줄만 둔다 (트랙 하나의 전공 학점이 통째로 남아 있다).
+ * 학과나 전공 하나로 졸업하는 학생(심화전공)은 제2트랙 줄이 없다.
+ * 선택필수교양은 기준이 0이면 줄을 두지 않는다. 트랙을 고르지 않았으면 「전공 합계」 한 줄만 둔다 (트랙 하나의 전공 학점이 통째로 남아 있다).
  */
 export function requirementItems(app: PlanView): RequirementItem[] {
   const { student, statusDone: d, statusNow: n, statusPlan: p } = app;
@@ -117,35 +122,38 @@ export function requirementItems(app: PlanView): RequirementItem[] {
   const track = (slot: 1 | 2, name: string): RequirementItem[] => {
     const of = (s: RequirementStatus): TrackProgress => (slot === 1 ? s.track1 : s.track2)!;
     const group = slot === 1 ? "track1" : "track2";
-    const base = { group, groupLabel: `제${slot}트랙`, groupNote: name, unit: "학점" } as const;
+    const pre = REQ.solo ? "" : `제${slot}트랙 `;
+    const base = { group, groupLabel: REQ.solo ? "심화전공" : `제${slot}트랙`, groupNote: name, unit: "학점" } as const;
     return [
-      item({ ...base, key: `t${slot}-total`, label: "전공 합계", fullLabel: `제${slot}트랙 전공 합계`, sub: false }, (s) => of(s).total),
-      item({ ...base, key: `t${slot}-basic`, label: "전공기초", fullLabel: `제${slot}트랙 전공기초`, sub: true }, (s) => of(s).basic),
-      item({ ...base, key: `t${slot}-required`, label: "전공필수", fullLabel: `제${slot}트랙 전공필수`, sub: true }, (s) => of(s).required),
+      item({ ...base, key: `t${slot}-total`, label: "전공 합계", fullLabel: `${pre}전공 합계`, sub: false }, (s) => of(s).total),
+      item({ ...base, key: `t${slot}-basic`, label: "전공기초", fullLabel: `${pre}전공기초`, sub: true }, (s) => of(s).basic),
+      item({ ...base, key: `t${slot}-required`, label: "전공필수", fullLabel: `${pre}전공필수`, sub: true }, (s) => of(s).required),
     ];
   };
   const liberal = { group: "liberal", groupLabel: "교양", unit: "학점", sub: false } as const;
-  const noTrack2: CreditSplit = { need: REQ.major.total, done: 0, now: 0, plan: 0, have: 0, total: 0, lack: REQ.major.total };
+  const none = (slot: 1 | 2, groupNote: string): RequirementItem => ({
+    key: `t${slot}-none`,
+    group: slot === 1 ? "track1" : "track2",
+    groupLabel: `제${slot}트랙`,
+    groupNote,
+    label: "전공 합계",
+    fullLabel: `제${slot}트랙 전공`,
+    sub: false,
+    unit: "학점",
+    pickTrack: true,
+    need: REQ.major.total,
+    done: 0,
+    now: 0,
+    plan: 0,
+    have: 0,
+    total: 0,
+    lack: REQ.major.total,
+    verdict: "lack",
+  });
   return [
     item({ key: "total", group: "total", label: "졸업학점", fullLabel: "졸업학점", sub: false, unit: "학점" }, (s) => s.totalCredits),
-    ...track(1, student.track1.track.name),
-    ...(student.track2 && p.track2
-      ? track(2, student.track2.track.name)
-      : [
-          {
-            key: "t2-none",
-            group: "track2",
-            groupLabel: "제2트랙",
-            groupNote: "미선택",
-            label: "전공 합계",
-            fullLabel: "제2트랙 전공",
-            sub: false,
-            unit: "학점",
-            pickTrack: true,
-            ...noTrack2,
-            verdict: "lack",
-          } satisfies RequirementItem,
-        ]),
+    ...(student.track1 ? track(1, student.track1.track.name) : [none(1, UNDECIDED)]),
+    ...(student.track2 && p.track2 ? track(2, student.track2.track.name) : REQ.solo ? [] : [none(2, "미선택")]),
     item({ ...liberal, key: "liberal-basic", label: "필수교양", fullLabel: "필수교양" }, (s) => s.liberalBasicTotal),
     ...(p.areaCredits.need > 0 ? [item({ ...liberal, key: "area-credits", label: "선택필수교양 학점", fullLabel: "선택필수교양 학점" }, (s) => s.areaCredits)] : []),
     ...(p.areaCount.need > 0 ? [item({ ...liberal, key: "area-count", label: AREA_COUNT, fullLabel: AREA_COUNT, unit: "개" }, (s) => s.areaCount)] : []),
@@ -326,9 +334,13 @@ export interface StudentFacts {
   nowLong: string;
   /** 「2027-1」 */
   nowCal: string;
-  track1: string;
+  /** 제1트랙 이름. 정하지 않았으면 null이고 entry에 입학한 학부가 있다 */
+  track1: string | null;
+  entry: string | null;
   /** 제2트랙 이름. 고르지 않았으면 null */
   track2: string | null;
+  /** 제2트랙 없이 학과나 전공 하나로 졸업하는 심화전공이면 그 전공 학점 */
+  solo: number | null;
   /** 전체 학기 칸 */
   terms: TermDatum[];
   /** 이수한 학기 수, 남은 학기 수 (지금 학기는 빼고 센다), 그 가운데 초과학기 수 */
@@ -352,8 +364,10 @@ export function studentFacts(app: PlanView & { saved?: { demo?: boolean } }, ter
     nowLabel: app.labelOf(app.current),
     nowLong: half ? `${grade}학년 ${half}학기` : app.labelOf(app.current),
     nowCal: now ? `${now.year}-${now.term}` : "",
-    track1: student.track1.track.name,
+    track1: student.track1?.track.name ?? null,
+    entry: student.entry?.name ?? null,
     track2: student.track2?.track.name ?? null,
+    solo: soloOf(student)?.total ?? null,
     terms,
     doneCount: terms.filter((t) => t.state === "done").length,
     leftCount: terms.filter((t) => t.state === "plan").length,

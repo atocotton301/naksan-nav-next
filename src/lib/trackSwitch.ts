@@ -7,10 +7,10 @@
 // - 두 트랙이 서로 인정하는 과목은 성적이 나온 뒤에도 신청 기간에 인정 트랙을 바꿀 수 있다.
 // 상호인정 과목 목록 자료가 없어서 "새 트랙 교육과정에 같은 이름으로 있는 과목"을 상호인정 과목으로 본다.
 // 이 가정은 화면에도 적는다.
-import { buildCatalog, majorCourses, sharedTrack2Courses } from "../data/curriculum";
+import { buildCatalog, majorCourses, preferTerm, sharedTrack2Courses, takesFreeEntry } from "../data/curriculum";
 import { normName } from "../data/hansung";
 import { applyReassigned, autoPlan, planToGraduate, type AutoPlanInput, type AutoPlanResult, type GraduationPlan, type LpSolver } from "./autoPlan";
-import { REQ } from "./requirements";
+import { REQ, withRequirement } from "./requirements";
 import { GENERAL_PREFIX, isOwn } from "./termPlan";
 import type { Course, Student, TrackRef } from "../types";
 
@@ -94,6 +94,53 @@ export interface TrackCase {
 
 const sum = (list: Course[]) => list.reduce((acc, c) => acc + c.credits, 0);
 
+/** 전공으로 인정되지 않아 일반선택으로 남는 과목 */
+const asGeneral = (c: Course): Course => ({
+  ...c,
+  id: `${GENERAL_PREFIX}${c.id}`,
+  category: "일반선택",
+  grade: 0,
+  term: undefined,
+  trackSlot: undefined,
+  group: undefined,
+  open: undefined,
+  code: undefined,
+  forTracks: undefined,
+});
+
+/** 과목을 세는 기준이 되는 두 트랙 */
+type Tracks = Pick<Student, "track1" | "track2">;
+
+/**
+ * 학생 정보(학번, 입학 학부, 두 트랙)를 바꾼 뒤, 담아 둔 과목을 새 과목 목록(catalog)으로 다시 센다. 과목은 빠지지 않는다.
+ * - 그대로인 트랙의 전공은 그대로다. 직접 적은 전공도 적은 이수구분을 지킨다.
+ * - 바뀐 트랙의 전공(트랙을 정하기 전의 전공기초 포함)은 같은 이름을 새 트랙에서 찾는다. 어디에도 없으면 일반선택이다.
+ * - 교양은 학번마다 과목 목록이 달라서 같은 과목이 없으면 이름으로 찾는다. 이름도 없으면 일반선택이다.
+ */
+export function relabelAll(taken: Course[], from: Tracks, to: Tracks, catalog: Course[]): Course[] {
+  const ids = new Map(catalog.map((c) => [c.id, c]));
+  const by = (pick: (c: Course) => boolean) => new Map(catalog.filter(pick).map((c) => [normName(c.name), c]));
+  const majors = { 1: by((c) => c.trackSlot === 1), 2: by((c) => c.trackSlot === 2) };
+  const basics = by((c) => !c.trackSlot && c.category === "필수교양");
+  const trackIn = (t: Tracks, slot: 1 | 2) => (slot === 1 ? t.track1 : t.track2)?.track.id;
+  return taken.map((c) => {
+    const wasGeneral = c.id.startsWith(GENERAL_PREFIX);
+    const key = normName(c.name);
+    if (c.trackSlot) {
+      const slot = c.trackSlot;
+      const track = trackIn(from, slot);
+      // 그 트랙이 지금은 제1트랙인지 제2트랙인지. 두 트랙을 맞바꾸면 자리도 바뀐다
+      const now = track ? ([slot, slot === 1 ? 2 : 1] as const).find((s) => trackIn(to, s) === track) : undefined;
+      if (now && isOwn(c.id)) return now === slot ? c : { ...c, trackSlot: now };
+      const first = now ?? slot;
+      return (now === slot ? ids.get(c.id) : undefined) ?? majors[first].get(key) ?? majors[first === 1 ? 2 : 1].get(key) ?? asGeneral(c);
+    }
+    // 앞서 일반선택이 된 과목은 새 트랙에 있으면 전공이고, 학번이나 학부가 돌아오면 다시 교양이다
+    if (wasGeneral) return majors[1].get(key) ?? majors[2].get(key) ?? ids.get(c.id.slice(GENERAL_PREFIX.length)) ?? basics.get(key) ?? c;
+    return ids.get(c.id) ?? (isOwn(c.id) ? c : ((c.category === "필수교양" ? basics.get(key) : undefined) ?? asGeneral(c)));
+  });
+}
+
 /** 이미 들은 과목을 새 제2트랙 기준으로 다시 센다. next2가 비어 있으면 제2트랙을 없앤 경우다. */
 export function relabelTaken(taken: Course[], track1: Course[], next2: Course[]): { taken: Course[]; moves: TakenMove[] } {
   const by1 = new Map(track1.map((c) => [normName(c.name), c]));
@@ -116,9 +163,7 @@ export function relabelTaken(taken: Course[], track1: Course[], next2: Course[])
       moves.push({ from: c, to: as1, fate: "toTrack1" });
       return as1;
     }
-    const general: Course = wasGeneral
-      ? c
-      : { ...c, id: `${GENERAL_PREFIX}${c.id}`, category: "일반선택", grade: 0, term: undefined, trackSlot: undefined, group: undefined, open: undefined, code: undefined };
+    const general: Course = wasGeneral ? c : asGeneral(c);
     moves.push({ from: c, to: general, fate: "general" });
     return general;
   });
@@ -135,7 +180,7 @@ interface Prepared {
 
 /** 이수 과목을 그 트랙 기준으로 센다. 지금 트랙이면 학업 현황과 같게 그대로 둔다 */
 const countAs = (ctx: SwitchContext, ref: TrackRef, next2: Course[]): { taken: Course[]; moves: TakenMove[] } =>
-  ctx.student.track2?.track.id === ref.track.id ? { taken: ctx.taken, moves: [] } : relabelTaken(ctx.taken, majorCourses(ctx.student.track1, 1), next2);
+  ctx.student.track2?.track.id === ref.track.id ? { taken: ctx.taken, moves: [] } : relabelTaken(ctx.taken, ctx.student.track1 ? majorCourses(ctx.student.track1, 1) : [], next2);
 
 /** 후보 트랙의 과목 목록과 다시 센 이수 과목, 자동 설계 입력을 만든다. */
 function prepare(ctx: SwitchContext, ref: TrackRef, anchor?: Record<string, number>): Prepared {
@@ -160,6 +205,8 @@ function prepare(ctx: SwitchContext, ref: TrackRef, anchor?: Record<string, numb
     ),
   ];
 
+  // 학과 하나로 졸업하려던 학생도 제2트랙을 고르면 두 트랙에 39학점씩으로 바뀐다
+  const req = withRequirement(student, () => structuredClone(REQ), takesFreeEntry(student));
   const input: AutoPlanInput = {
     // 직접 적어 넣은 과목은 taken에 들어 있어 다시 고르지 않는다
     courses: courses.filter((c) => !isOwn(c.id)),
@@ -168,9 +215,10 @@ function prepare(ctx: SwitchContext, ref: TrackRef, anchor?: Record<string, numb
     regular: ctx.regular,
     termOf: ctx.termOf,
     capOf: ctx.capOf,
-    req: REQ,
+    req,
     hasTrack2: true,
     interests: ctx.student.interests,
+    prefer: preferTerm(student),
     pinned: pinned.length ? { [ctx.start]: pinned } : undefined,
     anchor,
   };
@@ -228,9 +276,9 @@ export function evaluateCase(ctx: SwitchContext, ref: TrackRef, solver: LpSolver
     toTake: sum(planned.filter(mine)),
     lastSemester: final.semesters[final.semesters.length - 1]?.semester ?? ctx.start,
     progress: [
-      part("basic", "전공기초", REQ.major.basic, (c) => mine(c) && c.category === "전공기초"),
-      part("required", "전공필수", REQ.major.required, (c) => mine(c) && c.category === "전공필수"),
-      part("total", "전공 합계", REQ.major.total, mine),
+      part("basic", "전공기초", p.input.req.major.basic, (c) => mine(c) && c.category === "전공기초"),
+      part("required", "전공필수", p.input.req.major.required, (c) => mine(c) && c.category === "전공필수"),
+      part("total", "전공 합계", p.input.req.major.total, mine),
     ],
     sampleCount: final.sampleCount,
   };

@@ -381,7 +381,7 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
         )}
       </div>
 
-      <Panel title="겹치는 과목" className="pr-cmp">
+      <Panel title="겹치는 과목" lead="두 원이 겹친 곳이 둘 다 담은 과목 수이고 바깥쪽은 한쪽만 담은 과목 수입니다." className="pr-cmp">
         <div className="pr-duo">
           <Side
             who="me"
@@ -421,7 +421,7 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
       </Panel>
 
       <div className="cols pr-charts">
-        <Panel title="영역별 학점" level="sub" className="pr-cmp">
+        <Panel title="영역별 학점" level="sub" lead="영역마다 두 사람이 담은 학점입니다. 세로 금까지 차면 졸업요건을 채운 것입니다." className="pr-cmp">
           <AreaPairs rows={areaRows(mine, theirs)} />
           <ul className="pr-key">
             <li>
@@ -430,7 +430,7 @@ export function PeerCompare({ peer, kept, onKeep, onDrop }: { peer: SharedRoadma
             </li>
           </ul>
         </Panel>
-        <Panel title="누적 학점" level="sub" className="pr-cmp">
+        <Panel title="누적 학점" level="sub" lead="입학부터 학기마다 쌓인 학점입니다. 선이 위에 있는 쪽이 그 학기까지 학점을 더 들었습니다." className="pr-cmp">
           <PairLines mine={lineMine} theirs={lineTheirs} count={terms.length} />
           {(planned || rested) && (
             <ul className="pr-key">

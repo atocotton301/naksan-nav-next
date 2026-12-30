@@ -20,6 +20,7 @@ import {
   type Team,
   type Writer,
 } from "../lib/talk";
+import { UNDECIDED } from "../lib/chartData";
 import { HAS_SERVER } from "../lib/talkServer";
 import { entryText } from "../lib/share";
 import { hostOf } from "../lib/text";
@@ -36,7 +37,7 @@ export function useWriter(): Writer {
   const { student } = useApp();
   const nick = useNick();
   const entry = student.entryYear % 100;
-  return { nick: nick || entryText(entry), entry, tracks: [student.track1.track.id, student.track2?.track.id ?? null] };
+  return { nick: nick || entryText(entry), entry, tracks: [student.track1?.track.id ?? null, student.track2?.track.id ?? null] };
 }
 
 /** 오늘이면 시각, 아니면 날짜 */
@@ -62,7 +63,7 @@ function By({ by, children }: { by: Writer; children?: ReactNode }) {
         {by.nick !== entry && <span>{entry}</span>}
       </span>
       <span className="tk-by__tracks">
-        <CourseName name={by.tracks.flatMap((id) => trackOf(id)?.track.name ?? []).join(" + ")} />
+        <CourseName name={by.tracks.flatMap((id) => trackOf(id)?.track.name ?? []).join(" + ") || UNDECIDED} />
       </span>
       {children}
     </p>

@@ -54,6 +54,8 @@ export interface AutoPlanInput {
    * 두 계획을 나란히 볼 때 꼭 달라져야 하는 과목만 달라 보이게 하려는 것이고 요건 충족에는 영향이 없다.
    */
   anchor?: Record<string, number>;
+  /** 두 학기 모두 열리는 과목을 되도록 듣는 학기 (1학년 교양필수의 단과대학별 학기, data/curriculum의 basicTerm). 다른 학기에 두어도 요건은 채운다 */
+  prefer?: (course: Course) => 1 | 2 | undefined;
 }
 
 /** 이미 들은 과목의 인정 트랙을 바꿔 세기로 한 것. takenId 과목을 altId(다른 트랙 쪽 같은 과목)로 센다 */
@@ -111,6 +113,8 @@ const SHORT_PENALTY = 5000;
 const REASSIGN_COST = 40;
 /** 견줄 계획과 같은 학기에 둘 때 깎아 주는 비용. 과목을 더 듣게 만들 만큼 크지 않게 둔다 */
 const ANCHOR_BONUS = 4;
+/** 되도록 듣는 학기(prefer)와 다른 학기에 둘 때의 비용. 한 학년 미루는 비용(6)보다 싸게 둔다 */
+const TERM_COST = 3;
 
 interface Need {
   key: string;
@@ -177,7 +181,7 @@ function buildModel(input: AutoPlanInput): Model {
   // 분야별 선택필수교양 후보 줄이기
   const perArea = new Map<string, Course[]>();
   for (const c of usable) {
-    if (c.category !== "선택필수교양" || !c.group) continue;
+    if (c.category !== "선택필수교양" || !c.group || c.open === false) continue;
     perArea.set(c.group, [...(perArea.get(c.group) ?? []), c]);
   }
   const keepArea = new Set<string>();
@@ -186,7 +190,7 @@ function buildModel(input: AutoPlanInput): Model {
     for (const c of ranked.slice(0, AREA_CANDIDATES)) keepArea.add(c.id);
   }
   const candidates = usable.filter(
-    (c) => pinnedAt.has(c.id) || (c.category === "선택필수교양" ? keepArea.has(c.id) : !!c.trackSlot || c.category === "필수교양"),
+    (c) => pinnedAt.has(c.id) || (c.category === "선택필수교양" ? keepArea.has(c.id) : !!c.trackSlot || (c.category === "필수교양" && c.open !== false)),
   );
   const matched = candidates.map(matchOf);
 
@@ -215,7 +219,8 @@ function buildModel(input: AutoPlanInput): Model {
       const off = c.grade > 0 ? Math.abs(yearOf(sem) - c.grade) : 0;
       const early = c.grade > 0 ? 0 : 0.3 * slot;
       const pick = Math.max(1, 5 * c.credits - 2 * Math.min(matched[ci]!.length, 3));
-      const cost = 6 * off + early + pick;
+      const liked = input.prefer?.(c);
+      const cost = 6 * off + early + pick + (liked && liked !== input.termOf(sem) ? TERM_COST : 0);
       const anchored = input.anchor?.[normName(c.name)] === sem;
       objective.push([Number((anchored ? Math.max(0.5, cost - ANCHOR_BONUS) : cost).toFixed(2)), name]);
     });
@@ -233,11 +238,11 @@ function buildModel(input: AutoPlanInput): Model {
     needs.push({ key, label, need, have: sumCredits(input.taken.filter(pred)), members: idx(pred), pred });
   const slots: (1 | 2)[] = input.hasTrack2 ? [1, 2] : [1];
   for (const s of slots) {
-    const label = `제${s}트랙`;
+    const label = req.solo ? "" : `제${s}트랙 `;
     const mine = (c: Course) => c.trackSlot === s;
-    addNeed(`t${s}-basic`, `${label} 전공기초`, req.major.basic, (c) => mine(c) && c.category === "전공기초");
-    addNeed(`t${s}-required`, `${label} 전공필수`, req.major.required, (c) => mine(c) && c.category === "전공필수");
-    addNeed(`t${s}-total`, `${label} 전공 합계`, req.major.total, mine);
+    addNeed(`t${s}-basic`, `${label}전공기초`, req.major.basic, (c) => mine(c) && c.category === "전공기초");
+    addNeed(`t${s}-required`, `${label}전공필수`, req.major.required, (c) => mine(c) && c.category === "전공필수");
+    addNeed(`t${s}-total`, `${label}전공 합계`, req.major.total, mine);
   }
   for (const g of req.liberalBasic) addNeed(`lb-${g.group}`, `필수교양 ${g.label}`, g.need, (c) => c.category === "필수교양" && c.group === g.group);
   const inArea = (c: Course) => c.category === "선택필수교양" && !!c.group && req.liberalAreas.includes(c.group);
@@ -400,7 +405,7 @@ export function autoPlan(input: AutoPlanInput, solver: LpSolver): AutoPlanResult
     if (c.source === "sample") sampleCount += 1;
     const why: string[] = [];
     if (pinnedIds.has(c.id)) why.push("직접 담아 둔 과목");
-    if (c.trackSlot) why.push(`제${c.trackSlot}트랙 ${c.category}`);
+    if (c.trackSlot) why.push(input.req.solo ? c.category : `제${c.trackSlot}트랙 ${c.category}`);
     else if (c.category === "필수교양") why.push("필수교양");
     else if (c.category === "선택필수교양") why.push(`선택필수교양 · ${c.group}`);
     const m = model.matched[v.course]!;

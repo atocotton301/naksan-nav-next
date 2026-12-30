@@ -1,6 +1,7 @@
 // 커뮤니티의 창구 고르기. 로드맵의 이수체계도처럼 두 트랙의 줄이 모여 「두 트랙 함께」로 나란히 들어간다.
 // 넓은 화면은 왼쪽에서 오른쪽으로, 좁은 화면은 위에서 아래로 모인다. 카드가 그대로 창구로 가는 링크다.
 import { Fragment, type MouseEvent } from "react";
+import { REQ } from "../lib/requirements";
 import type { Room } from "../lib/talk";
 import { CourseName } from "../ui/words";
 
@@ -34,7 +35,7 @@ export function TalkMap({ rooms, counts, now, onPick }: { rooms: Room[]; counts:
           </span>
         </a>
       ))}
-      {single && (
+      {single && !REQ.solo && (
         <a className="tk-node tk-node--none" href="#/me">
           <span className="tk-node__slot">제2트랙</span>
           <b className="tk-node__name">미선택</b>

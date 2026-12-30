@@ -15,7 +15,7 @@ import { SharedOnly } from "./screens/Peers";
 import { Talk } from "./screens/Talk";
 import { Roadmap } from "./screens/Roadmap";
 import { Setup } from "./screens/Setup";
-import { REGULAR, useApp, useRoot } from "./state/store";
+import { useApp, useRoot } from "./state/store";
 import { Guide, guideSeen, markGuideSeen, type GuideStep } from "./ui/Guide";
 import { Icon, Mark, type IconName } from "./ui/icons";
 import { hashParts, useHashParts } from "./lib/route";
@@ -24,10 +24,11 @@ import { PAGE_SLOT } from "./ui/kit";
 import { CourseName } from "./ui/words";
 import { TermDialog } from "./ui/TermDialog";
 
-export type Route = "home" | "road" | "plan" | "auto" | "compare" | "talk" | "folio" | "me" | "import" | "calendar" | "basis";
+export type Route = "home" | "road" | "plan" | "auto" | "compare" | "talk" | "folio" | "me" | "import" | "calendar" | "basis" | "start";
 
 /**
  * icon은 [보통, 고른 칸]이고 폰의 아래 메뉴에서만 보인다. icon이 없는 쪽은 메뉴에 넣지 않는다.
+ * 시작 화면(start)은 학번과 트랙을 고치는 자리다. 머리의 집 단추와 내 정보에서 간다. 자료는 지우지 않는다.
  * 내 정보는 머리의 사람 칩으로, 지난 학기 담기는 학업계획에서, 학사일정은 학업 현황에서, 계산 근거는 바닥의 링크로 간다.
  * wide는 넓은 화면의 메뉴에만 둔다. 폰에서는 내 정보와 커뮤니티에서 간다.
  */
@@ -43,6 +44,7 @@ const ROUTES: { id: Route; label: string; short?: string; icon?: [IconName, Icon
   { id: "import", label: "지난 학기 담기" },
   { id: "calendar", label: "학사일정" },
   { id: "basis", label: "계산 근거" },
+  { id: "start", label: "시작 화면" },
 ];
 const labelOfRoute = (route: Route) => ROUTES.find((r) => r.id === route)!.label;
 
@@ -206,7 +208,7 @@ function Frame({
 }
 
 /** 학생 카드. 칸 수와 상태는 저장된 학기 자료에서 센다 (lib/chartData의 studentFacts). brief면 핸드폰에서 학기와 트랙만 보인다 */
-function StudentBand({ brief, onTerm }: { brief: boolean; onTerm: (semester: number) => void }) {
+function StudentBand({ brief, onTerm }: { brief: boolean; onTerm: () => void }) {
   const app = useApp();
   const f = studentFacts(app);
   const nowAt = app.saved.current + 1;
@@ -216,7 +218,7 @@ function StudentBand({ brief, onTerm }: { brief: boolean; onTerm: (semester: num
         {f.demo && <span className="stu__state">예시 학생</span>}
         <strong className="stu__sem">{f.nowLong}</strong>
         {f.nowCal && <span className="stu__cal">({f.nowCal})</span>}
-        <button type="button" className="stu__edit noprint" data-guide="term" aria-label="지금 학기 변경" onClick={() => onTerm(app.saved.current)}>
+        <button type="button" className="stu__edit noprint" data-guide="term" aria-label="다닌 학기 고치기" onClick={onTerm}>
           <Icon name="edit" />
           <span className="only-w">학기 변경</span>
           <span className="only-n">변경</span>
@@ -230,19 +232,21 @@ function StudentBand({ brief, onTerm }: { brief: boolean; onTerm: (semester: num
         <div>
           <dt>제1트랙</dt>
           <dd>
-            <CourseName name={f.track1} />
+            {f.track1 ? <CourseName name={f.track1} /> : "미정"}
           </dd>
         </div>
         <div>
-          <dt>제2트랙</dt>
+          <dt>{f.track1 ? (f.solo ? "전공" : "제2트랙") : "입학 학부"}</dt>
           <dd>
-            <CourseName name={f.track2 ?? "미선택"} />
+            <CourseName name={f.track1 ? (f.solo ? "심화전공 78학점" : (f.track2 ?? "미선택")) : (app.student.entry?.name ?? "")} />
           </dd>
         </div>
       </dl>
       <div className="stu__terms">
         <div className="stu__terms-hd">
-          <b>전체 학기</b>
+          <b>
+            {f.terms.length}학기 중 {nowAt}번째
+          </b>
           <span className="stu__terms-key">
             <span>
               <i className="is-done" />
@@ -276,12 +280,13 @@ function StudentBand({ brief, onTerm }: { brief: boolean; onTerm: (semester: num
                 aria-current={t.state === "now" ? "step" : undefined}
                 title={`${name} ${state}`}
               >
-                <span aria-hidden="true">{t.index + 1}</span>
+                {/* 초과학기까지 열 칸이 넘으면 좁은 화면에 「1-1」이 들어가지 않아 몇 번째 학기인지만 적는다 */}
+                <span aria-hidden="true">{f.terms.length > 9 ? t.index + 1 : t.tiny}</span>
                 <span className="sr">
                   {name} {state}
                 </span>
                 {/* 칸을 눌러도 학기 변경 창이 열린다. 같은 일을 하는 「학기 변경」 버튼이 있어서 Tab으로는 멈추지 않는다 */}
-                <button type="button" className="noprint" tabIndex={-1} aria-hidden="true" onClick={() => onTerm(t.index < REGULAR ? t.index : app.saved.current)} />
+                <button type="button" className="noprint" tabIndex={-1} aria-hidden="true" onClick={onTerm} />
               </li>
             );
           })}
@@ -296,16 +301,16 @@ function Shell() {
   const route = useRoute();
   const { student, saved, labelOf } = app;
   const f = studentFacts(app);
-  const whoText = [f.idText, `지금 ${labelOf(saved.current)}`, `제1트랙 ${student.track1.track.name}`, `제2트랙 ${student.track2?.track.name ?? "미선택"}`].join(" · ");
-  // 지금 학기 변경 창 (null이면 닫힘), 첫 이용 안내의 단계 (null이면 닫힘)
-  const [term, setTerm] = useState<number | null>(null);
+  const whoText = [f.idText, `지금 ${labelOf(saved.current)}`, ...(student.track1 ? [`제1트랙 ${student.track1.track.name}`, f.solo ? "심화전공" : `제2트랙 ${student.track2?.track.name ?? "미선택"}`] : [`${student.entry?.name ?? ""} 트랙 미정`])].join(" · ");
+  // 학기 변경 창이 열려 있는지, 첫 이용 안내의 단계 (null이면 닫힘)
+  const [term, setTerm] = useState(false);
   const [guide, setGuide] = useState<number | null>(() => (guideSeen() ? null : 0));
   const steps: GuideStep[] = [
     {
       target: "term",
       title: "지금 학기",
-      text: `지금 ${f.nowLong}로 되어 있습니다. 다르면 여기를 눌러 바꿉니다.`,
-      action: { label: "지금 바꾸기", run: () => setTerm(saved.current) },
+      text: `지금 ${f.nowLong}로 되어 있습니다. 휴학한 학기가 있으면 여기를 눌러 뺍니다.`,
+      action: { label: "지금 바꾸기", run: () => setTerm(true) },
     },
     { target: "road", title: "로드맵", text: "입학부터 졸업까지 한눈에 봅니다. 다른 로드맵과 비교하고 내 로드맵을 링크로 공유합니다." },
     { target: "auto", title: "자동 설계", text: "졸업요건에 맞춰 남은 학기의 과목을 자동으로 채웁니다." },
@@ -315,6 +320,10 @@ function Shell() {
   ];
   const who = (
     <>
+      <a className="help help--start" href="#/start" aria-current={route === "start" ? "page" : undefined}>
+        <Icon name="start" />
+        처음 화면
+      </a>
       <button type="button" className="help" aria-label="이용 안내 다시 보기" onClick={() => setGuide(0)}>
         <Icon name="help" />
       </button>
@@ -327,7 +336,7 @@ function Shell() {
     </>
   );
   return (
-    <Frame route={route} who={who} band={<StudentBand brief={route !== "home"} onTerm={setTerm} />} whoText={whoText} title={labelOfRoute(route)}>
+    <Frame route={route} who={who} band={route !== "start" && <StudentBand brief={route !== "home"} onTerm={() => setTerm(true)} />} whoText={whoText} title={labelOfRoute(route)}>
       {route === "home" && <Home />}
       {route === "road" && <Road />}
       {route === "plan" && <Roadmap />}
@@ -349,23 +358,24 @@ function Shell() {
       {route === "import" && <PastImport />}
       {route === "calendar" && <Calendar />}
       {route === "basis" && <Basis />}
-      {guide !== null && term === null && (
+      {/* 예시 학생이 새로 시작하면 다른 학생이므로 다시 그린다 */}
+      {route === "start" && <Setup key={saved.studentId} />}
+      {guide !== null && !term && route !== "start" && (
         <Guide
           steps={steps}
           at={guide}
           onMove={setGuide}
           onClose={() => {
-            // 안내에서 학기 변경 창을 열려고 잠깐 내린 것이면 끝난 것이 아니다 (그때는 term이 채워져 이 창이 지워진다)
+            // 안내에서 학기 변경 창을 열려고 잠깐 내린 것이면 끝난 것이 아니다 (그때는 term이 참이라 이 창이 지워진다)
             markGuideSeen();
             setGuide(null);
           }}
         />
       )}
-      {term !== null && (
+      {term && (
         <TermDialog
-          start={term}
           onClose={() => {
-            setTerm(null);
+            setTerm(false);
             // 안내 첫 단계에서 바꿨으면 다음 단계로 넘어간다
             setGuide((g) => (g === 0 ? 1 : g));
           }}

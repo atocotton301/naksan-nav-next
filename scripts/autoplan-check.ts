@@ -2,7 +2,7 @@
 // 실행: npm run check:autoplan
 // 모든 트랙 조합을 풀고, 나온 계획을 기존 졸업요건 계산(requirements.evaluate)으로 다시 검산한다.
 import highsLoader from "highs";
-import { buildCatalog, sharedTrack2Courses } from "../src/data/curriculum";
+import { basicTerm, buildCatalog, sharedTrack2Courses } from "../src/data/curriculum";
 import { COLLEGES } from "../src/data/majors";
 import { normName } from "../src/data/hansung";
 import { applyReassigned, autoPlan, planToGraduate, type AutoPlanInput, type AutoPlanResult, type LpSolver } from "../src/lib/autoPlan";
@@ -45,6 +45,8 @@ function verify(input: AutoPlanInput, result: AutoPlanResult): string[] {
       credits += c.credits;
       const pinned = input.pinned?.[sem.semester]?.includes(id);
       if (!pinned && c.term && c.term !== sem.term) problems.push(`${c.name}: ${c.term}학기 과목을 ${sem.term}학기에 배치`);
+      if (!pinned && c.category === "필수교양" && c.open === false) problems.push(`${c.name}: 이제 열리지 않는 교양필수`);
+      if (!pinned && c.category === "일반선택") problems.push(`${c.name}: 학생이 직접 고를 일반선택`);
       if (!pinned && !input.allowEarly && c.grade > 0 && Math.floor(sem.semester / 2) + 1 < c.grade) problems.push(`${c.name}: ${c.grade}학년 과목을 앞당김`);
     }
     if (credits !== sem.credits) problems.push(`${sem.semester}학기 학점 합이 다름`);
@@ -157,6 +159,49 @@ async function main() {
   const recognized: Course = { id: "transfer-recognized", name: "편입 전 인정학점", category: "일반선택", credits: 65, grade: 0, tags: [] };
   if (all) show("3학년 편입 (인정 65학점, 전공 0학점)", { ...base, taken: [recognized], semesters: [4, 5, 6, 7] });
   if (all) show("학기당 15학점만 듣기", { ...base, capOf: () => 15 });
+
+  if (all) {
+    console.log("\n=== 교양필수와 학번별 요건");
+    const same = (label: string, got: unknown, want: unknown) => {
+      const ok = JSON.stringify(got) === JSON.stringify(want);
+      if (!ok) failures += 1;
+      console.log(`${ok ? "-" : "X"} ${label}${ok ? "" : ` | 받은 값 ${JSON.stringify(got)} 바라는 값 ${JSON.stringify(want)}`}`);
+    };
+    // 2026-2 학업이수가이드 14쪽의 표
+    const groups = ["사고와표현", "영어청취회화", "이마기난스", "영어독해작문", "코딩"];
+    const row = (unit: Parameters<typeof basicTerm>[1]) => groups.map((g) => basicTerm(g, unit) ?? 0).join("");
+    same("인문예술, 사회과학, 디자인은 1학기에 사고와 표현, 청취/회화, 이마기난스", [row({ entryId: "인문" }), row({ entryId: "패션" }), row({ college: "디자인대학" })], ["11122", "11122", "11122"]);
+    same("IT공과, 창의융합은 1학기에 독해/작문, AI와 SW기초", [row({ entryId: "IT" }), row({ college: "창의융합대학" })], ["22211", "22211"]);
+    same("상상력인재학부는 1학기에 AI+X 전공탐색도 듣는다", row({ entryId: "상상력" }), "22111");
+    same("표에 없는 단과대학은 정하지 않는다", [row({ entryId: "글로벌" }), row({ college: "미래플러스대학" }), row({})], ["00000", "00000", "00000"]);
+
+    const basics = (entryYear: number) => buildCatalog({ track1: t1, track2: t2, entryYear }).courses.filter((c) => c.category === "필수교양");
+    same("교양필수는 두 학기 모두 담을 수 있다", [2022, 2024].map((y) => basics(y).filter((c) => c.open && c.term).length), [0, 0]);
+    const free = buildCatalog({ entry: { id: "상상력", name: "상상력인재학부", refs: [] }, entryYear: 2026 }).courses.find((c) => c.id === "lib25-ax");
+    same("AI+X 전공탐색은 1학기에만 열린다", [free?.term, free?.open], [1, true]);
+    same("19~23학번의 옛 과목은 남아 있고 열리지 않는다", basics(2022).filter((c) => !c.open).map((c) => c.id), ["lib-th1", "lib-th2", "lib-cd1"]);
+    // 분야별 상상력의 글로벌인재대학 전용 과목. 이미 담아 둔 학생의 계획에서 사라지지 않게 목록에는 남긴다
+    const only = (name: string) => buildCatalog({ track1: pick(name), entryYear: 2025 }).courses.filter((c) => ["GEN1054", "GEN1055"].includes(c.code ?? ""));
+    same("글로벌인재대학 전용 과목은 그 학생에게만 열린다", [only("빅데이터트랙"), only("SW융합학과")].map((list) => [list.length, list.filter((c) => c.open !== false).length]), [[2, 0], [2, 2]]);
+    const globals = new Set(only("빅데이터트랙").map((c) => c.id));
+    same("자동 설계는 열리지 않는 전용 과목을 넣지 않는다", full.semesters.flatMap((s) => s.courseIds).filter((id) => globals.has(id)), []);
+
+    for (const [entryId, unit] of [["인문", "디자인대학"], ["IT", "IT공과대학"]] as const) {
+      const prefer = (c: Course) => (c.category === "필수교양" ? basicTerm(c.group ?? "", { entryId }) : undefined);
+      const r = autoPlan({ ...base, prefer }, highs);
+      const off = r.semesters.flatMap((s) => s.courseIds.map((id) => byId.get(id)!).filter((c) => prefer(c) && (prefer(c) !== s.term || s.semester > 1)).map((c) => c.name));
+      failures += verify(base, r).length;
+      same(`${unit}의 1학년 교양필수를 정해진 학기에 둔다`, [r.ok, off], [true, []]);
+    }
+
+    const note = (entryYear: number, name: string, kind: "신입학" | "일반편입" | "학사편입" = "신입학", transferGrade?: 2 | 3) => {
+      applyRequirementVersion({ entryYear, track1: pick(name) }, { kind, transferGrade });
+      return [REQ.extraPoints, ...(REQ.note?.match(/\d+(?=학점)/g) ?? [])].join(" ");
+    };
+    same("교양 요건이 다른 학번과 단과대학은 가이드의 숫자를 알린다", [note(2017, "빅데이터트랙"), note(2015, "빅데이터트랙"), note(2025, "SW융합학과"), note(2025, "융합행정학과"), note(2022, "융합행정학과"), note(2025, "빅데이터트랙")], ["800 16 22 12 24 39", "0 10 22 12 24 8 19 39", "800 13 15 31", "800 13 15 31", "800 18 28", "800"]);
+    same("편입생의 비교과 포인트", [note(2025, "빅데이터트랙", "일반편입", 2), note(2025, "빅데이터트랙", "일반편입", 3), note(2025, "빅데이터트랙", "학사편입"), note(2014, "빅데이터트랙", "학사편입")], ["600", "400", "400 39 26 65", "0 39 31 70"]);
+    applyRequirementVersion(2024, { kind: "신입학" });
+  }
 
   // 트랙 변경: 2학년까지 계획대로 들은 학생이 3-1에 제2트랙을 다른 모든 트랙으로 바꿔 본다.
   console.log("\n=== 제2트랙 변경 검산 (24학번 · 2학년까지 계획대로 듣고 3-1에 바꿈)");

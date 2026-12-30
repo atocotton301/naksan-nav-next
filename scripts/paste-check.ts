@@ -3,10 +3,13 @@
 import { buildCatalog, majorCourses, sharedTrack2Courses } from "../src/data/curriculum";
 import { normName } from "../src/data/hansung";
 import { COLLEGES } from "../src/data/majors";
+import { entryOf, FREE_ENTRY_ID } from "../src/data/entries";
+import { attendedOf, lastWent, standingOf, withAttended } from "../src/lib/attended";
 import { defaultTargets, groupName, kindChoices, kindKey, parsePaste, TARGET_ASK, targetsInOrder, termName, type PasteResult } from "../src/lib/pasteImport";
 import { planView } from "../src/lib/planView";
 import { applyRequirementVersion, evaluate } from "../src/lib/requirements";
 import { emptyTerm, type SemesterPlan } from "../src/lib/termPlan";
+import { relabelAll } from "../src/lib/trackSwitch";
 import type { Course, Student, TrackRef } from "../src/types";
 
 const refs: TrackRef[] = COLLEGES.flatMap((c) => c.units.flatMap((u) => u.tracks.filter((t) => !t.disabled).map((track) => ({ college: c.name, unit: u.name, track }))));
@@ -204,14 +207,19 @@ const calFrom = (year: number) => (i: number) => ({ year: year + Math.floor(i / 
 
 // 14) 고를 수 있는 이수구분은 모두 졸업요건의 어느 줄엔가 세어진다
 {
-  const lost = kindChoices(true)
+  // 「그 밖의 교양필수」만 이름대로 어느 줄에도 들지 않고 졸업학점에만 든다
+  const lost = kindChoices(2)
     .flatMap((g) => g.kinds)
+    .filter(({ kind }) => kind.category !== "필수교양" || kind.group)
     .filter(({ kind }) => {
       const s = evaluate([{ id: "x", name: "x", credits: 3, grade: 0, tags: [], ...kind }], 0, true);
       const lines = [...s.liberalBasic, s.areaCredits, s.track1.total, s.track2!.total].filter((p) => p.have === 3).length;
       return lines !== (kind.category === "일반선택" ? 0 : 1);
     });
   same("이수구분 고르기의 자리", lost, []);
+  const only = kindChoices(2).flatMap((g) => g.kinds).filter(({ kind }) => kind.category === "필수교양" && !kind.group);
+  same("그 밖의 교양필수는 한 칸이고 졸업학점에만 든다", only.map(({ kind }) => { const s = evaluate([{ id: "x", name: "x", credits: 3, grade: 0, tags: [], ...kind }], 0, true); return [s.totalCredits.have, s.liberalBasicTotal.have, s.areaCredits.have]; }), [[3, 0, 0]]);
+  same("트랙을 정하지 않았으면 전공 칸이 없다", [0, 1, 2].map((n) => kindChoices(n).filter((g) => /트랙/.test(g.name)).length), [0, 1, 2]);
 }
 
 // 15) 모든 과목을 이름만으로 넣었을 때 자기 자신(같은 이름의 과목)으로 돌아오는지
@@ -315,6 +323,89 @@ const TWO = `${S1} 또는 ${S2}`;
     }
   });
   same(`과목 ${names.length}개를 둘씩 이어 붙여도 이름과 성적이 맞음`, wrong, { tab: 0, space: 0 });
+}
+
+// 19) 다닌 학기: 휴학과 엇학기
+{
+  const now = 2027 * 2;
+  // 22학번이 2022~2023년을 다니고 2024~2025년을 쉰 뒤 돌아왔으면 2027년 1학기는 4-1이다
+  const st = standingOf(2022, { base: 0, off: [0, 1, 2, 3].map((i) => 2024 * 2 + i) }, now);
+  same("쉰 학기와 지금 학기", [st.rested, st.step, st.save?.rests], [4, 6, { 4: 4 }]);
+  const me: Student = { ...student, studentId: "2291234", entryYear: 2022 };
+  const viewOf = (save: NonNullable<typeof st.save>, plans: SemesterPlan[]) => planView({ student: me, byId: new Map(), plans, current: save.current, anchor: save.anchor });
+  const plans = withAttended(Array.from({ length: 8 }, emptyTerm), st.save!);
+  const got = parsePaste("2022학년도 1학기\n교필\t가나다\t3\tA0\n2023학년도 2학기\n교필\t라마바\t3\tA0\n2026학년도 1학기\n교필\t사아자\t3\tA0", [], 2022);
+  same("학기마다 제자리에 담김", defaultTargets(got.groups, st.save!.current, viewOf(st.save!, plans).calOf), [0, 3, 4]);
+  const odd = standingOf(2025, { base: 0, off: [2025 * 2 + 1, 2026 * 2] }, 2026 * 2 + 1);
+  same("한 학기만 쉰 엇학기", [odd.step, odd.rested, odd.save?.rests], [1, 2, { 1: 2 }]);
+  same("쉬지 않은 학생", (({ step, rested }) => [step, rested])(standingOf(2025, { base: 0, off: [] }, now)), [4, 0]);
+
+  // 고치지 않고 다시 저장해도 휴학과 지금 학기가 그대로여야 한다
+  const offs: number[][] = [[], [2024 * 2], [2024 * 2, 2024 * 2 + 1, 2025 * 2], [2023 * 2 + 1, 2025 * 2], [2026 * 2 + 1], [2024 * 2, 2024 * 2 + 1, 2025 * 2, 2025 * 2 + 1], [now], [now - 1, now]];
+  const wrong: string[] = [];
+  for (const entry of [2022, 2023, 2024, 2025]) {
+    for (const off of offs.map((list) => list.filter((x) => x >= entry * 2 + 1))) {
+      const first = standingOf(entry, { base: 0, off }, now);
+      if (!first.save) continue;
+      const one = withAttended(Array.from({ length: 8 }, emptyTerm), first.save);
+      const v1 = viewOf(first.save, one);
+      const again = standingOf(entry, attendedOf(entry, one, v1.calOf, first.save.current, now), now);
+      const two = again.save && withAttended(one, again.save, lastWent(one, v1.calOf, first.save.current, now));
+      const facts = (save: typeof first.save, list: SemesterPlan[] | null | undefined) => JSON.stringify([save?.current, save?.anchor, list?.map((x) => x.rest?.n ?? 0)]);
+      if (facts(first.save, one) !== facts(again.save, two)) wrong.push(`${entry} [${off}] ${facts(first.save, one)} → ${facts(again.save, two)}`);
+    }
+  }
+  same("다닌 학기를 다시 저장해도 그대로", wrong, []);
+}
+
+// 20) 재수강은 최종 성적만 인정하고 철회는 듣지 않은 것으로 본다. 학점이 큰 현장실습도 과목이다
+{
+  const offOf = (text: string) => rowsOf(parsePaste(text, courses, 2024)).map((x) => x.off ?? "");
+  same("D+ 뒤 F면 앞의 것도 빠짐", offOf("2024학년도 1학기\n전선\t가나다론\t3\tD+\n2025학년도 1학기\n전선\t가나다론\t3\tF"), ["repeat", "fail"]);
+  same("F 뒤 B0면 뒤의 것만", offOf("2024학년도 1학기\n전선\t가나다론\t3\tF\n2025학년도 1학기\n전선\t가나다론\t3\tB0"), ["fail", ""]);
+  same("D+ 뒤 철회면 앞의 것이 남음", offOf("2024학년도 1학기\n전선\t가나다론\t3\tD+\n2025학년도 1학기\n전선\t가나다론\t3\tW"), ["", "drop"]);
+  same("12학점 현장실습", rowsOf(parsePaste("2025학년도 1학기\n일선\t현장실습(심화)\t12\tP", courses, 2024)).map((x) => [x.draft.name, x.draft.credits]), [["현장실습(심화)", 12]]);
+}
+
+// 21) 상상력인재학부로 입학한 25학번: AI+X 전공탐색이 필수교양이고 한성 이마기난스는 일반선택이다
+{
+  const me: Student = { ...student, studentId: "2591234", entryYear: 2025, entry: entryOf(FREE_ENTRY_ID, 2025) };
+  applyRequirementVersion(me, undefined, true);
+  const list = [...buildCatalog(me).courses, ...sharedTrack2Courses(me)];
+  const kinds = (text: string) => rowsOf(parsePaste(text, list, 2025)).map((x) => (x.course && !x.own ? `${x.course.category}/${x.course.group}` : x.draft.kind && kindKey(x.draft.kind)));
+  same("AI+X 전공탐색", kinds("2025학년도 1학기\n교필\tAI+X 전공탐색\t3\tA0"), ["필수교양/이마기난스"]);
+  same("한성 이마기난스", kinds("2025학년도 1학기\n교필\t한성 이마기난스\t3\tA0"), [kindKey({ category: "일반선택" })]);
+  applyRequirementVersion(2024);
+}
+
+// 22) 시작 화면에서 학번이나 트랙을 고쳐도 담은 과목과 학점이 그대로 남는다
+{
+  const names = ["빅데이터트랙", "웹공학트랙", "모바일소프트웨어트랙", "기업경영트랙", "회계·재무경영트랙"].filter((n) => ref(n));
+  const own: Course = { id: "my-1", name: "직접 적은 전공", category: "전공선택", trackSlot: 1, credits: 3, grade: 2, tags: [] };
+  const lost: string[] = [];
+  let tried = 0;
+  const who = (year: number, a: string, b?: string): Student => ({ ...student, studentId: `${year % 100}91234`, entryYear: year, track1: ref(a), track2: b ? ref(b) : undefined });
+  const listOf = (s: Student) => (applyRequirementVersion(s), [...buildCatalog(s).courses, ...sharedTrack2Courses(s)]);
+  for (const [y1, y2] of [[2024, 2024], [2023, 2024], [2024, 2023], [2022, 2025]] as const)
+    for (const a of names)
+      for (const b of names) {
+        if (a === b) continue;
+        const from = who(y1, a, b);
+        const had = listOf(from).filter((c) => c.source !== "sample" && c.credits > 0);
+        const taken = [...had.filter((c) => c.trackSlot).slice(0, 60), ...had.filter((c) => c.category === "필수교양"), own, { ...own, id: "my-2", trackSlot: 2 as const }];
+        for (const to of [who(y2, a, b), who(y2, b, a), who(y2, a, names.find((n) => n !== a && n !== b)), who(y2, names.find((n) => n !== a && n !== b)!, b), who(y2, a)]) {
+          tried += 1;
+          const list = listOf(to);
+          const ids = new Set(list.map((c) => c.id));
+          const out = relabelAll(taken, from, to, list);
+          const sum = (l: Course[]) => l.reduce((acc, c) => acc + c.credits, 0);
+          const gone = out.filter((c) => !ids.has(c.id) && !c.id.startsWith("gen:") && !c.id.startsWith("my-"));
+          if (out.length !== taken.length || Math.abs(sum(out) - sum(taken)) > 0 || gone.length) lost.push(`${y1}→${y2} ${a}+${b} → ${to.track1!.track.name}+${to.track2?.track.name} ${out.length}/${taken.length} ${sum(out)}/${sum(taken)} ${gone.map((c) => c.id).slice(0, 3)}`);
+          if (y1 === y2 && to.track1 === from.track1 && to.track2 === from.track2 && out.some((c, i) => c.id !== taken[i]!.id || c.category !== taken[i]!.category)) lost.push(`그대로인데 바뀜 ${a}+${b}`);
+        }
+      }
+  check(`학번과 트랙을 ${tried}가지로 고쳐도 과목과 학점이 남음`, lost.length === 0, lost.slice(0, 8));
+  applyRequirementVersion(2024);
 }
 
 console.log(failed ? `\n실패 ${failed}건` : "\n모두 통과");

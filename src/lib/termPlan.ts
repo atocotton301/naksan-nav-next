@@ -21,8 +21,10 @@ export const restText = (rest: Rest) =>
   restParts(rest)
     .map((x) => `${REST_LABEL[x.kind]} ${x.n}개 학기`)
     .join(" + ");
-/** 한 자리에 이어서 넣을 수 있는 휴학 학기 수 (두 가지를 이으면 더한 수) */
-export const REST_MAX = 8;
+/** 학기 일정 창에서 한 자리에 고를 수 있는 휴학 학기 수 (두 가지를 이으면 더한 수) */
+export const REST_PICK = 12;
+/** 한 자리에 저장할 수 있는 휴학 학기 수. 성적표에서 읽은 휴학은 창에서 고르는 것보다 길 수 있다 */
+export const REST_MAX = 60;
 
 /** exchange: 해외 교환학생. 그 학기에는 본교 과목을 듣지 않는다 · domestic: 국내 대학 학점교류. 본교 과목과 함께 듣는다 */
 export type AwayKind = "exchange" | "domestic";

@@ -47,6 +47,17 @@ export interface TrackRef {
   track: Track;
 }
 
+/** 신입생을 뽑는 모집단위 (data/entries.ts). 이 안에서 제1트랙을 고른다 */
+export interface EntryUnit {
+  id: string;
+  /** 그 학번이 입학할 때의 이름 */
+  name: string;
+  /** 이름 아래의 작은 글 */
+  note?: string;
+  /** 제1트랙으로 고를 수 있는 트랙 */
+  refs: TrackRef[];
+}
+
 export type Category = "전공기초" | "전공필수" | "전공선택" | "필수교양" | "선택필수교양" | "일반선택";
 
 export interface Course {
@@ -68,22 +79,27 @@ export interface Course {
   trackSlot?: 1 | 2;
   /** 필수교양 그룹 또는 선택필수교양 분야 */
   group?: string;
+  /** 제1트랙을 정하기 전에 듣는 전공기초. 이 과목을 전공기초로 두는 후보 트랙의 이름이다 */
+  forTracks?: string[];
 }
 
 export type AdmissionKind = "신입학" | "일반편입" | "학사편입" | "미래플러스" | "대학원" | "평생교육";
 
 export interface Admission {
   kind: AdmissionKind;
-  /** 일반편입 학년 (2 또는 3) */
-  transferGrade?: 2 | 3;
+  /** 일반편입 학년 */
+  transferGrade?: 2 | 3 | 4;
 }
 
 export interface Student {
   admission?: Admission;
   studentId: string;
   entryYear: number;
-  track1: TrackRef;
+  /** 1학년은 학부로 입학해서 아직 없을 수 있다. 그때는 entry가 있고 track2도 없다 */
+  track1?: TrackRef;
   track2?: TrackRef;
+  /** 입학한 학부. 트랙을 정하지 않고 시작한 학생에게만 있고 트랙을 정한 뒤에도 남는다 */
+  entry?: EntryUnit;
   interests: string[];
 }
 

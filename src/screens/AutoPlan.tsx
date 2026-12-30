@@ -19,6 +19,7 @@ import { Board, Button, CourseRow, Empty, Note, Notes, OfficeNote, Panel, Seg, S
 import { PastHint } from "../ui/PastHint";
 import { LeadFigure, ReqCompareTable, ReqFigure } from "./autoplan-charts";
 import { capText, CAUSE, changeOf, designView, optsFor, reasonText, solveDesign, type DesignView } from "./autoplan-data";
+import { FirstYear } from "./first-year";
 
 type Run = { state: "loading" } | { state: "done" } | { state: "none" } | { state: "error"; message: string };
 
@@ -29,7 +30,7 @@ interface Cond {
   keepStart: boolean;
   /** 7학기 조기졸업으로 설계할지 */
   early: boolean;
-  /** 성적우수로 늘린 한도로 설계할지. 조기졸업에서만 고른다 (DesignOpts의 boost) */
+  /** 성적우수로 늘린 한도로 설계할지. 없으면 학기마다 정해 둔 한도를 따른다 (DesignOpts의 boost) */
   boost?: boolean;
 }
 
@@ -311,7 +312,9 @@ function Term({ app, view, t, narrow, showWhy, tagFresh }: { app: App; view: Des
  * 이 화면을 연 채로 지금 학기를 바꾸면 앞서 계산한 설계에 이미 이수한 학기가 들어 있어 그대로 담을 수 없다.
  */
 export function AutoPlan() {
-  const { saved, calOf } = useApp();
+  const { saved, student, calOf } = useApp();
+  // 졸업까지의 설계는 제1트랙이 있어야 풀 수 있다. 트랙을 정하기 전에는 남은 1학년 학기만 설계한다
+  if (!student.track1) return <FirstYear key={saved.current} />;
   return <Designer key={`${saved.current}-${calIndex(calOf(saved.current))}`} />;
 }
 
@@ -324,16 +327,19 @@ function Designer() {
 
   // 고르는 중인 조건
   const [picked, setPicked] = useState(saved.current);
-  /** 늘린 한도로 담은 조기졸업 계획이면 그 조건으로 다시 연다 */
-  const [load, setLoad] = useState<"base" | "boost" | "light">(() => (app.early && plans.some((_, i) => i >= saved.current && i <= EARLY_AT && app.capOf(i) > REQ.baseCreditsPerSemester) ? "boost" : "base"));
+  /** 학업계획에서 한도를 늘려 둔 학기가 있는지 */
+  const raised = plans.some((_, i) => i >= saved.current && i <= app.lastTerm && app.capOf(i) > REQ.baseCreditsPerSemester);
+  /** own은 학기마다 정해 둔 한도다. 늘린 한도로 담은 조기졸업 계획이면 그 조건으로 다시 연다 */
+  const [picking, setLoad] = useState<"own" | "base" | "boost" | "light">(() => (raised ? (app.early ? "boost" : "own") : "base"));
   const [keep, setKeep] = useState(true);
   /** 4-2에 다니고 있으면 조기졸업을 고를 수 없다 */
   const canEarly = saved.current <= EARLY_AT;
   const [wantEarly, setWantEarly] = useState(app.early);
   const early = canEarly && wantEarly;
   const lastTerm = early ? EARLY_AT : REGULAR - 1;
+  const load = picking !== "own" ? picking : !raised ? "base" : early ? "boost" : "own";
   const light = load === "light";
-  const boost = early && !light ? load === "boost" : undefined;
+  const boost = light || load === "own" ? undefined : load === "boost";
   const starts = Array.from({ length: Math.max(0, lastTerm + 1 - saved.current) }, (_, k) => saved.current + k);
   const start = Math.min(Math.max(picked, saved.current), lastTerm);
   const startCount = app.keepable(start).length;
@@ -446,6 +452,8 @@ function Designer() {
   const shortTotal = used.early && view?.longer ? view.shorts.find((s) => s.key === "total")?.short : undefined;
   /** 조기졸업으로 담으면 빠지는 4-2부터의 일정 */
   const cut = used.early && view && !view.longer && !app.early ? cutByEarly(plans) : [];
+  /** 21학점으로 설계했어도 기본 한도를 넘게 넣은 학기가 없는지. 담을 때도 넘은 학기만 한도를 늘린다 (termPlan의 raiseCaps) */
+  const calm = !!used.boost && !!view && [...view.designed].every((i) => view.after.capOf(i) <= REQ.baseCreditsPerSemester);
   const causeNotes = [
     ...(cut.length ? [`계획에 담으면 ${labelOf(EARLY_AT + 1)}부터 넣어 둔 일정이 빠집니다: ${cut.join(", ")}. 이전 설계는 저장한 설계에 보관합니다.`] : []),
     ...(shortTotal ? [`7학기 안에 졸업학점 ${shortTotal}학점이 모자랍니다. ${used.boost ? "" : `학기당 ${REQ.maxCreditsPerSemester}학점으로 설계하거나 `}학기 일정에서 계절학기를 더하면 줄일 수 있습니다.`] : []),
@@ -507,11 +515,12 @@ function Designer() {
             <span>학기당 학점</span>
             <Seg
               label="학기당 학점"
-              value={!early && load === "boost" ? "base" : load}
+              value={load}
               options={[
-                { value: "base", label: early ? capText(app, start, false, lastTerm, false) : `한도 ${capText(app, start, false, lastTerm)}` },
-                ...(early ? [{ value: "boost" as const, label: capText(app, start, false, lastTerm, true) }] : []),
                 { value: "light", label: capText(app, start, true, lastTerm) },
+                { value: "base", label: capText(app, start, false, lastTerm, false) },
+                { value: "boost", label: capText(app, start, false, lastTerm, true) },
+                ...(raised && !early ? [{ value: "own" as const, label: "학기별 한도" }] : []),
               ]}
               onChange={setLoad}
             />
@@ -532,7 +541,8 @@ function Designer() {
             </Button>
           </div>
         </div>
-        {early && !shut && <Note>조기졸업은 전체 평점 4.0 이상, F와 Non-pass 없음, 계절학기 {EARLY_SEASONS}회 이내일 때 신청할 수 있습니다. {app.saved.school?.record ? "" : "성적은 앱에서 확인하지 않습니다."}{boost && ` 한도를 늘리려면 직전 학기도 15학점 이상, 평점 4.0 이상, F 없음이어야 합니다.`}</Note>}
+        {early && !shut && <Note>조기졸업은 전체 평점 4.0 이상, F와 Non-pass 없음, 계절학기 {EARLY_SEASONS}회 이내일 때 신청할 수 있습니다. {app.saved.school?.record ? "" : "성적은 앱에서 확인하지 않습니다."}</Note>}
+        {boost && !shut && <Note>{REQ.maxCreditsPerSemester}학점은 직전 학기에 15학점 이상을 듣고 평점 4.0 이상, F가 없을 때 신청할 수 있습니다. 학기마다 성적을 확인하시기 바랍니다.</Note>}
         {closed > 0 && <Note>{labelOf(start)} 과목 가운데 이 학기에 열리지 않는 {closed}개는 다시 배정합니다.</Note>}
       </Panel>
 
@@ -651,9 +661,15 @@ function Designer() {
       )}
 
       {view && (
-        <Panel title="졸업요건" meta={`${requirementVersion(student.entryYear)} 기준`} className={`au-req ${stale}`}>
+        <Panel title="졸업요건" meta={`${requirementVersion(student.entryYear)} 기준`} lead="설계대로 들었을 때 요건마다 얼마나 차는지입니다. 화살표 왼쪽은 지금 계획이고 오른쪽은 설계 뒤의 학점입니다." className={`au-req ${stale}`}>
           <ReqFigure pairs={view.pairs} />
-          {!student.track2 && <Note>제2트랙 미선택 상태라 제1트랙과 교양만 설계했습니다.</Note>}
+          {REQ.solo ? (
+            <Note>
+              제2트랙 없이 {student.track1!.track.name} 전공 {REQ.major.total}학점으로 졸업하는 심화전공 기준입니다.
+            </Note>
+          ) : (
+            !student.track2 && <Note>제2트랙 미선택 상태라 제1트랙과 교양만 설계했습니다.</Note>
+          )}
           <TableView>
             <ReqCompareTable pairs={view.pairs} caption="졸업요건별 기준, 취득, 지금 계획, 설계 뒤, 판정" />
           </TableView>
@@ -662,7 +678,8 @@ function Designer() {
 
       {view && split && (
         <>
-          <Panel title="학기별 학점" meta={`졸업 기준 ${split.need}학점 · 학기당 한도 ${usedCap}`} className={`au-chart ${stale}`}>
+          <Panel title="학기별 학점" meta={`졸업 기준 ${split.need}학점 · 학기당 한도 ${capText(view.after, used.start, used.light, view.last)}`} className={`au-chart ${stale}`}>
+            {calm && <Note>{REQ.baseCreditsPerSemester}학점을 넘는 학기가 없어 {REQ.maxCreditsPerSemester}학점까지 늘리지 않아도 됩니다.</Note>}
             <div className="charts__grid">
               <SemesterBars terms={view.terms} caption="학기별 학점" />
               <CumulativeLine
@@ -689,6 +706,7 @@ function Designer() {
           <Panel
             title="설계 과목"
             meta={courseText(view)}
+            lead="학기마다 들을 과목입니다. 학년 옆의 막대는 그해에 신청할 수 있는 학점 가운데 담은 만큼이고 색은 과목 종류입니다."
             aside={
               <label className="check au-switch au-whycheck">
                 <input type="checkbox" checked={showWhy} onChange={(e) => setShowWhy(e.target.checked)} />

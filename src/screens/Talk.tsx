@@ -3,11 +3,11 @@
 import "./talk.css";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { samplesOf, sharedSamples } from "../data/talkSamples";
-import { ALL, KIND_LABEL, roomsOf, useDraft, useTalk, type Kind, type Post, type Room, type TalkView } from "../lib/talk";
+import { ALL, KIND_LABEL, roomFor, roomsOf, useDraft, useTalk, type Kind, type Post, type Room, type TalkView } from "../lib/talk";
 import { useHashParts } from "../lib/route";
 import { useApp } from "../state/store";
 import type { TrackRef } from "../types";
-import { Notes, Panel, Seg, Tabs } from "../ui/kit";
+import { Note, Notes, Panel, Seg, Tabs } from "../ui/kit";
 import { Board, Pick, TallyBars, tallyOf } from "./talk-board";
 import { TalkMap } from "./talk-map";
 import { TeamBoard, WorkBoard } from "./talk-shared";
@@ -15,8 +15,11 @@ import { TeamBoard, WorkBoard } from "./talk-shared";
 export function Talk() {
   const { student } = useApp();
   const [, slot = ""] = useHashParts();
-  const { track1, track2 } = student;
-  const rooms = useMemo(() => roomsOf(track1, track2), [track1, track2]);
+  const { track1, track2, entry } = student;
+  /** 트랙을 정하기 전에는 입학한 학부의 후보 트랙 창구를 하나씩 본다 */
+  const [look, setLook] = useState("");
+  const cand = entry?.refs.find((r) => r.track.id === look) ?? entry?.refs[0];
+  const rooms = useMemo(() => (track1 ? roomsOf(track1, track2) : cand ? [roomFor(cand)] : []), [track1, track2, cand]);
   // 탭을 옮길 때마다 다시 읽지 않게 창구를 모두 한 번에 읽는다
   const talk = useTalk([...rooms.map((r) => r.key), ALL]);
   // 기본은 마지막 창구 (두 트랙이면 함께, 하나면 제1트랙)
@@ -58,7 +61,21 @@ export function Talk() {
       {tab === "track" && (
         <>
           <Panel title="트랙 창구" meta="글 수에 예시 글 포함">
-            <TalkMap rooms={rooms} counts={posts.map((p) => p.length)} now={room} onPick={() => (keep.current = window.scrollY)} />
+            {track1 ? (
+              <TalkMap rooms={rooms} counts={posts.map((p) => p.length)} now={room} onPick={() => (keep.current = window.scrollY)} />
+            ) : (
+              <div className="field">
+                <label htmlFor="tk-look">둘러볼 트랙</label>
+                <select id="tk-look" value={cand?.track.id} onChange={(e) => setLook(e.target.value)}>
+                  {entry?.refs.map((r) => (
+                    <option key={r.track.id} value={r.track.id}>
+                      {r.track.name}
+                    </option>
+                  ))}
+                </select>
+                <Note>{entry?.name}에서 고를 수 있는 트랙입니다. 트랙을 정하면 내 트랙 창구가 바로 열립니다.</Note>
+              </div>
+            )}
           </Panel>
           <TrackBoard key={room.key} room={room} posts={posts[rooms.indexOf(room)]!} talk={talk} />
         </>
@@ -148,7 +165,7 @@ function TrackBoard({ room, posts, talk }: { room: Room; posts: Post[]; talk: Ta
       side={(toList) => (
         <>
           {tally.length > 0 && (
-            <Panel title="과목별 후기" level="sub" meta="예시 글 포함">
+            <Panel title="과목별 후기" level="sub" meta="예시 글 포함" lead="막대가 길수록 후기가 많은 과목입니다. 누르면 그 과목의 후기만 보입니다.">
               <TallyBars
                 tally={tally.slice(0, 6)}
                 what="후기"

@@ -65,69 +65,6 @@
   background: var(--white);
 }
 
-/* 지금 학기 변경 */
-.td__terms {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.td__terms legend {
-  margin-bottom: 10px;
-  padding: 0;
-  font-size: var(--fs-1);
-  font-weight: 700;
-  color: var(--ink-2);
-}
-.td__terms label {
-  position: relative;
-  display: grid;
-  place-items: center;
-  min-height: 48px;
-  border-radius: var(--r-ctl);
-  background: var(--fill);
-  font-size: var(--fs-2);
-  cursor: pointer;
-}
-.td__terms label b {
-  font-weight: 700;
-}
-.td__terms label:hover {
-  background: #e4e4e9;
-}
-.td__terms .is-on,
-.td__terms .is-on:hover {
-  background: var(--accent);
-  color: var(--white);
-}
-.td__terms input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-.td__terms label:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.td__off {
-  padding: 10px 14px;
-  border-radius: var(--r-ctl);
-  background: var(--soft);
-  font-weight: 400;
-}
-.td__off:empty {
-  display: none;
-}
-.td__off b {
-  margin-right: 4px;
-  font-weight: 700;
-  color: var(--blue);
-}
-
 /* 첫 이용 안내 */
 .gd {
   position: fixed;
@@ -273,8 +210,49 @@
 .help:hover {
   background: rgba(0, 0, 0, 0.08);
 }
+/* 처음 화면으로 나가는 단추. 그림만으로는 모르고 지나쳐서 글자를 함께 둔다 */
+.help--start {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  padding: 0 14px 0 11px;
+  border-radius: 20px;
+  font-size: var(--fs-2);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.help--start .i {
+  color: var(--blue);
+}
+
+/* 메뉴가 위에 있으면서 좁은 폭에서는 내 정보를 그림만 남겨 자리를 낸다 */
+@media (min-width: 900px) and (max-width: 979px) {
+  .hd__side .who {
+    justify-content: center;
+    width: 40px;
+    padding: 0;
+  }
+  .hd__side .who span {
+    display: none;
+  }
+}
+@media (max-width: 339px) {
+  .hd__side .help--start {
+    padding: 0 8px;
+  }
+}
 
 @media (max-width: 719px) {
+  .hd__side .univ {
+    display: none;
+  }
+  .help--start {
+    padding: 0 12px;
+  }
+  .help--start .i {
+    display: none;
+  }
   .stu__edit {
     margin-left: auto;
   }

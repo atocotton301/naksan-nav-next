@@ -27,6 +27,8 @@ export const RULES: Rule[] = [
   { topic: "학점 이월", text: "직전 학기에 남긴 학점을 3학점까지 다음 학기에 추가. 성적우수 추가와 함께 쓸 수 없고 학사경고자와 조기졸업 대상자는 제외. 초과학기에는 소멸", url: "https://www.hansung.ac.kr/hansung/6226/subview.do", source: "학교 홈페이지 학점이월 안내" },
   { topic: "학사경고", text: "직전 학기 평점이 1.75 미만이면 15학점까지", ...GUIDE },
   { topic: "학사경고 예외", text: "평생지도교수 상담 뒤 「한성 점프업」을 이수하면 15학점 제한에서 제외", url: `${LAW}?SEQ=112&SEQ_HISTORY=1610`, source: "수강신청에 관한 세칙 제5조" },
+  { topic: "트랙 선택", text: "2학년에 올라갈 때 트랙 2개를 선택하고 1개 이상은 입학한 모집단위에서 선택. 상상력인재학부는 2개 모두 자유. 예술학부 전공과 학과는 입학할 때 제1트랙 확정", ...GUIDE },
+  { topic: "트랙 신청", text: "종합정보시스템의 신청서비스 「트랙신청」에서 5월과 11월에 신청", url: "https://www.hansung.ac.kr/bbs/hansung/2127/221936/artclView.do", source: "2026학년도 2학기 트랙선택 안내" },
   { topic: "계절학기", text: `여름과 겨울 각각 ${SEASON_MAX}학점까지. 학기 한도와 따로 계산`, url: `${LAW}?SEQ=105&SEQ_HISTORY=1611`, source: "계절학기제에 관한 세칙 제6조" },
   { topic: "졸업 등록", text: `${REGULAR}학기 이상 등록(편입생은 4학기). 요건을 일찍 채워도 조기졸업을 신청하지 않으면 ${REGULAR}학기까지 등록`, url: `${LAW}?SEQ=104&SEQ_HISTORY=1711`, source: "학사운영규정 제30조의2" },
   { topic: "조기졸업", text: `신입학한 학생이 7학기 안에 졸업요건을 채우고 전체 평점 4.0 이상, F와 Non-pass 없음(재수강한 F 포함), 계절학기 ${EARLY_SEASONS}회 이내`, url: "https://www.hansung.ac.kr/hansung/6236/subview.do", source: "학교 홈페이지 조기졸업 안내" },

@@ -62,8 +62,8 @@ const catalog = [...buildCatalog(student).courses, ...sharedTrack2Courses(studen
 const ids = new Map(catalog.map((c) => [c.id, c]));
 const terms = () => Array.from({ length: 8 }, emptyTerm);
 // 2024학번이 휴학 없이 다니면 2027-1은 4-1, 2027-2는 4-2다
-const reach = (plans: SemesterPlan[], id: string, current = 5, track2 = true) => {
-  const r = reachOf(planView({ student, byId: ids, plans, current }), 2024, track2, byId(id));
+const reach = (plans: SemesterPlan[], id: string, current = 5, tracks = 2) => {
+  const r = reachOf(planView({ student, byId: ids, plans, current }), 2024, tracks, byId(id));
   return r.why ?? r.reach;
 };
 same("일정이 드는 학기", ["1205", "1163", "1145", "2242", "2246", "2252", "1197", "2279"].map((id) => termOfEvent(byId(id)) - 4054), [-1, -1, 0, 0, 1, 0, -1, 1]);
@@ -79,8 +79,8 @@ season[6] = { ...emptyTerm(), season: { courseIds: [], free: 3 } };
 same("계절학기는 넣은 방학에만", [reach(season, "2241"), reach(season, "2243"), reach(season, "2276"), reach(terms(), "2241")], ["계절학기 계획", "계절학기 계획", "other", "other"]);
 same("겨울 계절학기의 종강은 앞 해 2학기 것이다", reach(terms().map((p, i) => (i === 7 ? { ...p, season: { courseIds: [], free: 3 } } : p)), "2279"), "계절학기 계획");
 same("졸업한 뒤의 일정은 내 일정이 아니다", [reach(withEarly(terms(), true), "2265"), reach(withEarly(terms(), true), "2230")], ["other", "all"]);
-same("제2트랙이 없으면 트랙선택을 알린다", [reach(terms(), "2233", 5, false), reach(terms(), "2233")], ["제2트랙 미선택", "other"]);
-same("입학하는 학기에는 1차 정정이 내 일정이 아니다", [reachOf(planView({ student, byId: ids, plans: terms(), current: 0, anchor: { year: 2027, term: 1 } }), 2027, true, byId("1204")).reach, reach(terms(), "1204")], ["other", "all"]);
+same("정하지 않은 트랙이 있으면 트랙선택을 알린다", [reach(terms(), "2233", 5, 0), reach(terms(), "2233", 5, 1), reach(terms(), "2233")], ["트랙 미정", "제2트랙 미선택", "other"]);
+same("입학하는 학기에는 1차 정정이 내 일정이 아니다", [reachOf(planView({ student, byId: ids, plans: terms(), current: 0, anchor: { year: 2027, term: 1 } }), 2027, 2, byId("1204")).reach, reach(terms(), "1204")], ["other", "all"]);
 same("그 학기의 신청 기간을 찾는다", [eventIn(events, { year: 2027, term: 1 }, /조기졸업/)?.id, eventIn(events, { year: 2027, term: 2 }, /휴·복학/)?.id, eventIn(events, { year: 2031, term: 1 }, /조기졸업/)], ["2226", "2246", undefined]);
 
 console.log("종합정보시스템");

@@ -89,6 +89,12 @@ export function RoadKey({ road, marks }: { road: Road; marks?: boolean }) {
   );
 }
 
+/** 이수체계도를 읽는 법. 그 로드맵에 있는 선만 말한다 */
+export const flowLead = (road: Road) => {
+  const [a, b] = [road.areas.some((x) => x.key === "t1"), road.areas.some((x) => x.key === "t2")];
+  return `입학부터 졸업까지 학기마다 듣는 과목입니다. ${a ? "파란 선은 제1트랙, " : ""}${b ? "보라 선은 제2트랙, " : ""}가운데 선은 교양과 일반선택입니다.`;
+};
+
 function lanesOf(road: Road): Lane[] {
   const n = road.stops.length;
   const area = (key: AreaKey) => road.areas.find((a) => a.key === key);

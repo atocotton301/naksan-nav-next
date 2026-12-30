@@ -457,9 +457,14 @@ function BarsSvg({ terms, width }: { terms: TermDatum[]; width: number }) {
  */
 export function SemesterBars({ terms, caption }: { terms: TermDatum[]; caption?: ReactNode }) {
   const [ref, width] = useWidth();
+  const ahead = terms.filter((t) => t.state === "plan");
   return (
     <figure className="chart">
       {caption && <figcaption>{caption}</figcaption>}
+      <p className="lead">
+        막대 하나가 한 학기이고 색은 과목 종류입니다. 점선은 한 학기에 신청할 수 있는 최대 학점입니다.
+        {ahead.some((t) => t.total > 0) ? " 옅은 막대는 앞으로 들을 계획입니다." : ahead.length > 0 ? " 빈 학기는 아직 과목을 담지 않은 학기입니다." : ""}
+      </p>
       <div ref={ref} className="chart__plot">
         {width > 0 && <BarsSvg terms={terms} width={width} />}
       </div>
@@ -557,9 +562,25 @@ function LineSvg({ terms, need, width }: { terms: TermDatum[]; need: number; wid
  */
 export function CumulativeLine({ terms, need, caption }: { terms: TermDatum[]; need: number; caption?: ReactNode }) {
   const [ref, width] = useWidth();
+  const last = terms[terms.length - 1];
+  const have = terms.reduce((acc, t) => (t.state === "plan" ? acc : t.cumulative), 0);
+  const total = last?.cumulative ?? 0;
   return (
     <figure className="chart">
       {caption && <figcaption>{caption}</figcaption>}
+      <p className="lead">
+        입학부터 이번 학기까지 모두 <b>{have}학점</b>입니다.{" "}
+        {total >= need ? (
+          <>
+            계획대로 들으면 {last!.label}에 <b>{total}학점</b>이 되어 졸업학점 {need}학점을 채웁니다.
+          </>
+        ) : (
+          <>
+            점선이 졸업학점 {need}학점이고 {total > have ? `계획까지 들어도 ` : ""}
+            <b>{need - total}학점</b>이 모자랍니다.
+          </>
+        )}
+      </p>
       <div ref={ref} className="chart__plot">
         {width > 0 && <LineSvg terms={terms} need={need} width={width} />}
       </div>

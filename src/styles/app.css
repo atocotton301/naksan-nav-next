@@ -691,6 +691,23 @@ svg {
   gap: 6px 10px;
   margin-left: auto;
 }
+/* 그림과 표의 뜻을 알리는 글. 제목 아래에 붙는다 */
+.lead {
+  max-width: 46em;
+  font-size: var(--fs-2);
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+.lead b {
+  font-weight: 700;
+  color: var(--ink);
+}
+.panel__hd + .lead {
+  margin: -10px 0 20px;
+}
+.chart .lead {
+  margin: 4px 0 10px;
+}
 .panel__body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
