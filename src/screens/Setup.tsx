@@ -1,4 +1,4 @@
-// 시작 화면. 학사 DB와 이어져 있지 않아서 학번과 트랙을 직접 고른다.
+// 시작 화면. 학사 DB와 이어져 있지 않아서 학번과 트랙을 직접 고른다. 성적 PDF가 있으면 학번, 다닌 학기, 트랙을 채워 두고 학생이 확인한다.
 // 놓는 순서: 첫머리(하는 일 한 문장, 예시 학생, 성곽 선 그림) → 학생 정보 입력 목록과 그 학번의 졸업요건 → 관심 분야 → 시작.
 // 이미 쓰고 있으면(#/start) 같은 화면이 고치기로 열린다. 담은 과목은 지우지 않는다. 예시 학생이면 새로 시작한다.
 // 예시 학생으로 둘러보면 자동 설계로 지난 학기를 채운 상태에서 시작한다. 관심 분야 고르기는 내 정보 화면도 같이 쓴다.
@@ -8,16 +8,20 @@ import { go } from "../App";
 import { INTEREST_GROUPS, MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
 import { buildCatalog, preferTerm, sharedTrack2Courses } from "../data/curriculum";
 import { entryOf, entryUnits, FREE_ENTRY, FREE_ENTRY_ID, FREE_ENTRY_SINCE, isDept, ONLY_TRACK2, track2Note } from "../data/entries";
-import { attendedOf, standingOf, type Attended } from "../lib/attended";
+import { attendedFrom, attendedOf, standingOf, type Attended } from "../lib/attended";
 import { autoPlan } from "../lib/autoPlan";
+import { sheetSlots, type GradeSheet } from "../lib/gradePdf";
 import { loadSolver } from "../lib/highsSolver";
 import { applyRequirementVersion, entryYearOf, REQ } from "../lib/requirements";
-import { calFrom, calIndex, REGULAR, trackOf, upcomingCalendar, useRoot, type SemesterPlan, type SetupInput } from "../state/store";
+import { guessTrack, type TrackGuess } from "../lib/sheetTracks";
+import { calFrom, calIndex, REGULAR, TRACK_GROUPS, trackOf, upcomingCalendar, useRoot, type SemesterPlan, type SetupInput } from "../state/store";
 import { AttendedPicker, stepName } from "../ui/AttendedPicker";
 import { Note, Panel, Seg } from "../ui/kit";
 import { MySpec } from "../ui/MySpec";
+import { SheetPick, takeSheet } from "../ui/SheetPick";
 import { TrackPicker } from "../ui/TrackPicker";
 import { CourseName } from "../ui/words";
+import { keepSheet } from "./PastImport";
 
 // 예시 학생은 지어낸 학번이다. 25학번이 휴학 없이 다니면 2027년 1학기가 3-1이다.
 const DEMO: SetupInput = {
@@ -126,6 +130,15 @@ type Field = "id" | "terms" | "track1" | "entry" | "track2" | "interests" | "dem
 /** 학번 셋째 자리로 짐작하는 입학 학부. 디자인대학(5)은 학부가 둘이라 짐작하지 않는다. 미리 골라 둘 뿐이고 학생이 고친다 */
 const UNIT_HINT: Record<string, string> = { 1: "인문", 3: "사회", 7: "IT", 9: "상상력" };
 
+/** 성적 PDF의 학과 칸이 트랙 이름이나 학부 이름과 똑같을 때만 그 트랙이나 학부를 고른다 */
+function readDept(dept: string | undefined, entryYear: number): { track?: string; entry?: string } {
+  const name = dept?.replace(/\s/g, "");
+  if (!name) return {};
+  const track = TRACK_GROUPS.flatMap((g) => g.refs.map((r) => r.track)).find((t) => t.name.replace(/\s/g, "") === name && t.name !== FREE_ENTRY && t.id !== ONLY_TRACK2);
+  if (track) return { track: track.id };
+  return { entry: entryUnits(entryYear).find((e) => e.name.replace(/\s/g, "") === name)?.id };
+}
+
 export function Setup() {
   const { app, setup } = useRoot();
   /** 고치는 중인 내 자료. 예시 학생은 고치지 않고 새로 시작한다 */
@@ -146,6 +159,9 @@ export function Setup() {
   const [entry, setEntry] = useState<string | null>(mine?.saved.entry ?? (mine?.saved.track1 ? "" : null));
   const [track2, setTrack2] = useState(mine?.saved.track2 ?? "");
   const [interests, setInterests] = useState<string[]>(mine?.saved.interests ?? []);
+  const [sheet, setSheet] = useState<GradeSheet | null>(null);
+  /** 성적 PDF의 과목으로 짐작한 두 트랙 */
+  const [guess, setGuess] = useState<[TrackGuess | null, TrackGuess | null]>([null, null]);
   const [error, setError] = useState<{ at: Field; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const clearError = (...at: Field[]) => error && at.includes(error.at) && setError(null);
@@ -181,6 +197,42 @@ export function Setup() {
     clearError("id", "terms");
   };
 
+  const readSheet = (got: GradeSheet) => {
+    const id = got.studentId ?? studentId;
+    const year = /^\d{7}$/.test(id) ? entryYearOf(id) : null;
+    setSheet(got);
+    setStudentId(id);
+    setError(null);
+    if (year === null || year > calFrom(now).year) return;
+    // 이미 쓰던 내 자료면 적어 둔 다닌 학기와 트랙을 앞세운다. PDF와 다르면 과목을 확인하는 화면에서 알린다
+    const same = mine?.saved.studentId === id;
+    const next = attendedFrom(year, sheetSlots(got), now, id.slice(0, 2) === studentId.slice(0, 2) ? attended.base : 0);
+    const old = (list: number[]) => list.filter((s) => s < now - 1).join();
+    if (!same || old(next.off) !== old(attended.off)) {
+      setAttended(next);
+      setTermsMoved(true);
+    }
+    setSure(true);
+    const refs = TRACK_GROUPS.flatMap((g) => g.refs);
+    const [one, two] = [guessTrack(got, 1, refs), guessTrack(got, 2, refs)];
+    setGuess([one, two]);
+    if (same && track1) return;
+    const from = readDept(got.dept, year);
+    const first = from.track ?? one?.ref.track.id ?? "";
+    setTrack1(first);
+    setTrack2(first && two && two.ref.track.id !== first ? two.ref.track.id : "");
+    setOpenMode(first ? false : null);
+    setEntry(from.entry ?? null);
+  };
+  // 다른 화면에서 고른 PDF를 넘겨받는다
+  useEffect(() => {
+    const got = takeSheet();
+    if (!got) return;
+    readSheet(got);
+    toForm();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   /** 잘못된 칸에 알림을 달고 그 칸으로 간다. 화면은 아래의 효과가 알림이 보이는 자리로 옮긴다 */
   const fail = (at: Exclude<Field, "demo" | "demo2">, text: string) => {
     setError({ at, text });
@@ -203,7 +255,8 @@ export function Setup() {
     const input = { studentId, track1: ref1 ? track1 : null, entry: entryNow, track2: (ref1 && track2) || null, interests };
     if (mine) mine.reopen({ ...input, attended: termsMoved ? standing.save : null });
     else if (standing.save) setup({ ...input, attended: standing.save });
-    go("home");
+    if (sheet) keepSheet(studentId, sheet, !!mine && mine.saved.studentId !== studentId);
+    go(sheet ? "import" : "home");
   };
 
   const demo = (at: "demo" | "demo2") => {
@@ -236,6 +289,12 @@ export function Setup() {
   const bad = (at: Field) => (error?.at === at ? ids.error : undefined);
   const demo1 = trackOf(DEMO.track1)?.track.name ?? DEMO.track1;
   const demo2 = trackOf(DEMO.track2)?.track.name ?? DEMO.track2;
+  const lastSlot = calFrom(now - 1);
+  /** 성적 PDF로 골라 둔 트랙의 근거 */
+  const why = (slot: 1 | 2, id: string) => {
+    const hit = sheet && guess[slot - 1];
+    return hit && hit.ref.track.id === id && <Note>성적 PDF의 제{slot}트랙 과목 {hit.of}개 가운데 {hit.hit}개가 이 트랙의 교육과정에 있습니다. 다르면 고칩니다.</Note>;
+  };
 
   return (
     <>
@@ -296,19 +355,34 @@ export function Setup() {
                   학번
                 </label>
                 <div className="su-v field">
-                  <input
-                    id={ids.id}
-                    className="su-id"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    maxLength={7}
-                    placeholder="예: 2571234"
-                    value={studentId}
-                    aria-invalid={error?.at === "id" || undefined}
-                    aria-describedby={bad("id")}
-                    onChange={(e) => typeId(e.target.value)}
-                  />
+                  <div className="su-line">
+                    <input
+                      id={ids.id}
+                      className="su-id"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      maxLength={7}
+                      placeholder="예: 2571234"
+                      value={studentId}
+                      aria-invalid={error?.at === "id" || undefined}
+                      aria-describedby={bad("id")}
+                      onChange={(e) => typeId(e.target.value)}
+                    />
+                    <SheetPick onRead={readSheet} onFail={() => setSheet(null)}>
+                      성적 PDF로 채우기
+                    </SheetPick>
+                  </div>
                   {alertAt("id")}
+                  {sheet ? (
+                    <p className="su-read" role="status">
+                      <b>
+                        성적 PDF에서 {sheet.terms.length}학기 {sheet.terms.reduce((acc, t) => acc + t.rows.length, 0)}과목을 읽었습니다.
+                      </b>{" "}
+                      {interests.length < MIN_INTERESTS ? "관심 분야를 고르고" : "아래를 확인하고"} 「{mine ? "저장" : "시작"}」을 누르면 과목을 확인하고 담습니다.
+                    </p>
+                  ) : (
+                    <Note>종합정보시스템에서 저장한 성적 PDF가 있으면 학번과 휴학, 트랙, 지난 과목까지 채웁니다. 파일은 이 기기 안에서만 읽습니다.</Note>
+                  )}
                 </div>
               </div>
 
@@ -341,6 +415,11 @@ export function Setup() {
                       >
                         휴학 없이 다녔습니다
                       </button>
+                    )}
+                    {sheet && entryYear * 2 < now && !sheetSlots(sheet).includes(now - 1) && !attended.off.includes(now - 1) && (
+                      <Note>
+                        성적 PDF에 {lastSlot.year}년 {lastSlot.term}학기가 없습니다. 휴학했으면 눌러서 뺍니다.
+                      </Note>
                     )}
                   </div>
                 </div>
@@ -406,6 +485,7 @@ export function Setup() {
                         }}
                       />
                       {alertAt("track1")}
+                      {why(1, track1)}
                       {asksFree && (
                         <>
                           <label className="check">
@@ -442,6 +522,8 @@ export function Setup() {
                       }}
                     />
                     {alertAt("track2")}
+                    {why(2, track2)}
+                    {!track2 && !!sheet?.terms.some((t) => t.rows.some((r) => r.slot === 2)) && <Note>성적 PDF에 제2트랙 과목이 있습니다. 제2트랙을 고르면 전공으로 셉니다.</Note>}
                     {dept && <Note>학과나 전공으로 입학했으면 제2트랙 없이 전공 78학점으로 졸업합니다. 제2트랙을 고르면 39학점씩 두 곳입니다.</Note>}
                   </div>
                 </div>

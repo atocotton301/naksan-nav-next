@@ -53,6 +53,21 @@
   outline: none;
 }
 
+/* 성적 PDF 고르기 */
+.pi-pdf {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-bottom: 22px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.pi-pdf p:not(.error) {
+  flex: 1 1 200px;
+  color: var(--ink-2);
+}
+
 /* 붙여 넣기 */
 .pi-form {
   display: grid;
