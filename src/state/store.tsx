@@ -156,6 +156,11 @@ export interface App {
   /** 계획은 그대로 두고 제2트랙만 바꾼다. 이전 제2트랙 과목은 인정되거나 일반선택으로 남는다 */
   changeTrack2: (trackId: string | null) => void;
   setInterests: (interests: string[]) => void;
+  /**
+   * 들은 과목을 학기에 한꺼번에 더한다 (지난 학기 붙여넣기). 이미 어느 학기에든 담긴 같은 이름의 과목은 건너뛴다.
+   * 들은 기록이라 학점 한도와 개설 학기는 따지지 않는다. 넣기 전 설계는 버전으로 남긴다. 더한 과목 수를 돌려준다
+   */
+  importCourses: (entries: { semester: number; courseIds: string[] }[]) => number;
   saveVersion: (name: string) => void;
   restoreVersion: (id: string) => void;
   deleteVersion: (id: string) => void;
@@ -368,6 +373,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
           };
         }),
       setInterests: (interests) => update((prev) => ({ ...prev, interests })),
+      importCourses: (entries) => {
+        const placed = new Set(plans.flatMap((p) => p.courseIds.map((id) => normName(byId.get(id)?.name ?? id))));
+        const adds = new Map<number, string[]>();
+        let count = 0;
+        for (const e of entries) {
+          if (e.semester < 0 || e.semester >= plans.length) continue;
+          for (const id of e.courseIds) {
+            const key = normName(byId.get(id)?.name ?? "");
+            if (!key || placed.has(key)) continue;
+            placed.add(key);
+            adds.set(e.semester, [...(adds.get(e.semester) ?? []), id]);
+            count += 1;
+          }
+        }
+        if (count)
+          update((prev) => ({
+            ...prev,
+            versions: [...prev.versions, version(prev, "과목 가져오기 전")],
+            plans: prev.plans.map((p, i) => (adds.has(i) ? { ...p, courseIds: [...p.courseIds, ...adds.get(i)!] } : p)),
+          }));
+        return count;
+      },
       saveVersion: (name) => update((prev) => ({ ...prev, versions: [...prev.versions, version(prev, name)] })),
       restoreVersion: (id) =>
         update((prev) => {

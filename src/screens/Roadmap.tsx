@@ -10,6 +10,7 @@ import { isMet, requirementVersion, type Progress, type RequirementStatus, type 
 import { MAX_EXTRA, REGULAR, useApp, type App } from "../state/store";
 import type { Category, Course } from "../types";
 import { Card, countsAs, CourseRow, Empty, graduationRows, Notice, ReqTable, SemBox, Stat } from "../ui/kit";
+import { PastHint } from "../ui/PastHint";
 
 const ORDER: Category[] = ["전공기초", "전공필수", "전공선택", "필수교양", "선택필수교양", "일반선택"];
 const rank = (category: Category) => ORDER.indexOf(category);
@@ -436,6 +437,7 @@ export function Roadmap() {
 
   return (
     <>
+      <PastHint at="plan" />
       <Card accent>
         <h2 className="rm-lead">
           {left > 0 ? (
@@ -550,6 +552,9 @@ export function Roadmap() {
           </li>
           <li>
             <b>자유 선택</b> : 과목을 정하지 않고 학점만 잡아 두는 줄이에요. 「고치기」를 켜면 늘리고 줄일 수 있어요.
+          </li>
+          <li>
+            <b>지난 학기</b> : 들은 과목은 성적 조회 표를 붙여 넣어 한 번에 담을 수 있어요. <a href="#/import">지난 학기 과목 담기</a>
           </li>
           <li>
             <b>이수구분</b> :{" "}

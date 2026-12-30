@@ -8,6 +8,7 @@ import { isMet, REQ, requirementVersion, type Progress, type RequirementStatus, 
 import { REGULAR, useApp } from "../state/store";
 import type { Category, Course, Student, TrackRef } from "../types";
 import { Card, CatTag, countsAs, Empty, graduationRows, InfoTable, Notice, ReqTable, Stat, Verdict } from "../ui/kit";
+import { PastHint } from "../ui/PastHint";
 
 /** 채울 과목은 이만큼까지만 보인다 */
 const MAX_FILL = 6;
@@ -187,6 +188,7 @@ export function Home() {
 
   return (
     <>
+      <PastHint at="home" />
       <div className="hm__intro">
         <Card accent>
           <div className="hm__lead">

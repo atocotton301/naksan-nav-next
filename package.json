@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --noEmit",
     "preview": "vite preview",
-    "check:autoplan": "esbuild scripts/autoplan-check.ts --bundle --platform=node --format=esm --external:highs --log-level=warning --outfile=node_modules/.cache/autoplan-check.mjs && node node_modules/.cache/autoplan-check.mjs"
+    "check:autoplan": "esbuild scripts/autoplan-check.ts --bundle --platform=node --format=esm --external:highs --log-level=warning --outfile=node_modules/.cache/autoplan-check.mjs && node node_modules/.cache/autoplan-check.mjs",
+    "check:paste": "esbuild scripts/paste-check.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/paste-check.mjs && node node_modules/.cache/paste-check.mjs"
   },
   "dependencies": {
     "highs": "^1.16.1",
