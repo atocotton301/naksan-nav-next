@@ -35,7 +35,18 @@ const DRAFT: Record<Scope, Omit<OwnDraft, "name">> = {
   gen: { category: "일반선택" },
 };
 
-export function Picker({ app, term, season, onClose }: { app: App; term: TermDatum; season: boolean; onClose: () => void }) {
+/** 자동 설계의 결과를 고칠 때의 담기 창. 아직 저장하지 않은 설계라 직접 입력과 한도 바꾸기는 두지 않는다 */
+export interface DesignPick {
+  /** 이 과목 대신 넣을 과목을 고른다. 고르면 창을 닫는다 */
+  instead?: Course;
+  /** 옮겨 담을 수 있는 학기. 설계하지 않은 학기의 과목은 어디에 담았는지만 보인다 */
+  movable: (semester: number) => boolean;
+}
+
+/** 과목이 드는 탭 */
+const scopeOf = (c: Course): Scope => (c.trackSlot === 1 ? "t1" : c.trackSlot === 2 ? "t2" : c.category === "일반선택" ? "gen" : "lib");
+
+export function Picker({ app, term, season, design, onClose }: { app: App; term: TermDatum; season: boolean; design?: DesignPick; onClose: () => void }) {
   const { saved, courses, byId, student } = app;
   const { index } = term;
   const narrow = useNarrow();
@@ -43,7 +54,7 @@ export function Picker({ app, term, season, onClose }: { app: App; term: TermDat
   const past = term.state === "done";
   const abroad = !season && term.away?.kind === "exchange";
   const [query, setQuery] = useState("");
-  const [scope, setScope] = useState<Scope>("all");
+  const [scope, setScope] = useState<Scope>(design?.instead ? scopeOf(design.instead) : "all");
   const [count, setCount] = useState(PAGE);
   const [alert, setAlert] = useState<string | null>(null);
   /** 직접 입력 양식을 열었으면 미리 채울 값 */
@@ -74,23 +85,38 @@ export function Picker({ app, term, season, onClose }: { app: App; term: TermDat
   }, []);
 
   // 아직 어느 학기에도 놓지 않은 과목 (이름 기준). 계절학기에 무엇이 열리는지는 자료가 없어서 모두 보인다
+  const instead = design?.instead;
   const offered = useMemo(() => {
+    // 대신 넣을 과목을 고를 때는 같은 이수구분과 분야의 과목이 먼저 온다
+    const first = (c: Course) => (!instead ? 0 : c.category !== instead.category || c.trackSlot !== instead.trackSlot ? 2 : c.group !== instead.group ? 1 : 0);
     const placed = new Set(saved.plans.flatMap(idsOf).map((id) => normName(byId.get(id)?.name ?? "")));
+    if (instead) placed.add(normName(instead.name));
     return courses
       .filter((c) => (past || c.open !== false) && (past || season || !c.term || c.term === term.term) && !placed.has(normName(c.name)))
-      .sort((a, b) => rank(a.category) - rank(b.category) || a.grade - b.grade || a.name.localeCompare(b.name, "ko"));
-  }, [courses, byId, saved.plans, past, season, term.term]);
+      .sort((a, b) => first(a) - first(b) || rank(a.category) - rank(b.category) || a.grade - b.grade || a.name.localeCompare(b.name, "ko"));
+  }, [courses, byId, saved.plans, past, season, term.term, instead]);
 
   const key = normName(query).toLowerCase();
   const found = offered.filter((c) => inScope(c, scope) && (!key || normName(c.name).toLowerCase().includes(key)));
   const shown = found.slice(0, count);
+  /** 찾는 이름의 과목을 이미 담았으면 어디에 담았는지 보인다. 다른 학기에 담은 과목은 다시 들은 학기로 옮길 수 있다 (재수강) */
+  const placed = !key
+    ? []
+    : saved.plans.flatMap((p, at) =>
+        idsOf(p).flatMap((id) => {
+          const c = byId.get(id);
+          if (!c || !inScope(c, scope) || !normName(c.name).toLowerCase().includes(key)) return [];
+          const inSeason = !p.courseIds.includes(id);
+          return [{ c, at, inSeason, here: at === index && inSeason === season, where: `${app.labelOf(at)}${inSeason ? " 계절학기" : ""}` }];
+        }),
+      );
 
   /** 이 창에 담은 학점과 담을 수 있는 학점의 끝 */
   const load = season ? (term.season?.credits ?? 0) : term.load;
   const max = season ? SEASON_MAX : app.limitOf(index);
   const left = Math.max(0, max - load);
   /** 신청 한도를 바꿀 수 있는 학기 */
-  const capped = !past && !season && !abroad;
+  const capped = !past && !season && !abroad && !design;
   const top = topCap(app, index);
   const note = capped ? capNote(app, index) : null;
 
@@ -105,10 +131,18 @@ export function Picker({ app, term, season, onClose }: { app: App; term: TermDat
         back?.(now);
       },
     });
+  const retake = ({ c, at, inSeason, where }: (typeof placed)[number]) => {
+    const why = app.retake(c.id, index, season);
+    setAlert(why);
+    if (why) return setLast(null);
+    setLast({ text: `${c.name} 옮김 (${where} → ${term.label}${season ? " 계절학기" : ""})`, undoName: `${c.name} 옮기기 취소`, undo: (now) => now.retake(c.id, at, inSeason, true) });
+    listBox.current?.focus();
+  };
   const add = (c: Course) => {
     const why = app.addCourse(index, c.id, season);
     setAlert(why);
     if (why) return setLast(null);
+    if (instead) return box.current?.close();
     didAdd(c.name);
     // 담은 줄은 목록에서 사라진다. 초점이 창 밖으로 나가지 않게 목록에 둔다.
     listBox.current?.focus();
@@ -142,8 +176,8 @@ export function Picker({ app, term, season, onClose }: { app: App; term: TermDat
     { value: "gen", label: "일반선택" },
   ];
   const name = season && term.season ? `${term.label} ${term.season.name}` : term.label;
-  const title = abroad ? `${name} 인정 과목 입력` : draft ? `${name} 직접 입력` : `${name} 과목 담기`;
-  const sub = abroad ? AWAY_LABEL.exchange : season ? "개설 과목은 학기마다 학교 공지로 확인합니다." : past ? "이수 학기" : `${term.calText}${draft ? "" : " 개설 과목"}`;
+  const title = instead ? `${instead.name} 대신 들을 과목` : abroad ? `${name} 인정 과목 입력` : draft ? `${name} 직접 입력` : `${name} 과목 담기`;
+  const sub = instead ? `${term.label} · ${countsAs(instead)} ${instead.credits}학점` : abroad ? AWAY_LABEL.exchange : season ? "개설 과목은 학기마다 학교 공지로 확인합니다." : past ? "이수 학기" : `${term.calText}${draft ? "" : " 개설 과목"}`;
 
   // 남은 학점을 넘어 담지 못하는 과목이 있으면 그 까닭을 목록 위에 한 번만 적는다 (줄마다 되풀이하지 않는다). 신청 한도라면 그 자리에서 늘릴 수 있다.
   const limited = found.some((c) => blockOf(app, index, c, season) === "한도 초과");
@@ -292,7 +326,7 @@ export function Picker({ app, term, season, onClose }: { app: App; term: TermDat
               <span>
                 과목 <b>{found.length}</b>개
               </span>
-              {!past && !season && (
+              {!past && !season && !design && (
                 <button type="button" className="btn btn--sm btn--quiet" onClick={openDraft}>
                   직접 입력
                 </button>
@@ -308,11 +342,53 @@ export function Picker({ app, term, season, onClose }: { app: App; term: TermDat
               )}
               {said}
             </div>
-            {shown.length === 0 ? (
+            {placed.length > 0 && (
+              <section className="rm-placed" aria-label="이미 담은 과목">
+                <h3>
+                  이미 담은 과목 <small>재수강하면 마지막에 들은 학기로 옮깁니다. 학점은 한 번만 셉니다.</small>
+                </h3>
+                <ul className="sem__list">
+                  {placed.map((x) => {
+                    const why = x.here ? null : blockOf(app, index, x.c, season);
+                    return (
+                      <CourseRow
+                        key={x.c.id}
+                        category={x.c.category}
+                        name={x.c.name}
+                        credits={x.c.credits}
+                        badges={<span className="badge">{x.here ? "이 학기에 담음" : `${x.where}에 담음`}</span>}
+                        sub={[countsAs(x.c), why === "한도 초과" ? `잔여 ${left}학점` : why === "미개설" ? `${x.c.term}학기에만 개설` : why].filter(Boolean).join(" · ")}
+                        actions={
+                          !x.here &&
+                          (!design || (design.movable(x.at) && !x.inSeason && !instead)) && (
+                            <button type="button" className="btn btn--sm btn--soft" aria-label={why ? `${x.c.name} 옮기기 불가, ${why}` : `${x.c.name} 이 학기로 옮기기`} disabled={why !== null} onClick={() => retake(x)}>
+                              옮겨 담기
+                            </button>
+                          )
+                        }
+                      />
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+            {shown.length === 0 && placed.length > 0 ? (
+              !design && (
+                <p className="rm-placed__own">
+                  <button type="button" className="btn btn--sm btn--quiet" onClick={openDraft}>
+                    다른 과목이면 직접 입력
+                  </button>
+                </p>
+              )
+            ) : shown.length === 0 ? (
               <Empty title={key ? "검색 결과 없음" : "과목 없음"}>
-                <Button variant="soft" size="sm" icon="edit" onClick={openDraft}>
-                  {key ? "이 이름으로 직접 입력" : "직접 입력"}
-                </Button>
+                {design ? (
+                  "목록에 없는 과목은 계획에 담은 뒤 학업계획에서 직접 입력합니다."
+                ) : (
+                  <Button variant="soft" size="sm" icon="edit" onClick={openDraft}>
+                    {key ? "이 이름으로 직접 입력" : "직접 입력"}
+                  </Button>
+                )}
               </Empty>
             ) : (
               <ul className="sem__list">

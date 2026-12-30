@@ -191,6 +191,8 @@ export interface App extends PlanView {
   removeCourse: (semester: number, courseId: string) => void;
   /** 과목을 다른 학기로 옮긴다. 옮기지 못하면 이유를 돌려준다 */
   moveCourse: (courseId: string, from: number, to: number) => string | null;
+  /** 이미 담은 과목을 다시 들은 학기로 옮긴다 (재수강). 계절학기에서도, 계절학기로도 옮긴다. back이면 옮긴 것을 되돌리는 것이라 한도와 개설 학기를 따지지 않는다 */
+  retake: (courseId: string, to: number, season?: boolean, back?: boolean) => string | null;
   setFree: (semester: number, credits: number, season?: boolean) => void;
   /** 그 학기의 신청 한도. null이면 기본 한도로 되돌린다 */
   setCap: (semester: number, cap: number | null) => void;
@@ -300,6 +302,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const { labelOf, calOf, capOf, limitOf, loadOf, mainOf, coursesOf, seasonOf, ownOf, settled } = view;
 
     const placedAt = (courseId: string) => plans.findIndex((p) => p.courseIds.includes(courseId));
+    /** 과목을 담은 학기와 그 뒤의 계절학기인지 */
+    const spotOf = (courseId: string) => {
+      const semester = plans.findIndex((p) => idsOf(p).includes(courseId));
+      return semester < 0 ? null : { semester, season: !plans[semester]!.courseIds.includes(courseId) };
+    };
     const seasonLoad = (semester: number) => sum(seasonOf(semester)) + (plans[semester]?.season?.free ?? 0);
     /** 그 학기에 이 과목을 놓을 수 있는지. 못 놓으면 이유 */
     const blocked = (semester: number, course: Course, ignore?: string, season?: boolean) => {
@@ -467,6 +474,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
             i === from ? { ...p, courseIds: p.courseIds.filter((id) => id !== courseId) } : i === to ? { ...p, courseIds: [...p.courseIds, courseId] } : p,
           ),
         }));
+        return null;
+      },
+      retake: (courseId, to, season, back) => {
+        const course = byId.get(courseId);
+        const spot = spotOf(courseId);
+        if (!course || !spot || !plans[to]) return "과목을 찾지 못했습니다.";
+        if (spot.semester === to && spot.season === !!season) return null;
+        const why = back ? null : blocked(to, course, courseId, season);
+        if (why) return why;
+        update((prev) => ({ ...prev, plans: prev.plans.map((p, i) => (i === to ? put(drop(p, courseId), courseId, season) : drop(p, courseId))) }));
         return null;
       },
       setFree: (semester, credits, season) =>
