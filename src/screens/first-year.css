@@ -1,0 +1,49 @@
+/* 1학년 설계. 후보 트랙 칸, 두 학기 칸. 판, 학기 칸, 과목 줄의 모양은 공용(app.css)이다 */
+.fy-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 16px 20px;
+  align-items: start;
+}
+.fy-picks .field small {
+  font-size: var(--fs-1);
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.fy-picks .tp {
+  min-height: 60px;
+}
+.fy-terms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+/* 배정 사유와 「다른 과목」이 한 줄 */
+.fy-swap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fy-swap > span {
+  min-width: 0;
+}
+.fy-swap .btn {
+  flex: none;
+  margin: -8px 0;
+  padding: 0 0 0 8px;
+}
+.fy-go {
+  display: flex;
+}
+
+@media screen and (max-width: 719px) {
+  .fy-picks,
+  .fy-terms {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fy-go .btn {
+    flex: 1;
+  }
+}

@@ -5,6 +5,7 @@ import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { myEvents, rangeText, toIcs, whenText, type CalEvent, type MyEvent } from "../lib/calendar";
 import { resetCalendar, syncCalendar, useCalendar } from "../lib/calendarStore";
 import { addDays, todayOf, weekday } from "../lib/days";
+import { tracksSettled } from "../lib/planView";
 import { SCHOOL, SYSTEMS } from "../lib/schoolLink";
 import { useApp, type App } from "../state/store";
 import { Icon } from "../ui/icons";
@@ -14,7 +15,7 @@ import { Button, Empty, Note, Panel, Seg } from "../ui/kit";
 export function useMyEvents(app: App): { list: MyEvent[]; today: string } {
   const { events } = useCalendar();
   const today = todayOf();
-  const list = useMemo(() => myEvents(app, app.student.entryYear, !!app.student.track2, events), [app, events]);
+  const list = useMemo(() => myEvents(app, app.student.entryYear, tracksSettled(app.student), events), [app, events]);
   return { list, today };
 }
 /** 아직 끝나지 않은 내 일정 */

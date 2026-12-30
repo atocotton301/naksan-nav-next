@@ -7,13 +7,14 @@ import { eventIn } from "../lib/calendar";
 import { useCalendar } from "../lib/calendarStore";
 import { requirementItems, TERM_STATE_LABEL, verdictCounts } from "../lib/chartData";
 import { planView, REGULAR, type PlanView } from "../lib/planView";
-import { AWAY_LABEL, cutByEarly, EARLY_AT, emptyTerm, idsOf, isAbroad, isFilled, isOwn, PLACE_MAX, REST_KINDS, REST_LABEL, REST_MAX, restParts, SEASON_MAX, seasonName, type Away, type AwayKind, type Rest, type RestKind, type SemesterPlan, withEarly } from "../lib/termPlan";
+import { AWAY_LABEL, cutByEarly, EARLY_AT, emptyTerm, idsOf, isAbroad, isFilled, isOwn, PLACE_MAX, REST_KINDS, REST_LABEL, REST_PICK, restParts, SEASON_MAX, seasonName, type Away, type AwayKind, type Rest, type RestKind, type SemesterPlan, withEarly } from "../lib/termPlan";
 import { REQ } from "../lib/requirements";
 import { isFreshman, type SchoolKept } from "../lib/schoolLink";
 import { AWAY_MAX, EARLY_SEASONS, RULES, scheduleIssues, seasonCount, type Issue } from "../lib/termRules";
 import { calFrom, calIndex, MAX_EXTRA, upcomingCalendar, type App } from "../state/store";
 import { TableView } from "../ui/charts";
 import { Icon, type IconName } from "../ui/icons";
+import { TermDialog } from "../ui/TermDialog";
 import { Note, Panel, Stat, useNarrow, usePrinting } from "../ui/kit";
 import { periodText } from "./Calendar";
 
@@ -130,8 +131,6 @@ interface Form {
   kind: Kind | null;
   at?: number;
   edit?: boolean;
-  /** 지난 휴학을 넣는 창이면 휴학 학기 수의 첫 값 */
-  past?: number;
 }
 type Said = { text: string; detail?: string; auto?: boolean; kept?: boolean };
 
@@ -142,6 +141,8 @@ export function Schedule({ app }: { app: App }) {
   const [form, setForm] = useState<Form | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
   const [pastOpen, setPastOpen] = useState(false);
+  /** 다닌 학기를 고치는 창 */
+  const [terms, setTerms] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const addBtn = useRef<HTMLButtonElement>(null);
   const flowId = useId();
@@ -258,14 +259,12 @@ export function Schedule({ app }: { app: App }) {
         <div className="ts-odd">
           <p>
             {gap > 0
-              ? `1-1이 ${calText(first)}로 계산됩니다. ${student.entryYear}년 1학기에 입학했다면 지난 휴학을 추가합니다.`
+              ? `1-1이 ${calText(first)}로 계산됩니다. ${student.entryYear}년 1학기부터 다녔다면 다닌 학기를 고칩니다.`
               : `1-1이 입학년도보다 앞선 ${calText(first)}로 계산됩니다. 휴학과 지금 학기를 확인하시기 바랍니다.`}
           </p>
-          {gap > 0 && (
-            <button type="button" className="btn btn--sm" onClick={(e) => open({ kind: "rest", past: Math.min(gap, REST_MAX) }, e.currentTarget)}>
-              지난 휴학 추가
-            </button>
-          )}
+          <button type="button" className="btn btn--sm" aria-haspopup="dialog" onClick={() => setTerms(true)}>
+            다닌 학기 고치기
+          </button>
         </div>
       )}
       {offNow >= 0 && <Note>{labelOf(offNow)}부터 엇학기입니다. 과목은 실제로 다니는 학기에 열리는 것만 담을 수 있습니다.</Note>}
@@ -291,6 +290,7 @@ export function Schedule({ app }: { app: App }) {
         </TableView>
       </div>
 
+      {terms && <TermDialog onClose={() => setTerms(false)} />}
       {form && (
         <Editor
           app={app}
@@ -491,7 +491,7 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
   });
   const [kind, setKind] = useState(form.kind);
   const [restKind, setRestKind] = useState<RestKind>(old.rest?.rest.kind ?? "leave");
-  const [n1, setN1] = useState(old.rest ? restParts(old.rest.rest)[0]!.n : (form.past ?? 1));
+  const [n1, setN1] = useState(old.rest ? restParts(old.rest.rest)[0]!.n : 1);
   // 복학하지 않고 이어서 쉬는 다른 휴학
   const [thenKind, setThenKind] = useState<RestKind | "">(old.rest?.rest.then?.kind ?? "");
   const [n2, setN2] = useState(old.rest?.rest.then?.n ?? 1);
@@ -499,7 +499,6 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
   const [spotKey, setSpotKey] = useState(() => {
     const at = Math.max(1, form.at ?? current + 1);
     if (!app.saved.anchor) return `n${at}`;
-    if (form.past) return `p${current}`;
     if (!form.edit) return at < current ? `p${at}` : `n${at}`;
     const start = calIndex(app.calOf(at)) - (old.rest?.rest.n ?? 0);
     return at > current || (at === current && start >= soon()) ? `n${at}` : `p${at}`;
@@ -732,7 +731,7 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
             ))}
             {field("rn", "쉬는 학기 수", (key) => (
               <select id={key} value={n1} onChange={(e) => setN1(Number(e.target.value))}>
-                {upTo(1, REST_MAX - (n - n1)).map((k) => (
+                {upTo(1, Math.max(n1, REST_PICK - (n - n1))).map((k) => (
                   <option key={k} value={k}>
                     {k}개 학기
                   </option>
@@ -746,7 +745,7 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
                   value={thenKind}
                   onChange={(e) => {
                     setThenKind(e.target.value as RestKind | "");
-                    setN1(Math.min(n1, REST_MAX - 1));
+                    if (n1 === REST_PICK) setN1(REST_PICK - 1);
                     setN2(1);
                   }}
                 >
@@ -762,7 +761,7 @@ function Editor({ app, form, onSaid, onClose }: { app: App; form: Form; onSaid: 
             {thenKind &&
               field("rn2", "이어서 쉬는 학기 수", (key) => (
                 <select id={key} value={n2} onChange={(e) => setN2(Number(e.target.value))}>
-                  {upTo(1, REST_MAX - n1).map((k) => (
+                  {upTo(1, Math.max(n2, REST_PICK - n1)).map((k) => (
                     <option key={k} value={k}>
                       {k}개 학기
                     </option>
