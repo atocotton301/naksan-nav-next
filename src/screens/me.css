@@ -40,6 +40,21 @@
   font-size: var(--fs-1);
   color: var(--ink-3);
 }
+.me-now {
+  align-self: center;
+}
+.me-choose {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 0 0 16px;
+  font-size: var(--fs-1);
+  color: var(--ink-2);
+}
+.me-choose p {
+  flex: 1 1 180px;
+}
 .me-form .su-v.me-tags {
   align-self: center;
   display: flex;

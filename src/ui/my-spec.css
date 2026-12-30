@@ -1,0 +1,77 @@
+/* 학번 하나의 졸업요건 (ui/MySpec.tsx). 이름은 ms-로 시작한다. 막대는 screens/basis.css의 것이다 */
+.ms {
+  --c-jp: var(--accent);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.ms__sum {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  color: var(--ink-2);
+}
+.ms__sum b {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+.ms__sum span {
+  margin-left: 8px;
+}
+.ms__rows {
+  width: 100%;
+  border-collapse: collapse;
+}
+.ms__rows tr + tr {
+  border-top: 1px solid var(--line);
+}
+.ms__rows th {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 9px 0;
+  font-weight: 700;
+  text-align: left;
+}
+.ms__rows th .dot {
+  flex: none;
+}
+.ms__rows td {
+  padding: 9px 0 9px 12px;
+  font-size: var(--fs-3);
+  font-weight: 800;
+  text-align: right;
+  vertical-align: top;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ms small {
+  display: block;
+  font-size: var(--fs-1);
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.ms__more {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--r-ctl);
+  background: var(--bg);
+}
+.ms__more div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+}
+.ms__more dt {
+  flex: none;
+  color: var(--ink-2);
+}
+.ms__more dd {
+  font-weight: 700;
+  text-align: right;
+}

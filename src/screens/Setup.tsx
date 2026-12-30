@@ -1,40 +1,40 @@
 // 시작 화면. 학사 DB와 이어져 있지 않아서 학번과 트랙을 직접 고른다.
-// 놓는 순서: 첫머리(하는 일 한 문장, 예시 학생, 성곽 선 그림) → 학생 정보 입력 목록과 적용 졸업요건 → 관심 분야 → 시작.
-// 예시 학생으로 둘러보면 자동 설계로 지난 학기를 채운 상태에서 시작한다.
-// 입력 목록의 고르기 부품(TermPair, InterestPicker)은 내 정보 화면도 같이 쓴다.
+// 놓는 순서: 첫머리(하는 일 한 문장, 예시 학생, 성곽 선 그림) → 학생 정보 입력 목록과 그 학번의 졸업요건 → 관심 분야 → 시작.
+// 이미 쓰고 있으면(#/start) 같은 화면이 고치기로 열린다. 담은 과목은 지우지 않는다. 예시 학생이면 새로 시작한다.
+// 예시 학생으로 둘러보면 자동 설계로 지난 학기를 채운 상태에서 시작한다. 관심 분야 고르기는 내 정보 화면도 같이 쓴다.
 import "./setup.css";
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { go } from "../App";
 import { INTEREST_GROUPS, MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
-import { buildCatalog, sharedTrack2Courses } from "../data/curriculum";
+import { buildCatalog, preferTerm, sharedTrack2Courses } from "../data/curriculum";
+import { entryOf, entryUnits, FREE_ENTRY, FREE_ENTRY_ID, FREE_ENTRY_SINCE, isDept, ONLY_TRACK2, track2Note } from "../data/entries";
+import { attendedOf, standingOf, type Attended } from "../lib/attended";
 import { autoPlan } from "../lib/autoPlan";
 import { loadSolver } from "../lib/highsSolver";
-import { STUDY_LABELS } from "../lib/terms";
-import { applyRequirementVersion, entryYearOf, REQ, requirementVersion } from "../lib/requirements";
-import { calFrom, calIndex, REGULAR, trackOf, upcomingCalendar, useRoot, type Calendar, type SemesterPlan, type SetupInput } from "../state/store";
-import { Note, Panel } from "../ui/kit";
+import { applyRequirementVersion, entryYearOf, REQ } from "../lib/requirements";
+import { calFrom, calIndex, REGULAR, trackOf, upcomingCalendar, useRoot, type SemesterPlan, type SetupInput } from "../state/store";
+import { AttendedPicker, stepName } from "../ui/AttendedPicker";
+import { Note, Panel, Seg } from "../ui/kit";
+import { MySpec } from "../ui/MySpec";
 import { TrackPicker } from "../ui/TrackPicker";
-import { SpecBars } from "./Basis";
+import { CourseName } from "../ui/words";
 
 // 예시 학생은 지어낸 학번이다. 25학번이 휴학 없이 다니면 2027년 1학기가 3-1이다.
 const DEMO: SetupInput = {
-  studentId: "2591234",
+  studentId: "2571234",
   track1: "빅데이터트랙",
   track2: "웹공학트랙",
   interests: ["인공지능", "데이터분석", "웹개발"],
-  current: 4,
-  anchor: { year: 2027, term: 1 },
+  attended: { current: 4, anchor: { year: 2027, term: 1 }, rests: {}, last: 4 },
 };
-
-/** 휴학 없이 다녔다면 그 달력 학기에 듣는 학기 (0 = 1-1) */
-const studyAt = (entryYear: number, cal: Calendar) => Math.max(0, Math.min(REGULAR - 1, calIndex(cal) - entryYear * 2));
 
 /** 예시 학생의 지난 학기와 이번 학기를 자동 설계로 채운다. 남은 학기는 비워 둔다. */
 async function demoPlans(input: SetupInput): Promise<SemesterPlan[]> {
   const track1 = trackOf(input.track1)!;
   const track2 = trackOf(input.track2);
   const entryYear = entryYearOf(input.studentId);
-  applyRequirementVersion(entryYear);
   const student = { track1, track2, entryYear };
+  applyRequirementVersion(student);
   const solver = await loadSolver();
   const result = autoPlan(
     {
@@ -46,58 +46,14 @@ async function demoPlans(input: SetupInput): Promise<SemesterPlan[]> {
       req: REQ,
       hasTrack2: !!track2,
       interests: input.interests,
+      prefer: preferTerm(student),
     },
     solver,
   );
-  return result.semesters.map((s) => (s.semester <= input.current ? { courseIds: s.courseIds, free: s.free } : { courseIds: [], free: 0 }));
+  return result.semesters.map((s) => (s.semester <= input.attended.current ? { courseIds: s.courseIds, free: s.free } : { courseIds: [], free: 0 }));
 }
-
-/** "3-1" → "3학년 1학기" */
-const studyName = (i: number) => {
-  const [year, term] = (STUDY_LABELS[i] ?? "").split("-");
-  return `${year}학년 ${term}학기`;
-};
 
 /* ───────── 고르기 부품 (내 정보 화면도 쓴다) ───────── */
-
-/** 지금 학기 고르기: 학년과 학기, 그 학기가 열리는 연도와 학기. cals는 고를 수 있는 달력 학기(calIndex)다 */
-export function TermPair({
-  current,
-  onCurrent,
-  cal,
-  cals,
-  onCal,
-}: {
-  current: number;
-  onCurrent: (semester: number) => void;
-  cal: number;
-  cals: number[];
-  onCal: (cal: Calendar) => void;
-}) {
-  /** 1학기 과정을 2학기에 다니거나 그 반대인 엇학기 */
-  const isOff = (index: number) => index % 2 !== current % 2;
-  return (
-    <div className="pair">
-      <select aria-label="지금 학년과 학기" value={current} onChange={(e) => onCurrent(Number(e.target.value))}>
-        {STUDY_LABELS.map((label, i) => (
-          <option key={label} value={i}>
-            {studyName(i)}
-          </option>
-        ))}
-      </select>
-      <select aria-label="지금 학기의 연도와 학기" value={cal} onChange={(e) => onCal(calFrom(Number(e.target.value)))}>
-        {cals.map((index) => {
-          const c = calFrom(index);
-          return (
-            <option key={index} value={index}>
-              {c.year}년 {c.term}학기{isOff(index) ? " (엇학기)" : ""}
-            </option>
-          );
-        })}
-      </select>
-    </div>
-  );
-}
 
 /**
  * 관심 분야 고르기. 누르면 onToggle이 불린다. 더 고를 수 없으면(MAX_INTERESTS개) 고르지 않은 것을 잠근다.
@@ -165,32 +121,68 @@ function Castle() {
 /* ───────── 쪽 ───────── */
 
 /** 알림이 붙는 자리. demo는 첫머리의 예시 학생 버튼, demo2는 맨 아래의 예시 학생 버튼이다 */
-type Field = "id" | "track1" | "track2" | "interests" | "demo" | "demo2";
+type Field = "id" | "terms" | "track1" | "entry" | "track2" | "interests" | "demo" | "demo2";
+
+/** 학번 셋째 자리로 짐작하는 입학 학부. 디자인대학(5)은 학부가 둘이라 짐작하지 않는다. 미리 골라 둘 뿐이고 학생이 고친다 */
+const UNIT_HINT: Record<string, string> = { 1: "인문", 3: "사회", 7: "IT", 9: "상상력" };
 
 export function Setup() {
-  const { setup } = useRoot();
+  const { app, setup } = useRoot();
+  /** 고치는 중인 내 자료. 예시 학생은 고치지 않고 새로 시작한다 */
+  const mine = app && !app.saved.demo ? app : null;
   const uid = useId();
-  const ids = { id: `${uid}-id`, term: `${uid}-term`, track1: `${uid}-t1`, track2: `${uid}-t2`, interests: `${uid}-in`, error: `${uid}-err` };
-  const [studentId, setStudentId] = useState("");
-  const [track1, setTrack1] = useState("");
-  const [track2, setTrack2] = useState("");
-  const [current, setCurrent] = useState(0);
-  // 지금 학기가 실제로 열리는 연도와 학기. 오늘 날짜로 미리 고른다.
-  const [anchor, setAnchor] = useState<Calendar>(upcomingCalendar);
-  const [around] = useState(() => calIndex(upcomingCalendar()));
-  // 지금 학기를 직접 고르기 전까지는 학번에 맞춰 미리 골라 둔다
-  const [picked, setPicked] = useState(false);
-  const [interests, setInterests] = useState<string[]>([]);
+  const ids = { id: `${uid}-id`, terms: `${uid}-terms`, track1: `${uid}-t1`, entry: `${uid}-en`, track2: `${uid}-t2`, interests: `${uid}-in`, error: `${uid}-err` };
+  /** 이번 학기. 오늘 날짜로 정한다 */
+  const [now] = useState(() => calIndex(upcomingCalendar()));
+  const [studentId, setStudentId] = useState(mine?.saved.studentId ?? "");
+  const [attended, setAttended] = useState<Attended>(() => (mine ? attendedOf(mine.student.entryYear, mine.plans, mine.calOf, mine.current, now) : { base: 0, off: [] }));
+  /** 다닌 학기를 고쳤는지. 고치지 않았으면 저장된 휴학과 지금 학기를 그대로 둔다 */
+  const [termsMoved, setTermsMoved] = useState(!mine);
+  /** 쉰 학기 없이 다녔다고 확인했는지 */
+  const [sure, setSure] = useState(!!mine);
+  const [track1, setTrack1] = useState(mine?.saved.track1 ?? "");
+  /** 트랙 미정으로 할지. 직접 고르기 전에는 1학년이면 미정이다 */
+  const [openMode, setOpenMode] = useState<boolean | null>(mine ? !mine.saved.track1 : null);
+  const [entry, setEntry] = useState<string | null>(mine?.saved.entry ?? (mine?.saved.track1 ? "" : null));
+  const [track2, setTrack2] = useState(mine?.saved.track2 ?? "");
+  const [interests, setInterests] = useState<string[]>(mine?.saved.interests ?? []);
   const [error, setError] = useState<{ at: Field; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const clearError = (...at: Field[]) => error && at.includes(error.at) && setError(null);
+
+  // 앞 두 자리가 올해보다 뒤면 잘못 넣은 학번이라 졸업요건을 고르지 않는다 (99학번을 2099년 입학으로 읽지 않게)
+  const entryYear = /^\d{2}/.test(studentId) && entryYearOf(studentId) <= calFrom(now).year ? entryYearOf(studentId) : null;
+  const standing = entryYear === null ? null : standingOf(entryYear, attended, now);
+  const units = entryUnits(entryYear ?? calFrom(now).year);
+  const undecided = openMode ?? (standing !== null && standing.step < 2 && !track1);
+  const unit = entry ?? UNIT_HINT[studentId[2] ?? ""] ?? "";
+  const ref1 = undecided ? undefined : trackOf(track1);
+  const ref2 = ref1 && trackOf(track2);
+  const dept = !!ref1 && isDept(ref1);
+  /** 트랙을 정한 학생에게 상상력인재학부로 입학했는지 묻는다. 25학번부터 필수교양 한 과목이 다르다 */
+  const asksFree = !!ref1 && entryYear !== null && entryYear >= FREE_ENTRY_SINCE && !!entryOf(FREE_ENTRY_ID, entryYear)?.refs.some((r) => r.track.id === ref1.track.id);
+  const fromFree = asksFree && unit === FREE_ENTRY_ID;
+  /** 저장할 입학 학부 */
+  const entryNow = undecided ? unit : fromFree ? FREE_ENTRY_ID : entry && (entry !== FREE_ENTRY_ID || (entryYear ?? 0) < FREE_ENTRY_SINCE) ? entry : undefined;
 
   const toggle = (tag: string) => {
     setInterests((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : prev.length >= MAX_INTERESTS ? prev : [...prev, tag]));
-    if (error?.at === "interests") setError(null);
+    clearError("interests");
+  };
+  const typeId = (value: string) => {
+    const id = value.replace(/\D/g, "");
+    // 입학년도가 바뀌면 쉰 학기를 다시 고른다
+    if (id.slice(0, 2) !== studentId.slice(0, 2)) {
+      setAttended({ base: 0, off: [] });
+      setTermsMoved(true);
+      setSure(false);
+    }
+    setStudentId(id);
+    clearError("id", "terms");
   };
 
   /** 잘못된 칸에 알림을 달고 그 칸으로 간다. 화면은 아래의 효과가 알림이 보이는 자리로 옮긴다 */
-  const fail = (at: "id" | "track1" | "track2" | "interests", text: string) => {
+  const fail = (at: Exclude<Field, "demo" | "demo2">, text: string) => {
     setError({ at, text });
     document.getElementById(ids[at])?.focus({ preventScroll: true });
   };
@@ -202,19 +194,26 @@ export function Setup() {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!/^\d{7}$/.test(studentId)) return fail("id", "학번 7자리를 숫자로 입력하시기 바랍니다.");
-    if (version === null) return fail("id", `학번 앞 두 자리(입학년도)가 ${anchor.year}년보다 뒤입니다.`);
-    if (!track1) return fail("track1", "제1트랙을 선택하시기 바랍니다.");
-    if (track1 === track2) return fail("track2", "제1트랙과 제2트랙은 서로 달라야 합니다.");
+    if (entryYear === null || !standing) return fail("id", `학번 앞 두 자리(입학년도)가 ${calFrom(now).year}년보다 뒤입니다.`);
+    if (termsMoved && (!standing.save || (standing.step >= REGULAR && !sure))) return fail("terms", `휴학 없이 세면 ${standing.step + 1}학기째입니다. 휴학한 학기를 눌러 빼시기 바랍니다.`);
+    if (undecided ? !units.some((u) => u.id === unit) : !ref1) return undecided ? fail("entry", "입학한 학부를 선택하시기 바랍니다.") : fail("track1", "제1트랙을 선택하시기 바랍니다.");
+    if (ref1 && track1 === track2) return fail("track2", "제1트랙과 제2트랙은 서로 달라야 합니다.");
     if (interests.length < MIN_INTERESTS) return fail("interests", `관심 분야를 ${MIN_INTERESTS}개 이상 선택하시기 바랍니다.`);
     setError(null);
-    setup({ studentId, track1, track2: track2 || null, interests, current, anchor });
+    const input = { studentId, track1: ref1 ? track1 : null, entry: entryNow, track2: (ref1 && track2) || null, interests };
+    if (mine) mine.reopen({ ...input, attended: termsMoved ? standing.save : null });
+    else if (standing.save) setup({ ...input, attended: standing.save });
+    go("home");
   };
 
   const demo = (at: "demo" | "demo2") => {
     setBusy(true);
     setError(null);
     demoPlans(DEMO)
-      .then((plans) => setup(DEMO, plans, true))
+      .then((plans) => {
+        setup(DEMO, plans, true);
+        go("home");
+      })
       .catch(() => {
         setBusy(false);
         setError({ at, text: "예시 자료를 만들지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도하시기 바랍니다." });
@@ -228,30 +227,13 @@ export function Setup() {
   };
   const demoText = busy ? "예시 자료 준비 중" : "예시 학생으로 둘러보기";
 
-  /** 학번으로 읽은 입학년도. 앞 두 자리가 지금 학기의 연도보다 뒤면 잘못 넣은 학번이라 졸업요건을 고르지 않는다 (99학번을 2099년 입학으로 읽지 않게) */
-  const entryOf = (id: string, cal: Calendar) => (/^\d{2}/.test(id) && entryYearOf(id) <= cal.year ? entryYearOf(id) : null);
-  const entryYear = entryOf(studentId, anchor);
-  const version = entryYear === null ? null : requirementVersion(entryYear);
-  const typeId = (value: string) => {
-    const id = value.replace(/\D/g, "");
-    setStudentId(id);
-    if (error?.at === "id") setError(null);
-    const year = entryOf(id, anchor);
-    if (!picked && year !== null) setCurrent(studyAt(year, anchor));
-  };
-  const pickAnchor = (cal: Calendar) => {
-    setAnchor(cal);
-    if (error?.at === "id") setError(null);
-    const year = entryOf(studentId, cal);
-    if (!picked && year !== null) setCurrent(studyAt(year, cal));
-  };
-
   const alertAt = (at: Field) =>
     error?.at === at && (
       <p className="error" role="alert" id={ids.error}>
         {error.text}
       </p>
     );
+  const bad = (at: Field) => (error?.at === at ? ids.error : undefined);
   const demo1 = trackOf(DEMO.track1)?.track.name ?? DEMO.track1;
   const demo2 = trackOf(DEMO.track2)?.track.name ?? DEMO.track2;
 
@@ -272,32 +254,41 @@ export function Setup() {
             <li>트랙 비교</li>
           </ul>
           <div className="su-hero__btns">
-            <button type="button" className="btn btn--pri btn--lg" onClick={() => demo("demo")} disabled={busy}>
-              {demoText}
-            </button>
+            {app ? (
+              <a className="btn btn--pri btn--lg" href="#/home">
+                {mine ? "내 자료로 계속" : "예시 계속 보기"}
+              </a>
+            ) : (
+              <button type="button" className="btn btn--pri btn--lg" onClick={() => demo("demo")} disabled={busy}>
+                {demoText}
+              </button>
+            )}
             <button type="button" className="btn btn--soft btn--lg" onClick={toForm} disabled={busy}>
-              학번으로 시작하기
+              {mine ? "학번과 트랙 고치기" : "학번으로 시작하기"}
             </button>
           </div>
           {alertAt("demo")}
-          <p className="su-hero__note">
-            <b>
-              <span>
-                예시 학생 {DEMO.studentId.slice(0, 2)}학번 · {demo1} · {demo2}
-              </span>
-              <span>
-                {studyName(DEMO.current)}
-                {DEMO.anchor ? ` (${DEMO.anchor.year}년 ${DEMO.anchor.term}학기)` : ""}
-              </span>
-            </b>
-            ※ 지난 학기 과목은 자동 설계로 채운 예시입니다.
-          </p>
+          {mine ? (
+            <p className="su-hero__note">아래에서 고치고 저장해도 담은 과목은 남습니다. 고치기 전 설계도 따로 보관합니다.</p>
+          ) : (
+            <p className="su-hero__note">
+              <b>
+                <span>
+                  예시 학생 {DEMO.studentId.slice(0, 2)}학번 · {demo1} · {demo2}
+                </span>
+                <span>
+                  {stepName(DEMO.attended.current)} ({DEMO.attended.anchor.year}년 {DEMO.attended.anchor.term}학기)
+                </span>
+              </b>
+              ※ 지난 학기 과목은 자동 설계로 채운 예시입니다.
+            </p>
+          )}
         </div>
         <Castle />
       </section>
 
       <form className="su-body" onSubmit={submit} noValidate>
-        <div className="cols cols--7-5">
+        <div className="cols cols--7-5 su-cols">
           <Panel title="학생 정보">
             <div className="su-form">
               <div className="su-row">
@@ -305,98 +296,165 @@ export function Setup() {
                   학번
                 </label>
                 <div className="su-v field">
-                  <div className="su-line">
-                    <input
-                      id={ids.id}
-                      className="su-id"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      maxLength={7}
-                      placeholder="예: 2591234"
-                      value={studentId}
-                      aria-invalid={error?.at === "id" || undefined}
-                      aria-describedby={error?.at === "id" ? ids.error : undefined}
-                      onChange={(e) => typeId(e.target.value)}
-                    />
-                    {version && (
-                      <span className="su-fact">
-                        <b>{version}</b> 졸업요건 적용
-                      </span>
-                    )}
-                  </div>
+                  <input
+                    id={ids.id}
+                    className="su-id"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={7}
+                    placeholder="예: 2571234"
+                    value={studentId}
+                    aria-invalid={error?.at === "id" || undefined}
+                    aria-describedby={bad("id")}
+                    onChange={(e) => typeId(e.target.value)}
+                  />
                   {alertAt("id")}
                 </div>
               </div>
 
-              <div className="su-row">
-                <span className="su-k" id={ids.term}>
-                  지금 학기
-                </span>
-                <div className="su-v field" role="group" aria-labelledby={ids.term}>
-                  <TermPair
-                    current={current}
-                    onCurrent={(i) => {
-                      setPicked(true);
-                      setCurrent(i);
-                    }}
-                    cal={calIndex(anchor)}
-                    cals={[-2, -1, 0, 1, 2].map((d) => around + d)}
-                    onCal={pickAnchor}
-                  />
-                  <Note>{entryYear !== null && !picked ? "학번과 오늘 날짜로 선택했습니다. 휴학한 경우 수정하시기 바랍니다." : "지금 학기보다 앞 학기는 이수한 학기로 계산합니다."}</Note>
+              {entryYear !== null && (
+                <div className="su-row">
+                  <span className="su-k">다닌 학기</span>
+                  <div className="su-v field">
+                    {alertAt("terms")}
+                    <AttendedPicker
+                      id={ids.terms}
+                      entryYear={entryYear}
+                      now={now}
+                      value={attended}
+                      describedBy={bad("terms")}
+                      onChange={(next) => {
+                        setAttended(next);
+                        setTermsMoved(true);
+                        setSure(true);
+                        clearError("terms");
+                      }}
+                    />
+                    {standing && standing.step >= REGULAR && standing.save && !sure && (
+                      <button
+                        type="button"
+                        className="btn btn--sm su-sure"
+                        onClick={() => {
+                          setSure(true);
+                          clearError("terms");
+                        }}
+                      >
+                        휴학 없이 다녔습니다
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="su-row">
-                <label className="su-k" htmlFor={ids.track1}>
+                <span className="su-k">
                   제1트랙
                   <small>입학한 학과 · 트랙</small>
-                </label>
+                </span>
                 <div className="su-v field">
-                  <TrackPicker
-                    id={ids.track1}
-                    title="제1트랙"
-                    value={track1}
-                    empty="단과대학과 트랙 선택"
-                    required
-                    invalid={error?.at === "track1"}
-                    describedBy={error?.at === "track1" ? ids.error : undefined}
+                  <Seg
+                    label="제1트랙을 정했는지"
+                    value={undecided}
+                    options={[
+                      { value: false, label: "정했음" },
+                      { value: true, label: "아직 미정" },
+                    ]}
                     onChange={(v) => {
-                      setTrack1(v);
-                      if (error?.at === "track1" || error?.at === "track2") setError(null);
+                      setOpenMode(v);
+                      clearError("track1", "entry", "track2");
                     }}
                   />
-                  {alertAt("track1")}
+                  {undecided ? (
+                    <>
+                      <select
+                        id={ids.entry}
+                        aria-label="입학한 학부"
+                        value={unit}
+                        aria-invalid={error?.at === "entry" || undefined}
+                        aria-describedby={bad("entry")}
+                        onChange={(e) => {
+                          setEntry(e.target.value);
+                          clearError("entry");
+                        }}
+                      >
+                        <option value="">입학한 학부 선택</option>
+                        {units.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name}
+                            {u.note ? ` (${u.note})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                      {alertAt("entry")}
+                      <Note>트랙은 2학년에 올라갈 때 고릅니다. 1학년 2학기 11월에 신청합니다. 학과나 예술학부 전공으로 입학했으면 「정했음」에서 고릅니다.</Note>
+                    </>
+                  ) : (
+                    <>
+                      <TrackPicker
+                        id={ids.track1}
+                        title="제1트랙"
+                        value={track1}
+                        empty="단과대학과 트랙 선택"
+                        required
+                        blocked={(t) => (t === ONLY_TRACK2 ? "제2트랙으로만 선택" : t === FREE_ENTRY ? "「아직 미정」에서 선택" : null)}
+                        invalid={error?.at === "track1"}
+                        describedBy={bad("track1")}
+                        onChange={(v) => {
+                          setTrack1(v);
+                          setOpenMode(false);
+                          clearError("track1", "track2");
+                        }}
+                      />
+                      {alertAt("track1")}
+                      {asksFree && (
+                        <>
+                          <label className="check">
+                            <input type="checkbox" checked={fromFree} onChange={(e) => setEntry(e.target.checked ? FREE_ENTRY_ID : "")} />
+                            {FREE_ENTRY}(자율전공)로 입학
+                          </label>
+                          {fromFree && <Note>필수교양에서 한성 이마기난스 대신 AI+X 전공탐색을 듣습니다.</Note>}
+                        </>
+                      )}
+                    </>
+                  )}
                 </div>
               </div>
 
-              <div className="su-row">
-                <label className="su-k" htmlFor={ids.track2}>
-                  제2트랙
-                  <small>없으면 비워 둠</small>
-                </label>
-                <div className="su-v field">
-                  <TrackPicker
-                    id={ids.track2}
-                    title="제2트랙"
-                    value={track2}
-                    empty="아직 없음"
-                    blocked={(t) => (t === track1 ? "제1트랙으로 선택함" : null)}
-                    invalid={error?.at === "track2"}
-                    describedBy={error?.at === "track2" ? ids.error : undefined}
-                    onChange={(v) => {
-                      setTrack2(v);
-                      if (error?.at === "track2") setError(null);
-                    }}
-                  />
-                  {alertAt("track2")}
+              {!undecided && (
+                <div className="su-row">
+                  <label className="su-k" htmlFor={ids.track2}>
+                    제2트랙
+                    <small>{dept ? "없어도 졸업" : "미정이면 비워 둠"}</small>
+                  </label>
+                  <div className="su-v field">
+                    <TrackPicker
+                      id={ids.track2}
+                      title="제2트랙"
+                      value={track2}
+                      empty={dept ? "없음 (심화전공)" : "아직 없음"}
+                      blocked={(t) => (t === track1 ? "제1트랙으로 선택함" : t === FREE_ENTRY ? "트랙이 아님" : null)}
+                      note={(t) => track2Note(trackOf(t), trackOf(track1), entryYear)}
+                      invalid={error?.at === "track2"}
+                      describedBy={bad("track2")}
+                      onChange={(v) => {
+                        setTrack2(v);
+                        clearError("track2");
+                      }}
+                    />
+                    {alertAt("track2")}
+                    {dept && <Note>학과나 전공으로 입학했으면 제2트랙 없이 전공 78학점으로 졸업합니다. 제2트랙을 고르면 39학점씩 두 곳입니다.</Note>}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </Panel>
 
-          <Panel level="sub" title="적용 졸업요건">
-            <SpecBars mine={version} table="fold" compact />
+          <Panel level="sub" title="적용 졸업요건" meta={entryYear !== null && ref1 ? <CourseName name={ref1.track.name} /> : undefined}>
+            {entryYear === null ? (
+              <p className="su-wait">학번을 적으면 그 학번의 졸업요건을 보입니다.</p>
+            ) : (
+              <MySpec student={{ entryYear, track1: ref1, track2: ref2, entry: entryOf(entryNow, entryYear) }} />
+            )}
           </Panel>
         </div>
 
@@ -408,13 +466,20 @@ export function Setup() {
         </Panel>
 
         {alertAt("demo2")}
+        {app && !mine && <p className="su-swap">시작하면 예시 자료를 지우고 새로 시작합니다.</p>}
         <div className="su-go">
           <button type="submit" className="btn btn--pri btn--lg" disabled={busy}>
-            시작
+            {mine ? "저장" : "시작"}
           </button>
-          <button type="button" className="btn btn--lg" onClick={() => demo("demo2")} disabled={busy}>
-            {demoText}
-          </button>
+          {app ? (
+            <a className="btn btn--lg" href="#/home">
+              취소
+            </a>
+          ) : (
+            <button type="button" className="btn btn--lg" onClick={() => demo("demo2")} disabled={busy}>
+              {demoText}
+            </button>
+          )}
         </div>
       </form>
     </>

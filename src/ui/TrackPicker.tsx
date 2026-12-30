@@ -219,7 +219,7 @@ function PickDialog({
                   {u.refs.map(({ track }) => {
                     const why = blocked?.(track.id);
                     // 개편이나 모집 중지를 앞둔 트랙은 고르기 전에 알린다
-                    const small = why || note?.(track.id) || track.note;
+                    const small = why || [note?.(track.id), track.note].filter(Boolean).join(" · ");
                     return (
                       <button key={track.id} type="button" className="tp-opt" aria-pressed={track.id === value} disabled={!!why} onClick={() => pick(track.id)}>
                         <span>

@@ -1,25 +1,29 @@
 // 내 정보. 학사 DB가 없어서 학생이 직접 고친다.
-// 놓는 순서: 학생 정보 목록(지금 학기, 제2트랙, 관심 분야 고치기) → 저장한 설계(저장, 목록, 되돌리기, 지우기) → 일반선택으로 남은 과목 → 자료 지우기.
+// 놓는 순서: 학생 정보 목록(학번과 제1트랙은 시작 화면에서, 다닌 학기와 제2트랙, 관심 분야는 여기서 고친다) → 저장한 설계(저장, 목록, 되돌리기, 지우기) → 일반선택으로 남은 과목 → 자료 지우기.
 // 넓은 화면에서는 왼쪽 열에 학생 정보가, 오른쪽 열에 나머지가 온다. 입력 목록(.su-form)과 고르기 부품은 시작 화면(Setup.tsx)의 것을 같이 쓴다.
 import "./me.css";
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { go } from "../App";
 import { buildCatalog, sharedTrack2Courses } from "../data/curriculum";
+import { entryOf, FREE_ENTRY, track2Note } from "../data/entries";
 import { MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
-import { requirementVersion } from "../lib/requirements";
+import { entryYearOf, REQ, requirementVersion } from "../lib/requirements";
+import { attendedOf } from "../lib/attended";
 import { resetCalendar } from "../lib/calendarStore";
 import { clearFolio, useFolio } from "../lib/folio";
 import { clearReceived } from "../lib/share";
 import { clearTalk, dropTalk } from "../lib/talk";
 import { idsOf, looseOf } from "../lib/termPlan";
-import { calIndex, REGULAR, trackOf, useApp, useRoot, type Saved, type Version } from "../state/store";
+import { calIndex, REGULAR, trackOf, upcomingCalendar, useApp, useRoot, type Saved, type Version } from "../state/store";
 import { Swatch, TableView } from "../ui/charts";
 import { Icon } from "../ui/icons";
 import { Button, CatTag, Empty, Note, Panel } from "../ui/kit";
+import { stepName } from "../ui/AttendedPicker";
+import { TermDialog } from "../ui/TermDialog";
 import { TrackPicker } from "../ui/TrackPicker";
 import { dropPaste } from "./PastImport";
 import { SchoolBox } from "./school-box";
-import { InterestPicker, TermPair } from "./Setup";
+import { InterestPicker } from "./Setup";
 
 type Design = Version["data"];
 
@@ -29,7 +33,8 @@ interface Row {
   name: string;
   /** 저장한 때. 지금 설계는 없다 */
   time?: string;
-  track2: string;
+  /** 제2트랙 이름. 제1트랙을 정하기 전의 설계면 null */
+  track2: string | null;
   /** 학기별 학점 (0번이 1학년 1학기) */
   credits: number[];
   total: number;
@@ -75,7 +80,7 @@ export function Me() {
   const { saved, student } = app;
   const folio = useFolio();
   const uid = useId();
-  const ids = { track2: `${uid}-t2`, term: `${uid}-term`, tags: `${uid}-tags`, name: `${uid}-name` };
+  const ids = { track2: `${uid}-t2`, tags: `${uid}-tags`, name: `${uid}-name` };
   const [pick, setPick] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [asking, setAsking] = useState(false);
@@ -85,10 +90,14 @@ export function Me() {
   /** 지우기를 한 번 누른 설계. 한 번 더 눌러야 지워진다 */
   const [dropping, setDropping] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  /** 다닌 학기를 고치는 창 */
+  const [terms1, setTerms1] = useState(false);
   const [tagSaid, setTagSaid] = useState<string | null>(null);
 
   const current2 = saved.track2 ?? "";
-  const nowCal = calIndex(app.calOf(saved.current));
+  const nowCal = app.calOf(saved.current);
+  // 다닌 학기 창과 같은 셈이다. 4-2 뒤에 쉰 학기까지 들어 있다
+  const rested = attendedOf(student.entryYear, saved.plans, app.calOf, saved.current, calIndex(upcomingCalendar())).off.length;
   const pending = pick !== null && pick !== current2;
   const nameOf = (trackId: string | null) => (trackId ? (trackOf(trackId)?.track.name ?? trackId) : "없음");
   const cap = app.capOf(saved.current);
@@ -106,35 +115,37 @@ export function Me() {
   // 지금 설계와 저장한 설계의 학기별 학점. 저장한 설계는 그 설계의 제2트랙 과목 목록에서 학점을 찾는다 (되돌렸을 때 스토어가 세는 값과 같다).
   const rows = useMemo<Row[]>(() => {
     const tables = new Map<string, Map<string, number>>();
-    const tableOf = (track2: string | null) => {
-      const key = track2 ?? "";
+    const tableOf = ({ studentId, track1, track2, entry }: Design) => {
+      const key = `${studentId} ${track1} ${track2} ${entry}`;
       let table = tables.get(key);
       if (!table) {
-        const who = { track1: student.track1, track2: trackOf(track2), entryYear: student.entryYear };
+        // 학번마다 교양 과목의 목록이 달라서 그 설계의 학번으로 찾는다
+        const entryYear = studentId ? entryYearOf(studentId) : student.entryYear;
+        const who = { track1: trackOf(track1), track2: trackOf(track2), entry: entryOf(entry, entryYear), entryYear };
         table = new Map([...buildCatalog(who).courses, ...sharedTrack2Courses(who)].map((c) => [c.id, c.credits]));
         tables.set(key, table);
       }
       return table;
     };
     const semesters = (data: Design): number[] => {
-      const table = tableOf(data.track2);
+      const table = tableOf(data);
       const extra = new Map(data.extraCourses.map((c) => [c.id, c.credits]));
       const of = (id: string) => table.get(id) ?? extra.get(id) ?? 0;
       return data.plans.map((p) => looseOf(p) + idsOf(p).reduce((acc, id) => acc + of(id), 0));
     };
     const sum = (list: number[]) => list.reduce((acc, c) => acc + c, 0);
     const nowCredits = saved.plans.map((_, i) => app.creditsOf(i));
-    const list: Row[] = [{ id: "now", name: "지금 설계", track2: nameOf(saved.track2), credits: nowCredits, total: sum(nowCredits) }];
+    const list: Row[] = [{ id: "now", name: "지금 설계", track2: saved.track1 ? nameOf(saved.track2) : null, credits: nowCredits, total: sum(nowCredits) }];
     for (const v of [...saved.versions].reverse()) {
       const credits = semesters(v.data);
       const tail = ` (${v.savedAt})`;
-      list.push({ id: v.id, name: v.name.endsWith(tail) ? v.name.slice(0, -tail.length) : v.name, time: v.savedAt, track2: nameOf(v.data.track2), credits, total: sum(credits), version: v });
+      list.push({ id: v.id, name: v.name.endsWith(tail) ? v.name.slice(0, -tail.length) : v.name, time: v.savedAt, track2: v.data.track1 ? nameOf(v.data.track2) : null, credits, total: sum(credits), version: v });
     }
     // 막대의 칸 수를 줄마다 맞춘다
     const n = Math.max(REGULAR, ...list.map((r) => r.credits.length));
     return list.map((r) => ({ ...r, credits: Array.from({ length: n }, (_, i) => r.credits[i] ?? 0) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [saved.versions, saved.plans, saved.track2, app.byId, student.track1, student.entryYear]);
+  }, [saved.versions, saved.plans, saved.track1, saved.track2, app.byId, student.entryYear]);
   // 학기 이름. 초과학기는 좁은 칸에 들어가는 이름을 같이 둔다
   const terms = rows[0]!.credits.map((_, i) => {
     const name = app.labelOf(i);
@@ -161,7 +172,16 @@ export function Me() {
 
   return (
     <div className="me-cols">
-      <Panel title="학생 정보" className="me-info">
+      <Panel
+        title="학생 정보"
+        className="me-info"
+        aside={
+          <Button size="sm" icon="edit" href="#/start">
+            학번 · 트랙 고치기
+          </Button>
+        }
+      >
+        {terms1 && <TermDialog onClose={() => setTerms1(false)} />}
         <div className="su-form me-form">
           <div className="su-row su-row--say">
             <span className="su-k">학번</span>
@@ -174,16 +194,34 @@ export function Me() {
           <div className="su-row su-row--say">
             <span className="su-k">제1트랙</span>
             <div className="su-v">
-              {student.track1.track.name}
-              <small>
-                {student.track1.college} · {student.track1.unit}
-              </small>
+              {student.track1 ? (
+                <>
+                  {student.track1.track.name}
+                  <small>
+                    {student.track1.college} · {student.track1.unit}
+                  </small>
+                </>
+              ) : (
+                <>
+                  미정
+                  <small>{student.entry?.name} 입학</small>
+                </>
+              )}
             </div>
           </div>
+          {!student.track1 && (
+            <div className="me-choose">
+              <Button variant="soft" icon="compare" href="#/compare">
+                트랙 고르기
+              </Button>
+              <p>트랙을 정하면 담아 둔 전공기초가 그 트랙의 전공으로 이어집니다.</p>
+            </div>
+          )}
 
-          <div className="su-row">
+          {student.track1 && <div className="su-row">
             <label className="su-k" htmlFor={ids.track2}>
               제2트랙
+              {REQ.solo && <small>없어도 졸업</small>}
             </label>
             <div className="su-act">
               <Button size="sm" className="btn--quiet" icon="compare" onClick={() => go("compare")}>
@@ -195,8 +233,9 @@ export function Me() {
                 id={ids.track2}
                 title="제2트랙"
                 value={pick ?? current2}
-                empty="아직 없음"
-                blocked={(t) => (t === saved.track1 ? "제1트랙" : null)}
+                empty={REQ.solo ? "없음 (심화전공 78학점)" : "아직 없음"}
+                blocked={(t) => (t === saved.track1 ? "제1트랙" : t === FREE_ENTRY ? "트랙이 아님" : null)}
+                note={(t) => track2Note(trackOf(t), student.track1, student.entryYear)}
                 onChange={(v) => {
                   setPick(v);
                   setMoved(null);
@@ -246,16 +285,30 @@ export function Me() {
                 </div>
               </div>
             )}
-          </div>
+          </div>}
 
           <div className="su-row">
-            <span className="su-k" id={ids.term}>
-              지금 학기
-              <small>휴학 시 수정</small>
+            <span className="su-k">다닌 학기</span>
+            <div className="su-act">
+              <Button size="sm" className="btn--quiet" icon="edit" label="다닌 학기 고치기" onClick={() => setTerms1(true)}>
+                고치기
+              </Button>
+            </div>
+            <div className="su-v me-now">
+              {nowCal.year}년 {nowCal.term}학기 {stepName(saved.current)}
+              <small>{rested > 0 ? `지금까지 휴학 ${rested}학기` : "휴학 없음"}</small>
+            </div>
+          </div>
+
+          <div className="su-row me-leave">
+            <span className="su-k">
+              처음 화면
+              <small>담은 과목은 남습니다</small>
             </span>
-            <div className="su-v field" role="group" aria-labelledby={ids.term}>
-              <TermPair current={saved.current} onCurrent={app.setCurrent} cal={nowCal} cals={[-3, -2, -1, 0, 1, 2, 3].map((d) => nowCal + d)} onCal={app.setAnchor} />
-              <Note>지금 학기보다 앞 학기는 이수한 학기로 계산합니다.</Note>
+            <div className="su-act">
+              <Button size="sm" className="btn--quiet" icon="start" label="처음 화면으로 나가기" href="#/start">
+                나가기
+              </Button>
             </div>
           </div>
 
@@ -299,7 +352,7 @@ export function Me() {
       </Panel>
 
       <div className="stack me-saved">
-        <Panel title="저장한 설계" meta={`${saved.versions.length}개`}>
+        <Panel title="저장한 설계" meta={`${saved.versions.length}개`} lead="설계마다 작은 막대 하나가 한 학기이고 높이는 학점입니다. 오른쪽 숫자는 졸업까지 더한 학점입니다.">
           <form className="me-save" onSubmit={save}>
             <div className="field">
               <label className="sr" htmlFor={ids.name}>
@@ -347,7 +400,13 @@ export function Me() {
                       {r.time && <small>{r.time} 저장</small>}
                     </th>
                     <td role="cell" className="me-list__track">
-                      <span className="me-list__k">제2트랙</span> {r.track2}
+                      {r.track2 ? (
+                        <>
+                          <span className="me-list__k">제2트랙</span> {r.track2}
+                        </>
+                      ) : (
+                        "트랙 미정"
+                      )}
                     </td>
                     <td role="cell" className="me-list__spark">
                       <Spark credits={r.credits} current={saved.current} cap={cap} label={sparkText(r)} />
@@ -483,7 +542,7 @@ export function Me() {
             <b>지워지는 것</b> : 학번, 트랙, 관심 분야, 학업계획, 저장한 설계, 받은 로드맵, 비교과 포인트와 성적, 포트폴리오, 커뮤니티에 쓴 글
           </li>
           <li>
-            <b>학번 · 제1트랙 변경</b> : 자료를 지운 뒤 시작 화면에서 다시 입력
+            <b>학번 · 제1트랙 변경</b> : 지우지 않고 <a href="#/start">시작 화면</a>에서 고침
           </li>
         </ul>
         {asking ? (
