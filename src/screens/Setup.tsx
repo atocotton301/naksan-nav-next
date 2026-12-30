@@ -423,7 +423,7 @@ export function Setup() {
                         ]}
                         onChange={(v) => v && readSheet(sheet!, v)}
                       />
-                      {whose && <Note>{whose === "typo" ? "학번만 고칩니다. 담은 과목과 앞으로의 계획은 그대로 둡니다." : "지금 이 기기에 저장된 과목과 계획, 저장한 설계를 모두 지우고 이 PDF로 새로 시작합니다."}</Note>}
+                      {whose && <Note>{whose === "typo" ? "학번을 고치고 다닌 학기와 트랙은 PDF에 맞춥니다. 담은 과목과 앞으로의 계획은 그대로 둡니다." : "지금 이 기기에 저장된 과목과 계획, 저장한 설계를 모두 지우고 이 PDF로 새로 시작합니다."}</Note>}
                     </div>
                   )}
                 </div>
