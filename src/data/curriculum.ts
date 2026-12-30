@@ -1,5 +1,6 @@
 import { CUR_2026_2 } from "./cur2026_2";
-import type { Category, Course, Family, Student, TrackRef } from "../types";
+import type { Category, Course, EntryUnit, Family, Student, TrackRef } from "../types";
+import { FREE_ENTRY } from "./entries";
 import { AI_CURRICULUM, BOOK_2026_2, normName, tagsFor } from "./hansung";
 import { JS_COURSES, JS_MAJORS, type JsListing, type JsSemester } from "./jongjeongsi";
 
@@ -319,13 +320,19 @@ function parseCourseLines(spec: FamilySpec, family: Family, slot: 1 | 2): Course
     });
 }
 
+/**
+ * 19~23학번 교양필수. 2024학년도에 과목이 바뀌어 옛 과목(lib-th1, lib-th2, lib-cd1)은 이미 들은 학생을 위해 남기고
+ * 아직 듣지 않은 학생은 「사고와 표현」 3학점과 「AI와 SW기초」 3학점으로 채운다. 근거: 2026-2 학업이수가이드 17쪽.
+ * 개설 학기는 withOffer가 종합정보시스템 자료로 붙인다. 여기 적은 term은 이제 열리지 않는 과목의 옛 학기다.
+ */
 const LIBERAL_COURSES_19_23: Course[] = [
   { id: "lib-th1", name: "사고와표현(읽기와 쓰기)", category: "필수교양", credits: 2, grade: 1, term: 1, tags: ["글쓰기", "철학"], group: "사고와표현" },
   { id: "lib-th2", name: "사고와표현(발표와 토론)", category: "필수교양", credits: 2, grade: 1, term: 2, tags: ["글쓰기", "공공정책"], group: "사고와표현" },
+  { id: "lib-th3", name: "사고와 표현", category: "필수교양", credits: 3, grade: 1, tags: ["글쓰기", "철학"], group: "사고와표현" },
   { id: "lib-cd1", name: "문제해결을 위한 코딩 첫걸음", category: "필수교양", credits: 2, grade: 1, term: 1, tags: ["웹개발", "인공지능"], group: "코딩" },
-  { id: "lib-cd2", name: "AI와 SW기초", category: "필수교양", credits: 2, grade: 1, term: 2, tags: ["인공지능"], group: "코딩" },
-  { id: "lib-en1", name: "영어커뮤니케이션 독해/작문", category: "필수교양", credits: 2, grade: 1, term: 1, tags: ["영어", "글쓰기"], group: "영어독해작문" },
-  { id: "lib-en2", name: "영어커뮤니케이션 청취/회화", category: "필수교양", credits: 2, grade: 1, term: 2, tags: ["영어", "글로벌"], group: "영어청취회화" },
+  { id: "lib-cd2", name: "AI와 SW기초", category: "필수교양", credits: 3, grade: 1, tags: ["인공지능"], group: "코딩" },
+  { id: "lib-en1", name: "영어커뮤니케이션 독해/작문", category: "필수교양", credits: 2, grade: 1, tags: ["영어", "글쓰기"], group: "영어독해작문" },
+  { id: "lib-en2", name: "영어커뮤니케이션 청취/회화", category: "필수교양", credits: 2, grade: 1, tags: ["영어", "글로벌"], group: "영어청취회화" },
   { id: "lib-ar1", name: "음악과 삶", category: "선택필수교양", credits: 2, grade: 0, tags: ["공연예술"], group: "예술과 스포츠" },
   { id: "lib-ar2", name: "생활체육과 건강", category: "선택필수교양", credits: 2, grade: 0, tags: ["스포츠"], group: "예술과 스포츠" },
   { id: "lib-hu1", name: "철학적 사유와 질문", category: "선택필수교양", credits: 2, grade: 0, tags: ["철학"], group: "인문학적 상상력" },
@@ -348,14 +355,53 @@ const LIBERAL_COURSES_19_23: Course[] = [
   { id: "gen-10", name: "메타버스와 미래사회", category: "일반선택", credits: 3, grade: 0, tags: ["메타버스", "게임"] },
 ];
 
-/** 필수교양 권장 학기(1-1 / 1-2)는 기본값이다. 실제로는 학과마다 1·2학기 배정이 달라 학업이수가이드로 맞춘다. */
 /** 24학번 이후 교양필수: 사고와 표현 3, 영어 2+2, AI와 SW기초 3, 한성 이마기난스 3 (2026 학업이수가이드) */
 const LIBERAL_COURSES_24: Course[] = [
-  { id: "lib24-th", name: "사고와 표현", category: "필수교양", credits: 3, grade: 1, term: 1, tags: ["글쓰기", "철학"], group: "사고와표현" },
-  { id: "lib24-ai", name: "AI와 SW기초", category: "필수교양", credits: 3, grade: 1, term: 1, tags: ["인공지능", "웹개발"], group: "코딩" },
-  { id: "lib24-im", name: "한성 이마기난스", category: "필수교양", credits: 3, grade: 1, term: 2, tags: ["창업", "교육"], group: "이마기난스" },
+  { id: "lib24-th", name: "사고와 표현", category: "필수교양", credits: 3, grade: 1, tags: ["글쓰기", "철학"], group: "사고와표현" },
+  { id: "lib24-ai", name: "AI와 SW기초", category: "필수교양", credits: 3, grade: 1, tags: ["인공지능", "웹개발"], group: "코딩" },
+  { id: "lib24-im", name: "한성 이마기난스", category: "필수교양", credits: 3, grade: 1, tags: ["창업", "교육"], group: "이마기난스" },
   ...LIBERAL_COURSES_19_23.filter((c) => c.category !== "필수교양" || c.group === "영어독해작문" || c.group === "영어청취회화"),
 ];
+/** 상상력인재학부는 2025학년도 신입생부터 한성 이마기난스 대신 이 과목을 듣는다. 이마기난스를 들으면 일반교양이 된다 (2026 학업이수가이드) */
+const FREE_ENTRY_COURSE: Course = { id: "lib25-ax", name: "AI＋X 전공탐색", category: "필수교양", credits: 3, grade: 1, tags: ["인공지능"], group: "이마기난스" };
+/** 그 학부로 입학해서 AI+X 전공탐색을 듣는 학생인지 */
+export const takesFreeEntry = (student: Pick<Student, "entry" | "entryYear">) => student.entry?.name === FREE_ENTRY && student.entryYear >= 2025;
+
+/** 1학년 교양필수의 단과대학별 개설 학기에서 ◆쪽(앞)과 ◇쪽(뒤). 모집단위 id(data/entries)나 단과대학 이름으로 찾는다 */
+const BASIC_SIDE: Record<string, "◆" | "◇"> = {
+  인문: "◆",
+  사회: "◆",
+  패션: "◆",
+  디자인: "◆",
+  크리에이티브인문예술대학: "◆",
+  미래융합사회과학대학: "◆",
+  디자인대학: "◆",
+  IT: "◇",
+  상상력: "◇",
+  IT공과대학: "◇",
+  창의융합대학: "◇",
+};
+/** 교양필수 묶음마다 ◆ 단과대학이 듣는 학기. ◇ 단과대학은 반대 학기에 듣는다 */
+const BASIC_TERM: Record<string, 1 | 2> = { 사고와표현: 1, 영어청취회화: 1, 이마기난스: 1, 영어독해작문: 2, 코딩: 2 };
+
+/**
+ * 1학년이 그 교양필수를 듣는 학기. 분반은 두 학기 모두 열리지만 단과대학마다 듣는 학기가 정해져 있다.
+ * 근거: 2026-2 학업이수가이드 14쪽 「교양필수 교과목 단과대학별 개설 학기」와 「1학년 교양 교육과정 이수 가이드」.
+ * 상상력인재학부가 이마기난스 대신 듣는 AI+X 전공탐색은 1학기다. 글로벌인재대학과 미래플러스대학은 표에 없어서 undefined다.
+ */
+export function basicTerm(group: string, unit: { entryId?: string; college?: string }): 1 | 2 | undefined {
+  const side = BASIC_SIDE[unit.entryId ?? unit.college ?? ""];
+  const first = BASIC_TERM[group];
+  if (!side || !first) return undefined;
+  if (unit.entryId === "상상력" && group === "이마기난스") return 1;
+  return side === "◆" ? first : first === 1 ? 2 : 1;
+}
+
+/** 자동 설계에 넘기는 권장 학기 (lib/autoPlan의 prefer) */
+export const preferTerm =
+  (student: Pick<Student, "entry" | "track1">) =>
+  (c: Course): 1 | 2 | undefined =>
+    c.category === "필수교양" ? basicTerm(c.group ?? "", { entryId: student.entry?.id, college: student.track1?.college }) : undefined;
 
 // ---------- 종합정보시스템 개설 과목 (2026-1·2, crawler/jongjeongsi 로 수집) ----------
 
@@ -453,12 +499,17 @@ function jsLiberalElectives(): Course[] {
 let jsRequiredCache: Offer[] | null = null;
 const ROMAN_LEVEL = /\s*[ⅠⅡⅢⅣ]+$/;
 
-/** 필수교양은 학번별 요건 그룹이 붙은 목록을 그대로 쓰고 실제로 열렸는지만 붙인다. 영어처럼 Ⅰ~Ⅲ 단계로 나뉜 과목은 이름 하나로 본다. */
+/**
+ * 필수교양은 학번별 요건 그룹이 붙은 목록을 그대로 쓰고 2026학년도에 열린 학기를 붙인다. 두 학기 모두 열렸으면 term이 없다.
+ * 영어처럼 Ⅰ~Ⅲ 단계로 나뉜 과목은 이름 하나로 본다. 자료에 없는 옛 과목은 open이 false이고 자동 설계가 고르지 않는다.
+ */
 function withOffer(c: Course): Course {
   if (c.category !== "필수교양") return c;
   const key = normName(c.name);
   const matches = (jsRequiredCache ??= jsOffers(["교양필수"])).filter((o) => normName(o.name.replace(ROMAN_LEVEL, "")) === key);
-  return matches.length ? { ...c, source: "official", code: matches[0]!.code, open: matches.some((o) => o.terms.length > 0) } : c;
+  if (!matches.length) return jsRequiredCache.length ? { ...c, open: false } : c;
+  const terms = new Set(matches.flatMap((o) => o.terms));
+  return { ...c, source: "official", code: matches[0]!.code, open: terms.size > 0, term: terms.size === 1 ? [...terms][0] : undefined };
 }
 
 /**
@@ -474,7 +525,8 @@ export function majorCourses(ref: TrackRef, slot: 1 | 2): Course[] {
 
   if (name === "AI응용학과") {
     const real = new Map(jsOffers([name]).map((o) => [normName(o.name), o]));
-    return AI_CURRICULUM.map((r, i) => {
+    const listed = new Set(AI_CURRICULUM.map((r) => normName(r.name)));
+    const planned = AI_CURRICULUM.map((r, i): Course => {
       const term = r.term === 0 ? undefined : r.term;
       const offer = real.get(normName(r.name));
       const b = !offer && r.term !== 1 ? bookByName.get(normName(r.name)) : undefined;
@@ -492,36 +544,40 @@ export function majorCourses(ref: TrackRef, slot: 1 | 2): Course[] {
         open: offer ? offer.terms.length > 0 : !!b?.open,
       };
     });
+    // 학과 홈페이지의 교육과정표에는 없지만 2026학년도에 이 학과의 전공으로 열린 과목 (로보틱스와 인공지능 등)
+    return [...planned, ...jsMajorCourses(name, slot).filter((c) => !listed.has(normName(c.name)))];
   }
+
+  // 2026-2 교육과정조회(공식) — 2학기 전공은 이걸 기준으로, 분반·시간은 책자에서 붙인다.
+  const cur = CUR_2026_2[name];
+  const official = (cur ?? []).map(([code, cname, g, category, credits], i): Course => {
+    const b = bookByName.get(normName(cname));
+    return {
+      id: `cur-${slot}-${normName(name)}-${i}`,
+      name: cname,
+      category,
+      credits,
+      // 학년 구분 없는 과목(0)은 3학년 선택으로 둔다
+      grade: g || 3,
+      term: 2,
+      tags: tagsFor(cname),
+      trackSlot: slot,
+      source: "official" as const,
+      code,
+      open: !!b?.open,
+    };
+  });
 
   const js = jsMajorCourses(name, slot);
   if (js.length) {
     // 한 학기에만 자료가 있으면 나머지 학기는 샘플로 채운다.
     const covered = new Set(js.flatMap((c) => (c.term ? [c.term] : [1, 2])));
-    return [...sample.filter((c) => !covered.has(c.term ?? 1)), ...js];
+    // 2학기 자료뿐인 학과는 개설 자료가 몇 과목에 그쳐서 교육과정조회의 과목도 함께 쓴다 (SW융합학과: 1과목 → 6과목)
+    const codes = new Set(js.map((c) => c.code));
+    const more = covered.has(1) ? [] : official.filter((c) => !codes.has(c.code));
+    return [...sample.filter((c) => !covered.has(c.term ?? 1)), ...js, ...more];
   }
-  // 2026-2 교육과정조회(공식) — 2학기 전공은 이걸 기준으로, 분반·시간은 책자에서 붙인다.
-  const cur = CUR_2026_2[name];
-  if (cur?.length) {
-    const official: Course[] = cur.map(([code, cname, g, category, credits], i) => {
-      const b = bookByName.get(normName(cname));
-      return {
-        id: `cur-${slot}-${normName(name)}-${i}`,
-        name: cname,
-        category,
-        credits,
-        // 학년 구분 없는 과목(0)은 3학년 선택으로 둔다
-        grade: g || 3,
-        term: 2,
-        tags: tagsFor(cname),
-        trackSlot: slot,
-        source: "official" as const,
-        code,
-        open: !!b?.open,
-      };
-    });
-    return [...sample.filter((c) => c.term === 1), ...official];
-  }
+  if (official.length) return [...sample.filter((c) => c.term === 1), ...official];
   if (!book.length) return sample;
   const real: Course[] = book.map((b, i) => ({
     id: `book-${slot}-${normName(name)}-${i}`,
@@ -544,13 +600,34 @@ export function majorCourses(ref: TrackRef, slot: 1 | 2): Course[] {
  * 자동 설계(lib/autoPlan.ts)가 겹치는 과목을 어느 트랙으로 셀지 고를 때 쓴다. 한 과목은 한 트랙에만 센다.
  */
 export function sharedTrack2Courses(student: Pick<Student, "track1" | "track2">): Course[] {
-  if (!student.track2) return [];
+  if (!student.track1 || !student.track2) return [];
   const names = new Set(majorCourses(student.track1, 1).map((c) => normName(c.name)));
   return majorCourses(student.track2, 2).filter((c) => names.has(normName(c.name)));
 }
 
-export function buildCatalog(student: Pick<Student, "track1" | "track2" | "entryYear">): { courses: Course[] } {
-  const courses: Course[] = [...majorCourses(student.track1, 1)];
+/**
+ * 제1트랙을 정하기 전에 듣는 전공 과목. 후보 트랙들의 전공기초를 이름으로 모으고 어느 트랙의 것인지 적는다.
+ * 트랙을 정하면 그 트랙의 전공기초가 되거나 (제2트랙에 있으면 제2트랙의 것, 없으면) 일반선택이 된다.
+ */
+export function entryCourses(entry: EntryUnit): Course[] {
+  const out = new Map<string, Course>();
+  for (const ref of entry.refs) {
+    for (const c of majorCourses(ref, 1)) {
+      if (c.category !== "전공기초" || c.source === "sample") continue;
+      const key = normName(c.name);
+      const was = out.get(key);
+      if (!was) out.set(key, { ...c, forTracks: [ref.track.name] });
+      else out.set(key, { ...was, term: was.term === c.term ? c.term : undefined, forTracks: [...was.forTracks!, ref.track.name] });
+    }
+  }
+  return [...out.values()];
+}
+
+/** 글로벌인재대학 전용으로 여는 선택필수교양: Hallyu Rising, International Migration and Intercultural Cities (2026-2 수강신청 책자 11쪽) */
+const GLOBAL_ONLY = ["GEN1054", "GEN1055"];
+
+export function buildCatalog(student: Pick<Student, "track1" | "track2" | "entryYear" | "entry">): { courses: Course[] } {
+  const courses: Course[] = student.track1 ? [...majorCourses(student.track1, 1)] : student.entry ? entryCourses(student.entry) : [];
 
   if (student.track2) {
     const taken = new Set(courses.map((c) => normName(c.name)));
@@ -559,8 +636,10 @@ export function buildCatalog(student: Pick<Student, "track1" | "track2" | "entry
   }
   // 필수교양은 학번별 요건 그룹이 붙은 목록을 쓰고, 선택필수교양·일반선택은 실제 개설 과목으로 바꾼다.
   const liberal = student.entryYear % 100 >= 24 ? LIBERAL_COURSES_24 : LIBERAL_COURSES_19_23;
-  const electives = jsLiberalElectives();
-  courses.push(...liberal.filter((c) => c.category === "필수교양" || !electives.length).map(withOffer), ...electives);
+  const global = student.track1?.college === "글로벌인재대학" || student.entry?.id === "글로벌";
+  const electives = jsLiberalElectives().filter((c) => global || !GLOBAL_ONLY.includes(c.code ?? ""));
+  const swap = takesFreeEntry(student);
+  courses.push(...liberal.filter((c) => c.category === "필수교양" || !electives.length).map((c) => withOffer(swap && c.group === "이마기난스" ? FREE_ENTRY_COURSE : c)), ...electives);
 
   return { courses };
 }
