@@ -1,6 +1,6 @@
 import { CUR_2026_2 } from "./cur2026_2";
 import type { Category, Course, EntryUnit, Family, Student, TrackRef } from "../types";
-import { FREE_ENTRY } from "./entries";
+import { FREE_ENTRY, FREE_ENTRY_SINCE } from "./entries";
 import { AI_CURRICULUM, BOOK_2026_2, normName, tagsFor } from "./hansung";
 import { JS_COURSES, JS_MAJORS, type JsListing, type JsSemester } from "./jongjeongsi";
 
@@ -363,9 +363,9 @@ const LIBERAL_COURSES_24: Course[] = [
   ...LIBERAL_COURSES_19_23.filter((c) => c.category !== "필수교양" || c.group === "영어독해작문" || c.group === "영어청취회화"),
 ];
 /** 상상력인재학부는 2025학년도 신입생부터 한성 이마기난스 대신 이 과목을 듣는다. 이마기난스를 들으면 일반교양이 된다 (2026 학업이수가이드) */
-const FREE_ENTRY_COURSE: Course = { id: "lib25-ax", name: "AI＋X 전공탐색", category: "필수교양", credits: 3, grade: 1, tags: ["인공지능"], group: "이마기난스" };
+export const FREE_ENTRY_COURSE: Course = { id: "lib25-ax", name: "AI＋X 전공탐색", category: "필수교양", credits: 3, grade: 1, tags: ["인공지능"], group: "이마기난스" };
 /** 그 학부로 입학해서 AI+X 전공탐색을 듣는 학생인지 */
-export const takesFreeEntry = (student: Pick<Student, "entry" | "entryYear">) => student.entry?.name === FREE_ENTRY && student.entryYear >= 2025;
+export const takesFreeEntry = (student: Pick<Student, "entry" | "entryYear">) => student.entry?.name === FREE_ENTRY && student.entryYear >= FREE_ENTRY_SINCE;
 
 /** 1학년 교양필수의 단과대학별 개설 학기에서 ◆쪽(앞)과 ◇쪽(뒤). 모집단위 id(data/entries)나 단과대학 이름으로 찾는다 */
 const BASIC_SIDE: Record<string, "◆" | "◇"> = {
@@ -623,7 +623,10 @@ export function entryCourses(entry: EntryUnit): Course[] {
   return [...out.values()];
 }
 
-/** 글로벌인재대학 전용으로 여는 선택필수교양: Hallyu Rising, International Migration and Intercultural Cities (2026-2 수강신청 책자 11쪽) */
+/**
+ * 글로벌인재대학 전용으로 여는 선택필수교양: Hallyu Rising, International Migration and Intercultural Cities (2026-2 수강신청 책자 11쪽).
+ * 다른 단과대학 학생에게는 열리지 않는 과목으로 둔다. 목록에서 빼면 이미 담아 둔 학생의 계획에서 말없이 사라진다
+ */
 const GLOBAL_ONLY = ["GEN1054", "GEN1055"];
 
 export function buildCatalog(student: Pick<Student, "track1" | "track2" | "entryYear" | "entry">): { courses: Course[] } {
@@ -637,7 +640,7 @@ export function buildCatalog(student: Pick<Student, "track1" | "track2" | "entry
   // 필수교양은 학번별 요건 그룹이 붙은 목록을 쓰고, 선택필수교양·일반선택은 실제 개설 과목으로 바꾼다.
   const liberal = student.entryYear % 100 >= 24 ? LIBERAL_COURSES_24 : LIBERAL_COURSES_19_23;
   const global = student.track1?.college === "글로벌인재대학" || student.entry?.id === "글로벌";
-  const electives = jsLiberalElectives().filter((c) => global || !GLOBAL_ONLY.includes(c.code ?? ""));
+  const electives = jsLiberalElectives().map((c) => (global || !GLOBAL_ONLY.includes(c.code ?? "") ? c : { ...c, open: false }));
   const swap = takesFreeEntry(student);
   courses.push(...liberal.filter((c) => c.category === "필수교양" || !electives.length).map((c) => withOffer(swap && c.group === "이마기난스" ? FREE_ENTRY_COURSE : c)), ...electives);
 

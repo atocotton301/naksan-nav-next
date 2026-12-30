@@ -90,4 +90,4 @@ export function tagsFor(name: string): string[] {
   return [...out].slice(0, 3);
 }
 
-export const normName = (s: string) => s.replace(/[\s·()]/g, "");
+export const normName = (s: string) => s.replace(/[\s·()]/g, "").replace(/＋/g, "+");

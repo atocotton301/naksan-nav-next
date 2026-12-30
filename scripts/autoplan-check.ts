@@ -180,9 +180,11 @@ async function main() {
     const free = buildCatalog({ entry: { id: "상상력", name: "상상력인재학부", refs: [] }, entryYear: 2026 }).courses.find((c) => c.id === "lib25-ax");
     same("AI+X 전공탐색은 1학기에만 열린다", [free?.term, free?.open], [1, true]);
     same("19~23학번의 옛 과목은 남아 있고 열리지 않는다", basics(2022).filter((c) => !c.open).map((c) => c.id), ["lib-th1", "lib-th2", "lib-cd1"]);
-    // 분야별 상상력의 글로벌인재대학 전용 과목
-    const only = (name: string) => buildCatalog({ track1: pick(name), entryYear: 2025 }).courses.filter((c) => ["GEN1054", "GEN1055"].includes(c.code ?? "")).length;
-    same("글로벌인재대학 전용 과목은 그 학생에게만 보인다", [only("빅데이터트랙"), only("SW융합학과")], [0, 2]);
+    // 분야별 상상력의 글로벌인재대학 전용 과목. 이미 담아 둔 학생의 계획에서 사라지지 않게 목록에는 남긴다
+    const only = (name: string) => buildCatalog({ track1: pick(name), entryYear: 2025 }).courses.filter((c) => ["GEN1054", "GEN1055"].includes(c.code ?? ""));
+    same("글로벌인재대학 전용 과목은 그 학생에게만 열린다", [only("빅데이터트랙"), only("SW융합학과")].map((list) => [list.length, list.filter((c) => c.open !== false).length]), [[2, 0], [2, 2]]);
+    const globals = new Set(only("빅데이터트랙").map((c) => c.id));
+    same("자동 설계는 열리지 않는 전용 과목을 넣지 않는다", full.semesters.flatMap((s) => s.courseIds).filter((id) => globals.has(id)), []);
 
     for (const [entryId, unit] of [["인문", "디자인대학"], ["IT", "IT공과대학"]] as const) {
       const prefer = (c: Course) => (c.category === "필수교양" ? basicTerm(c.group ?? "", { entryId }) : undefined);

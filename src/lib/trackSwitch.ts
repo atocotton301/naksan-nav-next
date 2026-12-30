@@ -108,24 +108,36 @@ const asGeneral = (c: Course): Course => ({
   forTracks: undefined,
 });
 
+/** 과목을 세는 기준이 되는 두 트랙 */
+type Tracks = Pick<Student, "track1" | "track2">;
+
 /**
- * 제1트랙을 정하거나 바꾼 뒤, 담아 둔 과목을 새 과목 목록(catalog)으로 다시 센다.
- * 제2트랙 전공은 그대로 두고, 제1트랙 전공(트랙을 정하기 전의 전공기초 포함)은 새 제1트랙, 제2트랙 순서로 같은 이름을 찾는다. 어디에도 없으면 일반선택이다.
+ * 학생 정보(학번, 입학 학부, 두 트랙)를 바꾼 뒤, 담아 둔 과목을 새 과목 목록(catalog)으로 다시 센다. 과목은 빠지지 않는다.
+ * - 그대로인 트랙의 전공은 그대로다. 직접 적은 전공도 적은 이수구분을 지킨다.
+ * - 바뀐 트랙의 전공(트랙을 정하기 전의 전공기초 포함)은 같은 이름을 새 트랙에서 찾는다. 어디에도 없으면 일반선택이다.
+ * - 교양은 학번마다 과목 목록이 달라서 같은 과목이 없으면 이름으로 찾는다. 이름도 없으면 일반선택이다.
  */
-export function relabelTrack1(taken: Course[], catalog: Course[]): Course[] {
+export function relabelAll(taken: Course[], from: Tracks, to: Tracks, catalog: Course[]): Course[] {
   const ids = new Map(catalog.map((c) => [c.id, c]));
-  const by = (slot: 1 | 2) => new Map(catalog.filter((c) => c.trackSlot === slot).map((c) => [normName(c.name), c]));
-  const [by1, by2] = [by(1), by(2)];
+  const by = (pick: (c: Course) => boolean) => new Map(catalog.filter(pick).map((c) => [normName(c.name), c]));
+  const majors = { 1: by((c) => c.trackSlot === 1), 2: by((c) => c.trackSlot === 2) };
+  const basics = by((c) => !c.trackSlot && c.category === "필수교양");
+  const trackIn = (t: Tracks, slot: 1 | 2) => (slot === 1 ? t.track1 : t.track2)?.track.id;
   return taken.map((c) => {
     const wasGeneral = c.id.startsWith(GENERAL_PREFIX);
     const key = normName(c.name);
-    if (c.trackSlot === 2 && by2.size > 0) return by2.get(key) ?? c;
-    if (c.trackSlot || wasGeneral) {
-      const hit = by1.get(key) ?? by2.get(key);
-      // 학부를 바꾸면서 빠졌던 교양 과목은 그 학부로 돌아오면 다시 교양이다
-      return hit ?? (wasGeneral ? (ids.get(c.id.slice(GENERAL_PREFIX.length)) ?? c) : asGeneral(c));
+    if (c.trackSlot) {
+      const slot = c.trackSlot;
+      const track = trackIn(from, slot);
+      // 그 트랙이 지금은 제1트랙인지 제2트랙인지. 두 트랙을 맞바꾸면 자리도 바뀐다
+      const now = track ? ([slot, slot === 1 ? 2 : 1] as const).find((s) => trackIn(to, s) === track) : undefined;
+      if (now && isOwn(c.id)) return now === slot ? c : { ...c, trackSlot: now };
+      const first = now ?? slot;
+      return (now === slot ? ids.get(c.id) : undefined) ?? majors[first].get(key) ?? majors[first === 1 ? 2 : 1].get(key) ?? asGeneral(c);
     }
-    return ids.get(c.id) ?? (isOwn(c.id) ? c : asGeneral(c));
+    // 앞서 일반선택이 된 과목은 새 트랙에 있으면 전공이고, 학번이나 학부가 돌아오면 다시 교양이다
+    if (wasGeneral) return majors[1].get(key) ?? majors[2].get(key) ?? ids.get(c.id.slice(GENERAL_PREFIX.length)) ?? basics.get(key) ?? c;
+    return ids.get(c.id) ?? (isOwn(c.id) ? c : ((c.category === "필수교양" ? basics.get(key) : undefined) ?? asGeneral(c)));
   });
 }
 

@@ -21,6 +21,8 @@ export interface Attended {
   base: number;
   /** 쉰 학기 */
   off: number[];
+  /** 이번 학기에 쉬고 있을 때 복학하기로 해 둔 학기. 없거나 지났으면 다음 학기에 복학하는 것으로 본다 */
+  back?: number;
 }
 
 export interface Standing {
@@ -49,14 +51,14 @@ export interface AttendedSave {
 }
 
 /** now는 이번 학기다 (store의 upcomingCalendar) */
-export function standingOf(entryYear: number, { base, off }: Attended, now: number): Standing {
+export function standingOf(entryYear: number, { base, off, back = 0 }: Attended, now: number): Standing {
   const first = entryYear * 2;
   const slots = Array.from({ length: Math.max(1, now - first + 1) }, (_, i) => first + i);
   const gone = new Set(off);
   const went = slots.filter((s) => !gone.has(s));
   const resting = gone.has(slots[slots.length - 1]!);
-  // 이번 학기에 쉬면 다음 학기에 돌아오는 것으로 본다. 더 쉬면 학기 일정에서 휴학을 더한다
-  const all = resting ? [...went, slots[slots.length - 1]! + 1] : went;
+  // 이번 학기에 쉬면 다음 학기에 돌아오는 것으로 본다. 학기 일정에서 휴학을 더 길게 잡아 두었으면 그 학기에 돌아온다
+  const all = resting ? [...went, Math.max(slots[slots.length - 1]! + 1, back)] : went;
   const step = base + all.length - 1;
   const slot = all[all.length - 1]!;
   const rests: Record<number, number> = {};
@@ -70,26 +72,34 @@ export function standingOf(entryYear: number, { base, off }: Attended, now: numb
   return { slots, stepOf: (s) => (went.includes(s) ? base + went.indexOf(s) : undefined), step, slot, resting, rested: slots.length - went.length, save };
 }
 
-/** 고른 학기대로 휴학을 다시 놓는다. 담은 과목은 학기 이름(1-1, 1-2)을 따라가고 앞으로의 휴학은 그대로다. 학기 수가 같은 휴학은 종류도 남긴다 */
-export function withAttended(plans: SemesterPlan[], { rests, last }: AttendedSave): SemesterPlan[] {
+/**
+ * 고른 학기대로 휴학을 다시 놓는다. 담은 과목은 학기 이름(1-1, 1-2)을 따라가고 앞으로의 휴학은 그대로다. 학기 수가 같은 휴학은 종류도 남긴다.
+ * was는 고치기 전에 이미 지난 마지막 재학 학기다 (lastWent). 그 칸까지의 휴학은 지난 휴학이라 고른 학기에 없으면 지운다
+ */
+export function withAttended(plans: SemesterPlan[], { rests, last }: AttendedSave, was = last): SemesterPlan[] {
   const more = Array.from({ length: Math.max(0, last + 1 - plans.length) }, emptyTerm);
   return [...plans, ...more].map((p, i) => {
-    const n = rests[i] ?? 0;
-    if (i === 0 || i > last || (p.rest?.n ?? 0) === n) return p;
+    const n = i <= last ? (rests[i] ?? 0) : 0;
+    if (i === 0 || i > Math.max(last, was) || (p.rest?.n ?? 0) === n) return p;
     return { ...p, rest: n > 0 ? { n, kind: p.rest?.kind ?? "leave" } : undefined };
   });
 }
 
+/** 지금 학기 뒤에 계획해 둔 학기도 달력이 이미 왔으면 다닌 것으로 본다. 초과학기에 다니면 지금 학기(4-2)보다 뒤다 */
+const isPast = (i: number, calOf: (semester: number) => Calendar, current: number, now: number) => i <= current || at(calOf(i)) <= now;
+/** 저장된 계획에서 이미 지났거나 다니고 있는 마지막 재학 학기. 이번 학기에 쉬면 복학할 학기다 */
+export const lastWent = (plans: SemesterPlan[], calOf: (semester: number) => Calendar, current: number, now: number) => plans.reduce((hit, _, i) => (isPast(i, calOf, current, now) ? i : hit), current);
+
 /** 저장된 계획에서 거꾸로 읽는다. 창을 다시 열었을 때의 첫 값이다 */
 export function attendedOf(entryYear: number, plans: SemesterPlan[], calOf: (semester: number) => Calendar, current: number, now: number): Attended {
   const first = entryYear * 2;
-  // 지금 학기 뒤에 계획해 둔 학기도 달력이 이미 왔으면 다닌 것으로 본다. 초과학기에 다니면 지금 학기(4-2)보다 뒤다
-  const slots = plans.flatMap((_, i) => (i <= current || at(calOf(i)) <= now ? [at(calOf(i))] : []));
+  const slots = plans.flatMap((_, i) => (isPast(i, calOf, current, now) ? [at(calOf(i))] : []));
   const before = slots.filter((s) => s < first).length;
   const base = ENTRY_BASES.reduce((hit, e) => (Math.abs(e.base - before) < Math.abs(hit - before) ? e.base : hit), 0);
   const off: number[] = [];
   for (let s = first; s <= now; s++) if (!slots.includes(s)) off.push(s);
-  return { base, off };
+  const back = slots.find((s) => s > now);
+  return back === undefined ? { base, off } : { base, off, back };
 }
 
 /** 성적이 있는 학기로 다닌 학기를 고른다. 바로 앞 학기는 성적이 아직 안 나왔을 수 있어 다닌 것으로 둔다 */

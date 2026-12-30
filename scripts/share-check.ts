@@ -3,11 +3,15 @@ import { readFileSync } from "node:fs";
 import { CAREERS } from "../src/data/careers";
 import { PEER_NONE } from "../src/data/peers";
 import { PEERS } from "../src/lib/peers";
-import { decodeShare, encodeShare, pairRoads, roadOfShare, viewOfShare } from "../src/lib/share";
+import { buildCatalog, sharedTrack2Courses } from "../src/data/curriculum";
+import { entryOf, FREE_ENTRY_ID } from "../src/data/entries";
+import { planView } from "../src/lib/planView";
+import { decodeShare, encodeShare, pairRoads, roadOfShare, shareOf, viewOfShare } from "../src/lib/share";
 import { applyRequirementVersion, REQ, withRequirement } from "../src/lib/requirements";
 import { idsOf } from "../src/lib/termPlan";
 import { scheduleIssues } from "../src/lib/termRules";
-import { TRACKS, trackOf } from "../src/state/store";
+import { TRACKS, trackOf, type App } from "../src/state/store";
+import type { Student } from "../src/types";
 
 let bad = 0;
 const fail = (why: string) => {
@@ -41,6 +45,25 @@ for (const p of PEERS) {
   if (pair.onlyMine.length || pair.onlyTheirs.length) fail(`${p.id} 자기와 비교했는데 다름`);
 }
 if (JSON.stringify(REQ) !== before) fail("다른 학번으로 센 뒤 졸업요건 기준이 되돌아오지 않음");
+// 상상력인재학부로 입학한 25학번의 AI+X 전공탐색이 공유 주소를 거쳐도 필수교양으로 남는다. 이름을 담지 않던 옛 주소도 같다
+{
+  const p = PEERS.find((x) => x.entry === 25)!;
+  const student: Student = { ...viewOfShare(p).student, entry: entryOf(FREE_ENTRY_ID, 2025) };
+  withRequirement(student, () => {
+    const byId = new Map([...buildCatalog(student).courses, ...sharedTrack2Courses(student)].map((c) => [c.id, c]));
+    const basics = [...byId.values()].filter((c) => c.category === "필수교양");
+    const plans = p.plans.map((x, i) => ({ ...x, courseIds: i === 0 ? basics.map((c) => c.id) : [], season: undefined }));
+    const app = { ...planView({ student, byId, plans, current: p.current, firstCal: p.firstCal }), student, byId, plans, current: p.current } as unknown as App;
+    const now = shareOf(app, "", "");
+    const old = { ...now, extra: [], plans: now.plans.map((x, i) => ({ ...x, courseIds: i === 0 ? basics.map((c) => c.id) : x.courseIds })) };
+    for (const [name, s] of [["새 주소", now], ["옛 주소", old]] as const) {
+      const back = decodeShare(encodeShare(s));
+      const have = back && roadOfShare(back).areas.find((a) => a.key === "lib")?.lanes[0];
+      if (!back || viewOfShare(back).coursesOf(0).length !== basics.length || have?.total !== 13) fail(`상상력인재학부 ${name} 필수교양 ${have?.total}/13`);
+    }
+  }, true);
+}
+
 for (const junk of ["", "x", "!!!", "W10", btoa("[1]"), btoa(JSON.stringify([1, 25, "no-such-track", null, 0, 4050, ["0"], [], "", ""])), "A".repeat(9000)]) if (decodeShare(junk)) fail(`엉뚱한 주소를 받아들임: ${junk.slice(0, 20)}`);
 // 트랙마다 예시가 두 개 이상이거나 없는 까닭이 있어야 하고, 진출 분야는 학교 주소가 붙어 있어야 한다
 for (const { track } of TRACKS) {

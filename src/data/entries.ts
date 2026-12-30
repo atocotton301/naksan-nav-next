@@ -9,6 +9,9 @@ const REFS: TrackRef[] = COLLEGES.flatMap((c) => c.units.flatMap((u) => u.tracks
 
 /** 자율전공으로 입학하는 학부. 2025학년도 신입생부터 한성 이마기난스 대신 AI+X 전공탐색을 듣는다 */
 export const FREE_ENTRY = "상상력인재학부";
+/** 그 모집단위의 id */
+export const FREE_ENTRY_ID = "상상력";
+export const FREE_ENTRY_SINCE = 2025;
 /** 제2트랙으로만 고를 수 있는 트랙 */
 export const ONLY_TRACK2 = "창업트랙";
 /** 2027학년도 신입생부터 고를 수 없는 트랙 (data/majors의 note) */
@@ -30,7 +33,7 @@ const ROWS: Row[] = [
   { id: "패션", name: "글로벌패션산업학부", name27: "AI패션학부", has: (r) => r.unit === "글로벌패션산업학부" },
   { id: "디자인", name: "ICT디자인학부", name27: "AI융합디자인학부", has: (r) => r.unit === "ICT디자인학부" },
   { id: "IT", name: "IT공과대학", note: "컴퓨터 · 전기전자 · 산업시스템", has: (r) => r.college === "IT공과대학" },
-  { id: "상상력", name: FREE_ENTRY, note: "자율전공", has: (r) => !NOT_FREE(r) },
+  { id: FREE_ENTRY_ID, name: FREE_ENTRY, note: "자율전공", has: (r) => !NOT_FREE(r) },
   { id: "글로벌", name: "글로벌인재대학", has: (r) => r.college === "글로벌인재대학" },
 ];
 
@@ -46,7 +49,7 @@ export function entryUnits(entryYear: number): EntryUnit[] {
 }
 export const entryOf = (id: string | null | undefined, entryYear: number) => (id ? entryUnits(entryYear).find((e) => e.id === id) : undefined);
 /** 그 트랙이 속한 모집단위. 예술학부의 전공과 학과로 바로 입학하는 곳은 없다 */
-export const entryWith = (trackId: string, entryYear: number) => entryUnits(entryYear).find((e) => e.id !== "상상력" && e.refs.some((r) => r.track.id === trackId));
+export const entryWith = (trackId: string, entryYear: number) => entryUnits(entryYear).find((e) => e.id !== FREE_ENTRY_ID && e.refs.some((r) => r.track.id === trackId));
 
 /** 학과나 전공으로 운영하는 곳인지. 트랙이 아니라서 혼자서도 전공 78학점을 채울 수 있다 */
 export const isDept = (ref: TrackRef) => !ref.track.id.endsWith("트랙") && ref.track.id !== FREE_ENTRY;
@@ -69,16 +72,21 @@ export function soloOf({ track1, track2 }: Pick<Student, "track1" | "track2">): 
  * 학업이수가이드 Ⅳ-1의 「예외 사항」. 과목은 그 트랙의 전공기초와 같다.
  */
 export const gradeRule = (ref: TrackRef, entryYear: number) => (ref.unit === "컴퓨터공학부" && entryYear >= 2023 ? "B0 이상" : null);
-/** 다른 모집단위로 입학한 학생이 고르면 인원이 제한되는 곳 (모집 인원의 30%) */
-export const quotaRule = (ref: TrackRef, entry: EntryUnit | undefined) => (ref.college === "창의융합대학" && entry?.id === "상상력" ? "선발 인원 제한" : null);
+/** 다른 모집단위로 입학한 학생이 고르면 인원이 제한되는 곳 (모집 인원의 30%). 창의융합대학의 학과만이고 창업트랙은 아니다 */
+const limited = (ref: TrackRef) => ref.college === "창의융합대학" && isDept(ref);
+export const quotaRule = (ref: TrackRef, entry: EntryUnit | undefined) => (limited(ref) && entry?.id === FREE_ENTRY_ID ? "선발 인원 제한" : null);
 /**
  * 제2트랙을 고를 때 이름 아래에 적는 조건. 순수외국인 전형으로 입학했는지와 선발 인원은 앱이 알 수 없어서 막지 않고 알린다.
  * 학업이수가이드 Ⅳ-1의 「글로벌인재대학 및 타 단과대학 소속 학생의 트랙(전공) 선택」과 「선택 방법」.
  */
-export function track2Note(ref: TrackRef | undefined, track1: TrackRef | undefined): string | null {
-  if (!ref || !track1 || ref.unit === track1.unit) return null;
+export function track2Note(ref: TrackRef | undefined, track1: TrackRef | undefined, entryYear: number | null): string | null {
+  if (!ref || !track1 || ref.track.id === track1.track.id) return null;
+  // 컴퓨터공학부 안에서 두 트랙을 골라도 트랙마다 전공기초 성적을 본다
+  const grade = entryYear === null ? null : gradeRule(ref, entryYear);
+  if (grade) return `전공기초 ${grade}`;
+  if (ref.unit === track1.unit) return null;
   if (ref.college === "글로벌인재대학" && track1.college !== "글로벌인재대학") return "순수외국인 전형 입학생만 선택 가능";
-  if (ref.college === "창의융합대학") return "선발 인원 제한 (모집 인원의 30%)";
+  if (limited(ref)) return "선발 인원 제한 (모집 인원의 30%)";
   return null;
 }
 /** 앱이 먼저 권하거나 찾아 주는 제2트랙 후보에 넣는지. 직접 고를 수는 있다 */

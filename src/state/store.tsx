@@ -1,11 +1,11 @@
 // 앱의 상태 한 곳. 서버가 없어서 이 기기의 localStorage에만 저장한다.
 // 화면은 useApp()으로 값을 읽고 동작을 부른다. 계산은 lib/ 의 함수를 그대로 쓴다.
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { buildCatalog, majorCourses, preferTerm, sharedTrack2Courses, takesFreeEntry } from "../data/curriculum";
 import { entryOf } from "../data/entries";
 import { normName } from "../data/hansung";
 import { COLLEGES } from "../data/majors";
-import { withAttended, type AttendedSave } from "../lib/attended";
+import { lastWent, withAttended, type AttendedSave } from "../lib/attended";
 import type { AutoPlanInput, AutoPlanResult } from "../lib/autoPlan";
 import { withTopic } from "../lib/josa";
 import { todayOf } from "../lib/days";
@@ -13,7 +13,7 @@ import { FREE_ID, planView, REGULAR, type PlanView } from "../lib/planView";
 import { applyRequirementVersion, entryYearOf, REQ } from "../lib/requirements";
 import { cleanRecord, type SchoolKept, type StudyRecord, type Points } from "../lib/schoolLink";
 import { EARLY_AT, emptyTerm, idsOf, isAbroad, isFilled, isOwn, lowerCaps, mergePlan, raiseCaps, OWN, RECORD_MAX, SEASON_MAX, type Away, type Rest, type SemesterPlan, withEarly } from "../lib/termPlan";
-import { relabelTaken, relabelTrack1, type SwitchContext, type TrackCase } from "../lib/trackSwitch";
+import { relabelAll, relabelTaken, type SwitchContext, type TrackCase } from "../lib/trackSwitch";
 import type { Category, Course, Student, TrackRef } from "../types";
 
 export { FREE_ID, REGULAR };
@@ -78,6 +78,8 @@ export interface SetupInput {
   /** 다닌 학기에서 나온 지금 학기와 지난 휴학 (lib/attended) */
   attended: AttendedSave;
 }
+/** 시작 화면을 다시 열어 고친 값. 다닌 학기를 건드리지 않았으면 attended가 null이다 */
+export type ReopenInput = Omit<SetupInput, "attended"> & { attended: AttendedSave | null };
 
 /** 직접 적어 넣는 과목 */
 export interface OwnCourse {
@@ -125,8 +127,11 @@ function load(): Saved | null {
     if (data.v !== 1 || !Array.isArray(data.plans)) return null;
     if (data.track1 ? !trackOf(data.track1) : !entryOf(data.entry, entryYearOf(data.studentId))) return null;
     if (data.track2 && (!data.track1 || !trackOf(data.track2))) data.track2 = null;
-    // 제1트랙을 바꿀 수 없던 때에 저장한 설계에는 제1트랙이 적혀 있지 않다. 그때의 트랙은 지금 트랙과 같다
-    for (const v of data.versions ?? []) if (v.data.track1 === undefined) v.data.track1 = data.track1;
+    // 제1트랙이나 학번을 바꿀 수 없던 때에 저장한 설계에는 그 값이 적혀 있지 않다. 그때의 값은 지금과 같다
+    for (const v of data.versions ?? []) {
+      if (v.data.track1 === undefined) v.data.track1 = data.track1;
+      v.data.studentId ??= data.studentId;
+    }
     data.school = cleanRecord(data.school);
     return data;
   } catch {
@@ -198,7 +203,7 @@ export interface App extends PlanView {
   /** 다닌 학기를 고친다. 지금 학기와 그 달력, 지난 휴학이 함께 바뀌고 담은 과목은 그대로다 */
   setAttended: (picked: AttendedSave) => void;
   /** 시작 화면을 다시 열어 고친 값을 담는다. 담은 과목은 새 학번과 트랙으로 다시 세고 바꾸기 전 설계는 버전으로 남긴다 */
-  reopen: (input: SetupInput) => void;
+  reopen: (input: ReopenInput) => void;
   /** 조기졸업 계획. 넣으면 4-2부터 비운다 (담은 것이 있으면 비우기 전 설계를 버전으로 남긴다) */
   setEarly: (on: boolean) => void;
   addSemester: () => void;
@@ -241,7 +246,11 @@ const Ctx = createContext<Root | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [saved, setSaved] = useState<Saved | null>(load);
 
+  const fresh = useRef(true);
   useEffect(() => {
+    // 막 열었을 때는 쓰지 않는다. 읽지 못한 자료가 있어도 새로 시작하기 전까지는 지우지 않는다
+    if (fresh.current && !saved) return;
+    fresh.current = false;
     try {
       if (saved) localStorage.setItem(KEY, JSON.stringify(saved));
       else localStorage.removeItem(KEY);
@@ -249,6 +258,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // 저장 공간이 막혀 있어도 화면은 그대로 쓴다.
     }
   }, [saved]);
+
+  // 다른 탭에서 고치면 여기서도 다시 읽는다. 읽지 않으면 이 탭에서 저장할 때 그쪽에서 담은 것을 덮어쓴다
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.storageArea !== localStorage || (e.key !== KEY && e.key !== null)) return;
+      const next = load();
+      // 다른 탭이 지웠거나 읽지 못하는 자료를 썼으면 이 탭이 그 자료를 건드리지 않는다
+      if (!next) fresh.current = true;
+      setSaved(next);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   const update = useCallback((fn: (prev: Saved) => Saved) => setSaved((prev) => (prev ? fn(prev) : prev)), []);
 
@@ -301,7 +323,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     /** 다닌 학기를 담은 값. 4-2에 다니면 조기졸업이 아니다. 표시를 남겨 두면 4-1로 되돌렸을 때 4-2에 담은 것이 숨는다 */
     const attend = (prev: Pick<Saved, "plans" | "current">, picked: AttendedSave) => {
-      const next = withAttended(prev.plans, picked);
+      const next = withAttended(prev.plans, picked, lastWent(prev.plans, calOf, prev.current, calIndex(upcomingCalendar())));
       return { current: picked.current, anchor: picked.anchor, plans: Math.max(prev.current, picked.current) > EARLY_AT ? withEarly(next, false) : next };
     };
     const withPlan = (prev: Saved, result: AutoPlanResult, map: (id: string) => string) => mergePlan(prev.plans, result, prev.current, REGULAR, map);
@@ -329,17 +351,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return [...prev.extraCourses.filter((e) => !generals.some((g) => g.id === e.id)), ...generals].filter((e) => used.has(e.id));
     };
 
-    /** 놓여 있는 과목을 새 트랙 기준으로 다시 센다 */
+    /** 놓여 있는 과목을 새 학번과 트랙 기준으로 다시 센다 */
     const recount = (prev: Saved, relabel: (placed: Course[]) => Course[]) => {
       const placed = prev.plans.map((p) => idsOf(p).flatMap((id) => byId.get(id) ?? []));
-      const taken = relabel(placed.flat());
+      const flat = placed.flat();
+      const taken = relabel(flat);
       let k = 0;
       const plansNext = prev.plans.map((p, i) => {
         const ids = placed[i]!.map(() => taken[k++]!.id);
         const cut = p.courseIds.filter((id) => byId.has(id)).length;
         return { ...p, courseIds: ids.slice(0, cut), season: p.season && { ...p.season, courseIds: ids.slice(cut) } };
       });
-      const generals = taken.filter((c) => c.category === "일반선택" && !byId.has(c.id));
+      // 새로 일반선택이 된 과목과 트랙 자리가 바뀐 직접 입력 과목
+      const generals = taken.filter((c, i) => c !== flat[i] && (isOwn(c.id) || (c.category === "일반선택" && !byId.has(c.id))));
       return { extraCourses: keepExtra(prev, generals, plansNext), plans: plansNext };
     };
     /** 제1트랙을 바꾼 뒤의 학생. 제2트랙이 그 트랙이었으면 제2트랙을 비운다 */
@@ -479,11 +503,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           const track1 = trackOf(input.track1);
           const next: Student = { studentId: input.studentId, entryYear, track1, track2: track1 && trackOf(input.track2), entry: entryOf(input.entry, entryYear), interests: input.interests };
           const same = prev.studentId === input.studentId && prev.track1 === input.track1 && prev.track2 === input.track2 && prev.entry === input.entry;
-          const counted = same ? {} : recount(prev, (placed) => relabelTrack1(placed, catalogOf(next)));
+          const counted = same ? {} : recount(prev, (placed) => relabelAll(placed, student, next, catalogOf(next)));
           return {
             ...prev,
             ...counted,
-            ...attend({ ...prev, ...counted }, input.attended),
+            ...(input.attended && attend({ ...prev, ...counted }, input.attended)),
             studentId: input.studentId,
             track1: input.track1,
             entry: input.entry,
@@ -548,7 +572,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if ((!next.track1 && !next.entry) || (prev.track1 === trackId && prev.entry === entry)) return prev;
           return {
             ...prev,
-            ...recount(prev, (placed) => relabelTrack1(placed, catalogOf(next))),
+            ...recount(prev, (placed) => relabelAll(placed, student, next, catalogOf(next))),
             versions: [...prev.versions, version(prev, prev.track1 ? "제1트랙 변경 전" : "제1트랙 선택 전")],
             track1: next.track1?.track.id ?? null,
             entry,
@@ -557,7 +581,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }),
       previewTrack1: (trackId) => {
         const placed = plans.flatMap((p) => idsOf(p).flatMap((id) => byId.get(id) ?? []));
-        const after = relabelTrack1(placed, catalogOf(withTrack1(saved, trackId)));
+        const next = withTrack1(saved, trackId);
+        const after = relabelAll(placed, student, next, catalogOf(next));
         return placed.map((from, i) => ({ from, to: after[i]! }));
       },
       applyFirstYear: (terms) =>
@@ -576,9 +601,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         update((prev) => {
           const v = prev.versions.find((x) => x.id === id);
           if (!v) return prev;
-          const steps = v.data.plans.slice(1, prev.current + 1).reduce((acc, p) => acc + (p.rest?.n ?? 0), prev.current);
-          const anchor = v.firstCal === undefined ? prev.anchor : calFrom(v.firstCal + steps);
-          return { ...prev, versions: [...prev.versions, version(prev, "되돌리기 전")], ...v.data, anchor };
+          const back = { ...prev, versions: [...prev.versions, version(prev, "되돌리기 전")], ...v.data, entry: v.data.entry ?? undefined };
+          if (v.firstCal === undefined) return back;
+          // 휴학이 다르면 같은 달력 학기가 다른 학년이다. 되돌린 설계에서 지금 다니는 학기를 다시 찾는다
+          const cals = v.data.plans.slice(0, REGULAR).map((_, i, list) => v.firstCal! + i + list.slice(1, i + 1).reduce((acc, p) => acc + (p.rest?.n ?? 0), 0));
+          const was = calIndex(calOf(prev.current));
+          const here = Math.min(was, calIndex(upcomingCalendar()));
+          const found = cals.findIndex((c) => c >= here);
+          const current = cals[prev.current] === was ? prev.current : found < 0 ? REGULAR - 1 : found;
+          return { ...back, plans: current > EARLY_AT ? withEarly(back.plans, false) : back.plans, current, anchor: calFrom(cals[current]!) };
         }),
       deleteVersion: (id) => update((prev) => ({ ...prev, versions: prev.versions.filter((x) => x.id !== id) })),
     };

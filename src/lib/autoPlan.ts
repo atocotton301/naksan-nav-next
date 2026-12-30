@@ -181,7 +181,7 @@ function buildModel(input: AutoPlanInput): Model {
   // 분야별 선택필수교양 후보 줄이기
   const perArea = new Map<string, Course[]>();
   for (const c of usable) {
-    if (c.category !== "선택필수교양" || !c.group) continue;
+    if (c.category !== "선택필수교양" || !c.group || c.open === false) continue;
     perArea.set(c.group, [...(perArea.get(c.group) ?? []), c]);
   }
   const keepArea = new Set<string>();
