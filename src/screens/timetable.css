@@ -1,0 +1,172 @@
+/* 시간표: 넓으면 왼쪽에 시간표, 오른쪽에 조건과 분반. 좁으면 차례로 쌓는다 */
+.tt-cols {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+.tt {
+  --hour: 52px;
+  --axis: 28px;
+}
+.tt__days {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  padding-left: var(--axis);
+  margin-bottom: 8px;
+  text-align: center;
+  font-size: var(--fs-2);
+}
+.tt__days .is-free {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+.tt__body {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  padding-left: var(--axis);
+}
+.tt__hour {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-1);
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.tt__col {
+  position: relative;
+}
+.tt__cls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  padding: 5px 6px;
+  border-radius: 8px;
+  font-size: var(--fs-1);
+  line-height: 1.25;
+}
+.tt__cls b,
+.tt__cls span {
+  display: block;
+}
+.tt__cls b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  word-break: break-all;
+}
+.tt__cls--pg { background: var(--l-pg); color: var(--d-pg); }
+.tt__cls--sg { background: var(--l-sg); color: var(--d-sg); }
+.tt__cls--jg { background: var(--l-jg); color: var(--d-jg); }
+.tt__cls--jp { background: var(--l-jp); color: var(--d-jp); }
+.tt__cls--js { background: var(--l-js); color: var(--d-js); }
+.tt__cls--is { background: var(--l-is); color: var(--d-is); }
+.tt-more {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  color: var(--ink-3);
+}
+.tt-main .notice {
+  margin-top: 12px;
+}
+.tt-term select,
+.tt-sec select {
+  max-width: 100%;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+.tt-sec,
+.tt-sec select {
+  display: block;
+  width: 100%;
+}
+.tt-opt {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.tt-days {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.tt-days button {
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.tt-days button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--white);
+  font-weight: 700;
+}
+.tt-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.tt-check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+.tt-list .crs__actions {
+  flex: 1 1 100%;
+  grid-column: 1 / -1;
+}
+@media (min-width: 1000px) {
+  .tt-cols {
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    align-items: start;
+  }
+  .tt-main {
+    grid-row: 1 / 3;
+  }
+  .tt {
+    --hour: 60px;
+    --axis: 34px;
+  }
+}
+/* 폰에서는 칸이 좁아 강의실을 아래 목록에서 본다 */
+@media (max-width: 599px) {
+  .tt__days,
+  .tt__body {
+    gap: 3px;
+  }
+  .tt__cls {
+    padding: 4px;
+  }
+  .tt__cls span {
+    display: none;
+  }
+}
+.tt-opt .seg button {
+  flex: 1;
+}
+@media print {
+  .tt__cls {
+    border: 1px solid #000;
+    background: #fff;
+    color: #000;
+  }
+}
