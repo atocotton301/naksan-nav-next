@@ -16,6 +16,7 @@ import { TableView } from "../ui/charts";
 import { Icon } from "../ui/icons";
 import { Button, CatTag, Empty, Note, Panel, Seg, Stat, Tabs, useNarrow } from "../ui/kit";
 import { TrackPicker } from "../ui/TrackPicker";
+import { AptitudeTest } from "./aptitude";
 import { PlanBoards } from "./compare-board";
 import { FillKey, ReqBar, Role, TrackLines, TrackName } from "./compare-charts";
 import { capText } from "./autoplan-data";
@@ -340,6 +341,8 @@ function Comparison({ track1 }: { track1: TrackRef }) {
       {cases.length > 0 && <PlanBoards cases={cases} series={series} tab={tab} onTab={setTab} onlyDiff={onlyDiff} onOnlyDiff={setOnlyDiff} />}
 
       <Finder ctx={ctx} all={all} picks={picks} busy={busy} onPick={addPick} />
+
+      <AptitudeTest />
 
       <div className="cols cols--7-5">
         <Panel title="비교 전제" level="sub" meta={`${premises.length}건`}>
