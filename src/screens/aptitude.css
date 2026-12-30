@@ -1,0 +1,36 @@
+/* 고용24 직업적성검사 안내. 넓으면 두 칸, 좁으면 한 줄씩 */
+.apt-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 28px;
+}
+.apt-facts dt {
+  font-size: var(--fs-1);
+  color: var(--ink-3);
+}
+.apt-facts dd {
+  margin: 2px 0 0;
+  font-weight: 700;
+}
+.apt-facts dd small {
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.apt-nb {
+  white-space: nowrap;
+}
+.apt-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+@media (max-width: 719px) {
+  .apt-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .apt-btns .btn {
+    flex: 1 1 140px;
+  }
+}

@@ -3,6 +3,7 @@
 // 숫자는 손으로 적지 않고 계산에 쓰는 코드(lib/requirements.ts, data/*, state/store.tsx)에서 읽는다. 학생 정보를 넣기 전에도 볼 수 있다.
 import "./basis.css";
 import { useMemo, type ReactNode } from "react";
+import { APTITUDE } from "../data/aptitude";
 import { CALENDAR_SOURCE } from "../data/calendar";
 import { majorCourses } from "../data/curriculum";
 import { ACADEMIC_OFFICE, OFFICIAL_LINKS } from "../data/hansung";
@@ -781,6 +782,14 @@ export function Basis() {
                   <small>기획조정처 2026-08-13</small>
                 </>,
                 "이름이 바뀌거나 모집을 멈추는 트랙의 안내",
+              ],
+              [
+                "직업적성검사",
+                <>
+                  <Out href={APTITUDE.infoUrl}>고용24 「{APTITUDE.name}」 검사 안내</Out>{" "}
+                  <small>{APTITUDE.asOf} 확인</small>
+                </>,
+                "트랙을 고르는 화면의 안내와 링크. 검사 결과는 받지 않고 계산에도 쓰지 않음",
               ],
             ]}
           />

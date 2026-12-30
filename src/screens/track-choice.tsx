@@ -16,6 +16,7 @@ import type { Course, EntryUnit, TrackRef } from "../types";
 import { Icon } from "../ui/icons";
 import { Button, CatTag, countsAs, Notes, OfficeNote, Panel } from "../ui/kit";
 import { CourseName } from "../ui/words";
+import { AptitudeTest } from "./aptitude";
 import { periodText } from "./Calendar";
 import { withRo } from "./compare-data";
 
@@ -169,6 +170,8 @@ export function TrackChoice({ onDone }: { onDone: (said: string) => void }) {
           ]}
         />
       </Panel>
+
+      <AptitudeTest />
     </>
   );
 }
