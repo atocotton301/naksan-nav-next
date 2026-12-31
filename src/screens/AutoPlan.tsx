@@ -686,6 +686,10 @@ function Designer() {
             <Note>
               제2트랙 없이 {student.track1!.track.name} 전공 {REQ.major.total}학점으로 졸업하는 {REQ.solo === "전공" ? student.admission?.kind : REQ.solo} 기준입니다.
             </Note>
+          ) : REQ.minor ? (
+            <Note>
+              {student.track1!.track.name} 57학점과 부전공 {student.track2!.track.name} 21학점으로 졸업하는 융합전공Ⅱ 기준입니다.
+            </Note>
           ) : (
             !student.track2 && <Note>제2트랙 미선택 상태라 제1트랙과 교양만 설계했습니다.</Note>
           )}

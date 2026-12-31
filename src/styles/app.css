@@ -1336,6 +1336,21 @@ svg {
   font-weight: 700;
   color: var(--ink-2);
 }
+/* 제2트랙을 듣는 방식을 고르는 칸과 설명 (ui/MajorWay) */
+.mw {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 4px;
+}
+/* 아주 좁은 폰에서는 이름과 학점을 두 줄로 */
+@media (max-width: 374px) {
+  .mw .seg button {
+    padding: 6px 10px;
+    white-space: normal;
+    word-break: keep-all;
+  }
+}
 .field input,
 .field select,
 .field textarea {

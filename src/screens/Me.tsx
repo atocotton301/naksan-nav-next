@@ -5,7 +5,7 @@ import "./me.css";
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { go } from "../App";
 import { buildCatalog, commonCourses, sharedTrack2Courses } from "../data/curriculum";
-import { entryOf, FREE_ENTRY, track2Note } from "../data/entries";
+import { canMinor, entryOf, FREE_ENTRY, track2Note } from "../data/entries";
 import { MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
 import { entryYearOf, REQ, requirementVersion } from "../lib/requirements";
 import { attendedOf } from "../lib/attended";
@@ -18,6 +18,7 @@ import { Swatch, TableView } from "../ui/charts";
 import { Icon } from "../ui/icons";
 import { Button, CatTag, Empty, Note, Panel } from "../ui/kit";
 import { stepName } from "../ui/AttendedPicker";
+import { MajorWay } from "../ui/MajorWay";
 import { TermDialog } from "../ui/TermDialog";
 import { TrackPicker } from "../ui/TrackPicker";
 import { dropPaste } from "./PastImport";
@@ -239,6 +240,7 @@ export function Me() {
                   setMoved(null);
                 }}
               />
+              {!pending && student.track2 && canMinor(student) && <MajorWay value={!!student.minor} main={student.track1.track.name} second={student.track2.track.name} onChange={app.setMinor} />}
               {!pending && (
                 <p className="said" role="status">
                   {moved}

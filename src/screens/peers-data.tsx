@@ -1,7 +1,7 @@
 // 로드맵 비교의 자료. 공유 형식(lib/share)과 로드맵 자료(lib/roadmapData), 졸업요건 줄(lib/chartData)에서 꺼내기만 하고 새로 정한 기준은 없다.
 import { Fragment, useRef } from "react";
 import { takesFreeEntry } from "../data/curriculum";
-import { soloOf } from "../data/entries";
+import { minorOf, soloOf } from "../data/entries";
 import { normName } from "../data/hansung";
 import { requirementItems, type RequirementItem } from "../lib/chartData";
 import { REGULAR } from "../lib/planView";
@@ -178,6 +178,8 @@ export function scopeOf(student: Student, s: SharedRoadmap): Scope {
   else if (mySolo && !theirSolo) major(`나는 심화전공이고 상대는 ${two(refs.length === 2)}`, "t1", "t2");
   else if (!mySolo && theirSolo) major(`상대는 심화전공이고 나는 ${two(!!student.track2)}`, "t1", "t2");
   else if (mineSolo && otherSolo && mineSolo.total !== otherSolo.total) major("전공 기준이 달라", "t1", "t2");
+  // 본 전공 57학점과 부전공 21학점은 39학점씩과 기준이 다르고, 둘 다 부전공이어도 서로 자리가 바뀌어 있으면 다르다
+  else if ((minorOf(student) || minorOf(other)) && !(minorOf(student) && minorOf(other) && slot.t1 !== 2 && slot.t2 !== 1)) major("전공 이수 방식(39+39, 57+21)이 달라", "t1", "t2");
   else if (!slot.t1 && !slot.t2) major("트랙이 달라", "t1", "t2");
   else if (!slot.t1) major("제1트랙이 달라", "t1");
   else if (!slot.t2 && !mySolo) major(!student.track2 ? "나는 제2트랙을 정하지 않아" : refs.length < 2 ? "상대는 제2트랙을 정하지 않아" : "제2트랙이 달라", "t2");

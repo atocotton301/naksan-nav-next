@@ -2,7 +2,7 @@
 import "./my-spec.css";
 import type { ReactNode } from "react";
 import { takesFreeEntry } from "../data/curriculum";
-import { REQ, withRequirement, type ReqStudent } from "../lib/requirements";
+import { majorOf, REQ, withRequirement, type ReqStudent } from "../lib/requirements";
 import { SegBar, specParts } from "../screens/Basis";
 import type { Student } from "../types";
 
@@ -13,7 +13,8 @@ export function MySpec({ student }: { student: SpecStudent }) {
   const parts = specParts(spec);
   const value = (key: string) => parts.find((p) => p.key === key)?.value ?? 0;
   const { major } = spec;
-  const inMajor = major.basic + major.required > 0 ? `전공기초 ${major.basic} · 전공필수 ${major.required} 이상` : "이수구분은 상관없음";
+  const inOf = (m: typeof major) => (m.basic + m.required > 0 ? `전공기초 ${m.basic} · 전공필수 ${m.required} 이상` : "이수구분은 상관없음");
+  const inMajor = inOf(major);
   const area = [spec.liberalCore && `${spec.liberalCore.area} ${spec.liberalCore.need}`, spec.liberalAreaMin > 0 ? `${spec.liberalAreaMin}개 분야 이상` : spec.liberalAreas.length === 1 && spec.liberalAreas[0]];
   const rows: { tone?: string; name: ReactNode; credits: ReactNode; more?: ReactNode }[] = [
     { tone: "pg", name: "필수교양", credits: value("pg"), more: spec.liberalBasic.map((b) => `${b.label} ${b.need}`).join(" · ") },
@@ -22,7 +23,7 @@ export function MySpec({ student }: { student: SpecStudent }) {
       ? [{ tone: "jp", name: student.track1 ? `${student.track1.track.name} 전공` : "전공", credits: major.total, more: `${inMajor} · ${spec.solo === "전공" ? "트랙 하나로 졸업" : `제2트랙 없는 ${spec.solo}`}` }]
       : [
           { tone: "jp", name: "제1트랙 전공", credits: major.total, more: inMajor },
-          { tone: "jp", name: "제2트랙 전공", credits: major.total, more: inMajor },
+          { tone: "jp", name: spec.minor ? "제2트랙 부전공" : "제2트랙 전공", credits: majorOf(2, spec).total, more: inOf(majorOf(2, spec)) },
         ]),
     { tone: "is", name: "그 밖의 학점", credits: value("rest"), more: spec.liberalOpen && spec.liberalTotal > 0 ? `어느 과목이든. 전공이 아닌 과목은 모두 ${spec.liberalTotal} 이상` : "어느 과목이든" },
   ];
