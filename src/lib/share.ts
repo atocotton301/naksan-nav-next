@@ -1,7 +1,7 @@
 // 로드맵 공유. 서버가 없어서 로드맵 하나를 주소 하나에 모두 담는다. 주소를 받은 사람은 같은 계산으로 다시 그려 본다.
 // 주소에 담는 것은 입학년도 두 자리, 트랙, 학기별 과목과 일정(휴학, 교환학생, 학점교류, 계절학기, 조기졸업), 별명, 한마디뿐이다. 학번 전체와 관심 분야, 신청 한도는 담지 않는다.
 import { buildCatalog, commonCourses, FREE_ENTRY_COURSE, sharedTrack2Courses, takesFreeEntry } from "../data/curriculum";
-import { entryOf, FREE_ENTRY_ID } from "../data/entries";
+import { entryOf, FREE_ENTRY_ID, minorOf } from "../data/entries";
 import { normName } from "../data/hansung";
 import { calIndex, trackOf, type App, type SemesterPlan } from "../state/store";
 import type { Admission, Category, Course, Student } from "../types";
@@ -23,6 +23,8 @@ export interface SharedRoadmap {
   plans: SemesterPlan[];
   /** 편입생이면 편입 구분과 학년. 졸업요건이 달라서 함께 담는다 */
   admission?: Admission;
+  /** 제2트랙을 부전공으로 듣는지 (융합전공Ⅱ) */
+  minor?: true;
   /** 교육과정에 없는 과목 (트랙을 바꾸면서 일반선택이 된 과목, 직접 적은 과목). plans에는 `x:순번`으로 들어간다 */
   extra: SharedExtra[];
   name: string;
@@ -100,6 +102,7 @@ export function shareOf(app: App, name: string, note: string): SharedRoadmap {
     name: clip(name, NAME_MAX),
     note: clip(note, NOTE_MAX),
     ...(app.student.admission && { admission: app.student.admission }),
+    ...(minorOf(app.student) && { minor: true as const }),
   };
   return { id: idOf(body), ...body };
 }
@@ -140,7 +143,7 @@ export function encodeShare(s: SharedRoadmap): string {
       : [],
   );
   const extra = s.extra.map((e) => (e.category ? [e.name, e.credits, CATEGORIES.indexOf(e.category), e.trackSlot ?? 0, e.group ?? ""] : [e.name, e.credits]));
-  const json = JSON.stringify([1, s.entry, s.track1, s.track2, s.current, s.firstCal, terms, extra, s.name, s.note, ...(more.length || s.admission ? [more] : []), ...(s.admission ? [ENTERS.findIndex((a) => a.kind === s.admission!.kind && a.transferGrade === s.admission!.transferGrade)] : [])]);
+  const json = JSON.stringify([1, s.entry, s.track1, s.track2, s.current, s.firstCal, terms, extra, s.name, s.note, ...(more.length || s.admission || s.minor ? [more] : []), ...(s.admission || s.minor ? [ENTERS.findIndex((a) => a.kind === s.admission?.kind && a.transferGrade === s.admission.transferGrade)] : []), ...(s.minor ? [1] : [])]);
   const bytes = new TextEncoder().encode(json);
   return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""))
     .replace(/\+/g, "-")
@@ -157,11 +160,11 @@ export function decodeShare(code: string): SharedRoadmap | null {
     const bytes = Uint8Array.from(atob(code.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
     const v = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown[];
     if (!Array.isArray(v) || v[0] !== 1) return null;
-    const [, entry, track1, track2, current, firstCal, terms, extra, name, note, more = [], enter] = v;
+    const [, entry, track1, track2, current, firstCal, terms, extra, name, note, more = [], enter = -1, minor] = v;
     if (!int(entry, 0, 99) || !int(current, 0, 12) || !int(firstCal, 4000, 4200)) return null;
     if (typeof track1 !== "string" || !trackOf(track1)) return null;
     if (track2 !== null && (typeof track2 !== "string" || !trackOf(track2) || track2 === track1)) return null;
-    if (enter !== undefined && !int(enter, 0, ENTERS.length - 1)) return null;
+    if (!int(enter, -1, ENTERS.length - 1) || (minor !== undefined && (minor !== 1 || track2 === null))) return null;
     if (!Array.isArray(terms) || terms.length < REGULAR || terms.length > REGULAR + 4) return null;
     if (!Array.isArray(extra) || extra.length > 120) return null;
     let plans = terms.map((t): SemesterPlan => {
@@ -215,7 +218,8 @@ export function decodeShare(code: string): SharedRoadmap | null {
       }),
       name: clip(String(name ?? ""), NAME_MAX),
       note: clip(String(note ?? ""), NOTE_MAX),
-      ...(enter !== undefined && { admission: ENTERS[enter as number]! }),
+      ...(enter !== -1 && { admission: ENTERS[enter as number]! }),
+      ...(minor === 1 && { minor: true as const }),
     };
     return { id: idOf(body), ...body };
   } catch {
@@ -234,7 +238,7 @@ const views = new Map<string, PlanView>();
 export function viewOfShare(s: SharedRoadmap): PlanView {
   const hit = views.get(s.id);
   if (hit) return hit;
-  const student: Student = { studentId: String(s.entry), entryYear: 2000 + s.entry, track1: trackOf(s.track1)!, track2: trackOf(s.track2), interests: s.sample?.interests ?? [], admission: s.admission };
+  const student: Student = { studentId: String(s.entry), entryYear: 2000 + s.entry, track1: trackOf(s.track1)!, track2: trackOf(s.track2), interests: s.sample?.interests ?? [], admission: s.admission, minor: s.minor };
   // 한성 이마기난스 대신 AI+X 전공탐색을 담았으면 상상력인재학부로 입학한 학생이다. 졸업요건의 과목 이름을 그쪽으로 맞춘다
   if (s.extra.some((e) => e.category === "필수교양" && normName(e.name) === "AI+X전공탐색") || s.plans.some((p) => p.courseIds.includes(FREE_ENTRY_COURSE.id) || p.season?.courseIds.includes(FREE_ENTRY_COURSE.id))) student.entry = entryOf(FREE_ENTRY_ID, student.entryYear);
   const free = takesFreeEntry(student);

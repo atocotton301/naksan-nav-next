@@ -2,7 +2,7 @@
 // 화면은 useApp()으로 값을 읽고 동작을 부른다. 계산은 lib/ 의 함수를 그대로 쓴다.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { buildCatalog, commonCourses, majorCourses, preferTerm, sharedTrack2Courses, takesFreeEntry } from "../data/curriculum";
-import { entryOf } from "../data/entries";
+import { canMinor, entryOf } from "../data/entries";
 import { normName } from "../data/hansung";
 import { COLLEGES } from "../data/majors";
 import { guessBase, lastWent, withAttended, type AttendedSave } from "../lib/attended";
@@ -38,6 +38,8 @@ interface Core {
   entry?: string;
   /** 제2트랙. 제1트랙이 없으면 제2트랙도 없다 */
   track2: string | null;
+  /** 제2트랙을 부전공으로 듣는지 (융합전공Ⅱ) */
+  minor?: boolean;
   plans: SemesterPlan[];
   /** 교육과정에 없는 과목. 트랙을 바꾸면서 일반선택이 된 이전 트랙 과목과 직접 적어 넣은 과목이 여기 남는다 */
   extraCourses: Course[];
@@ -77,6 +79,7 @@ export interface SetupInput {
   track1: string | null;
   entry?: string;
   track2: string | null;
+  minor?: boolean;
   interests: string[];
   /** 다닌 학기에서 나온 지금 학기와 지난 휴학 (lib/attended) */
   attended: AttendedSave;
@@ -231,6 +234,8 @@ export interface App extends PlanView {
   applySwitch: (picked: TrackCase) => void;
   /** 계획은 그대로 두고 제2트랙만 바꾼다. 이전 제2트랙 과목은 인정되거나 일반선택으로 남는다 */
   changeTrack2: (trackId: string | null) => void;
+  /** 제2트랙을 부전공으로 들을지. 담은 과목은 그대로고 기준만 바뀐다 */
+  setMinor: (on: boolean) => void;
   /**
    * 제1트랙을 정하거나 바꾼다. null이면 트랙 미정으로 되돌리고 그때는 entry에 입학한 학부를 넣는다.
    * 담아 둔 과목은 새 트랙의 전공으로 다시 세고 없으면 일반선택으로 남긴다. 바꾸기 전 설계는 버전으로 남긴다
@@ -297,7 +302,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const track1 = trackOf(saved.track1);
     const entry = entryOf(saved.entry, entryYear);
     if (!track1 && !entry) return null;
-    const student: Student = { studentId: saved.studentId, entryYear, track1, track2: track1 && trackOf(saved.track2), entry, interests: saved.interests, admission: saved.admission };
+    const student: Student = { studentId: saved.studentId, entryYear, track1, track2: track1 && trackOf(saved.track2), entry, interests: saved.interests, admission: saved.admission, minor: saved.minor };
     applyRequirementVersion(student, takesFreeEntry(student));
     const base = catalogOf(student);
     const ids = new Set(base.map((c) => c.id));
@@ -306,7 +311,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const common = commonCourses(student);
     return { student, courses, extras, common, byId: new Map([...common, ...courses].map((c) => [c.id, c])) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [saved?.studentId, saved?.track1, saved?.entry, saved?.track2, saved?.extraCourses, saved?.interests, saved?.admission]);
+  }, [saved?.studentId, saved?.track1, saved?.entry, saved?.track2, saved?.extraCourses, saved?.interests, saved?.admission, saved?.minor]);
 
   const app = useMemo<App | null>(() => {
     if (!saved || !catalog) return null;
@@ -343,7 +348,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       name: `${name} (${stamp()})`,
       savedAt: stamp(),
       firstCal: calIndex(calOf(0)),
-      data: { studentId: prev.studentId, track1: prev.track1, entry: prev.entry, track2: prev.track2, plans: prev.plans.map((p) => ({ ...p, courseIds: [...p.courseIds] })), extraCourses: prev.extraCourses },
+      data: { studentId: prev.studentId, track1: prev.track1, entry: prev.entry, track2: prev.track2, minor: prev.minor, plans: prev.plans.map((p) => ({ ...p, courseIds: [...p.courseIds] })), extraCourses: prev.extraCourses },
     });
     /** 다닌 학기를 담은 값. 4-2에 다니면 조기졸업이 아니다. 표시를 남겨 두면 4-1로 되돌렸을 때 4-2에 담은 것이 숨는다 */
     const attend = (prev: Pick<Saved, "plans" | "current">, picked: AttendedSave) => {
@@ -544,6 +549,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             track1: input.track1,
             entry: input.entry,
             track2: input.track1 ? input.track2 : null,
+            minor: input.minor || undefined,
             interests: input.interests,
             versions: same ? prev.versions : [...prev.versions, version(prev, "학생 정보 변경 전")],
           };
@@ -579,6 +585,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             ...prev,
             versions: [...prev.versions, version(prev, "제2트랙 변경 전")],
             track2: picked.ref.track.id,
+            minor: picked.minor || undefined,
             extraCourses: keepExtra(prev, picked.generals, plansNext),
             plans: plansNext,
           };
@@ -595,8 +602,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
             ...recount(prev, (placed) => relabelTaken(placed, majorCourses(track1, 1), next ? majorCourses(next, 2) : []).taken),
             versions: [...prev.versions, version(prev, "제2트랙 변경 전")],
             track2: next ? next.track.id : null,
+            minor: next ? prev.minor : undefined,
           };
         }),
+      setMinor: (on) => update((prev) => ({ ...prev, minor: on || undefined })),
       changeTrack1: (trackId, entryId) =>
         update((prev) => {
           const next = withTrack1(prev, trackId, entryId);
@@ -609,6 +618,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             track1: next.track1?.track.id ?? null,
             entry,
             track2: next.track2?.track.id ?? null,
+            minor: (next.track2 && canMinor(next) && prev.minor) || undefined,
           };
         }),
       previewTrack1: (trackId) => {
@@ -633,7 +643,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         update((prev) => {
           const v = prev.versions.find((x) => x.id === id);
           if (!v) return prev;
-          const back = { ...prev, versions: [...prev.versions, version(prev, "되돌리기 전")], ...v.data, entry: v.data.entry ?? undefined };
+          const back = { ...prev, versions: [...prev.versions, version(prev, "되돌리기 전")], ...v.data, entry: v.data.entry ?? undefined, minor: v.data.minor ?? undefined };
           if (v.firstCal === undefined) return back;
           // 휴학이 다르면 같은 달력 학기가 다른 학년이다. 되돌린 설계에서 지금 다니는 학기를 다시 찾는다
           const cals = v.data.plans.slice(0, REGULAR).map((_, i, list) => v.firstCal! + i + list.slice(1, i + 1).reduce((acc, p) => acc + (p.rest?.n ?? 0), 0));
@@ -657,6 +667,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           track1: input.track1,
           entry: input.entry,
           track2: input.track1 ? input.track2 : null,
+          minor: input.minor || undefined,
           interests: input.interests,
           current: input.attended.current,
           anchor: input.attended.anchor,

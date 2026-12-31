@@ -96,6 +96,8 @@ export interface Admission {
 export interface Student {
   /** 편입생에게만 있다. 신입학이면 없다 */
   admission?: Admission;
+  /** 제2트랙을 부전공으로 듣는지 (융합전공Ⅱ). 고를 수 있는 학생인지는 data/entries의 minorOf가 본다 */
+  minor?: boolean;
   studentId: string;
   entryYear: number;
   /** 1학년은 학부로 입학해서 아직 없을 수 있다. 그때는 entry가 있고 track2도 없다 */

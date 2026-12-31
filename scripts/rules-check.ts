@@ -55,6 +55,14 @@ is("06~09학번", spec(two(2009)), "140 0 20~23 0/0/39 12 0 0 24");
 is("05학번 이전", spec(two(2005)), "140 0 20~23 0/0/39 8 0 0 19");
 const DEPT = "융합행정학과";
 is("심화전공", [2025, 2018, 2016].map((y) => withRequirement(who(y, DEPT), () => [REQ.solo, REQ.major.basic, REQ.major.required, REQ.major.total].join(" "))), ["심화전공 3 15 78", "심화전공 3 15 78", "심화전공 0 0 78"]);
+// 융합전공Ⅱ: 본 전공 57학점과 부전공 21학점 (25쪽)
+{
+  const minor = (y: number, t1: string, t2: string | undefined = "웹공학트랙", admission?: Admission) => withRequirement({ ...who(y, t1, t2, admission), minor: true }, () => [REQ.major, REQ.minor].map((m) => (m ? `${m.basic}/${m.required}/${m.total}` : "")).join(" "));
+  is("융합전공Ⅱ", [2025, 2017, 2016].map((y) => minor(y, "AI응용학과")), ["3/15/57 3/12/21", "3/15/57 3/12/21", "0/0/57 0/0/21"]);
+  is("트랙 학생과 학사편입생은 부전공으로 나누지 않는다", [minor(2025, "빅데이터트랙"), minor(2025, "AI응용학과", "웹공학트랙", { kind: "학사편입", transferGrade: 3 })], ["3/15/39 ", "3/15/39 "]);
+  is("제2트랙이 없으면 심화전공이다", withRequirement({ ...who(2025, "AI응용학과"), minor: true }, () => [REQ.solo, REQ.major.total, REQ.minor ?? null]), ["심화전공", 78, null]);
+  is("전공 합계", withRequirement({ ...who(2025, "AI응용학과", "웹공학트랙"), minor: true }, () => evaluate([], 0, true).majorTotal.need), 78);
+}
 is("글로벌인재대학 24학번부터", withRequirement(who(2025, "SW융합학과"), () => [numbers(), REQ.liberalCore?.need, REQ.liberalBasic.length]), ["130 800 18~21 3/15/78 13 15 3 31", 9, 5]);
 is("미래플러스대학", [2025, 2022].map((y) => withRequirement(who(y, DEPT), () => [REQ.liberalBasic.reduce((a, g) => a + g.need, 0), REQ.liberalAreaCredits.min, REQ.liberalAreaMin, REQ.liberalTotal].join(" "))), ["13 15 0 31", "6 18 0 28"]);
 const general = (transferGrade: 2 | 3): Admission => ({ kind: "일반편입", transferGrade });
@@ -95,6 +103,8 @@ is("옛 이름의 영어와 컴퓨터", [basicGroupOf("대학영어Ⅰ"), basicG
   const share: SharedRoadmap = { id: "", entry: 25, track1: s.track1!.track.id, track2: s.track2!.track.id, current: 4, firstCal: 2023 * 2, plans: view([]).plans, admission: s.admission, extra: [], name: "", note: "" };
   const back = decodeShare(encodeShare(share))!;
   is("공유 주소에 편입 구분이 남는다", [back.admission, viewOfShare(back).statusDone.totalCredits.have], [general(3), 65]);
+  const dept: SharedRoadmap = { ...share, track1: "AI응용학과", admission: undefined, minor: true, plans: Array.from({ length: REGULAR }, emptyTerm) };
+  is("공유 주소에 부전공이 남는다", [dept, { ...dept, admission: general(3) }].map((x) => decodeShare(encodeShare(x))!).map((x) => [x.minor, x.admission?.kind ?? "", viewOfShare(x).statusDone.track2!.total.need]), [[true, "", 21], [true, "일반편입", 21]]);
   is("신입학은 예전 주소와 같다", decodeShare(encodeShare({ ...share, admission: undefined }))!.admission, undefined);
 }
 
@@ -109,6 +119,9 @@ const cases: [string, Student][] = [
   ["15학번", two(2015)],
   ["18학번 심화전공", who(2018, "SW융합학과")],
   ["글로벌인재대학 25학번", who(2025, "SW융합학과")],
+  ["융합전공Ⅱ 25학번", { ...who(2025, "AI응용학과", "웹공학트랙"), minor: true }],
+  ["융합전공Ⅱ 22학번", { ...who(2022, DEPT, "빅데이터트랙"), minor: true }],
+  ["융합전공Ⅱ 16학번", { ...who(2016, "AI응용학과", "빅데이터트랙"), minor: true }],
   ["미래플러스 25학번", who(2025, DEPT)],
   ["미래플러스 22학번", who(2022, DEPT)],
   ["일반편입 3학년", who(2025, "빅데이터트랙", "웹공학트랙", general(3))],

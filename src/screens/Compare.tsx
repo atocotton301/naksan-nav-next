@@ -1,7 +1,7 @@
 // 트랙 비교. 조건 → 지금 트랙과 후보 트랙을 나란히 놓은 비교표(이름, 판정, 요건마다 숫자와 막대) → 졸업 시점과 누적 학점 → 인정이 달라지는 과목 → 학기별 계획 → 다른 트랙 찾기 → 전제와 확인처.
 // 계산은 lib/trackSwitch.ts를 그대로 쓴다. 표와 그래프의 값은 compare-data에서 같이 받는다.
 import "./compare.css";
-import { FREE_ENTRY, offersTrack2, track2Note } from "../data/entries";
+import { canMinor, FREE_ENTRY, minorOf, offersTrack2, track2Note } from "../data/entries";
 import { ACADEMIC_OFFICE } from "../data/hansung";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { go } from "../App";
@@ -16,6 +16,7 @@ import type { TrackRef } from "../types";
 import { TableView } from "../ui/charts";
 import { Icon } from "../ui/icons";
 import { Button, CatTag, Empty, Note, Panel, Seg, Stat, Tabs, useNarrow } from "../ui/kit";
+import { MajorWay } from "../ui/MajorWay";
 import { TrackPicker } from "../ui/TrackPicker";
 import { AptitudeTest } from "./aptitude";
 import { PlanBoards } from "./compare-board";
@@ -58,11 +59,13 @@ function SoloFirst({ track1 }: { track1: TrackRef }) {
   const { student } = useApp();
   const solo = REQ.major;
   const { major: two } = specFor(student.entryYear);
+  /** 부전공으로 듣는 융합전공Ⅱ의 기준. 학사편입생에게는 없다 */
+  const both = minorOf({ track1, track2: track1, minor: true, entryYear: student.entryYear, admission: student.admission });
   return (
     <Panel title="제2트랙은 고르지 않아도 됩니다" level="sub">
       <p className="text">
         {REQ.solo === "심화전공"
-          ? `${withTopic(track1.track.name)} 전공 하나로 졸업하는 심화전공을 할 수 있습니다. 제2트랙을 고르면 융합전공이 되어 전공학점 기준이 바뀝니다.`
+          ? `${withTopic(track1.track.name)} 전공 하나로 졸업하는 심화전공을 할 수 있습니다. 제2트랙을 고르면 융합전공이 되어 아래의 기준 가운데 하나로 바뀝니다.`
           : `${student.admission?.kind ?? "편입"}생은 ${track1.track.name} 하나로 졸업할 수 있습니다. 제2트랙을 고르면 두 곳의 전공을 모두 채웁니다.`}
       </p>
       <div className="table-wrap">
@@ -75,8 +78,13 @@ function SoloFirst({ track1 }: { track1: TrackRef }) {
                 {REQ.solo} <small>제2트랙 없음</small>
               </th>
               <th scope="col">
-                융합전공 <small>제2트랙 선택</small>
+                융합전공{both && "Ⅰ"} <small>{both ? "두 곳을 똑같이" : "제2트랙 선택"}</small>
               </th>
+              {both && (
+                <th scope="col">
+                  융합전공Ⅱ <small>전공과 부전공</small>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -95,6 +103,11 @@ function SoloFirst({ track1 }: { track1: TrackRef }) {
                 <td>
                   <span className="cp-nb">{two[key]}학점씩</span> <span className="cp-nb">두 개</span>
                 </td>
+                {both && (
+                  <td className="cp-nb">
+                    {both.main[key]} + {both.minor[key]}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -125,6 +138,8 @@ function Comparison({ track1 }: { track1: TrackRef }) {
     return [mate?.track.id ?? "", ""];
   });
   const [light, setLight] = useState(false);
+  /** 제2트랙이 없는 학과나 전공 학생이 후보를 부전공으로 볼지. 이미 있으면 내 정보에서 고른 방식을 따른다 */
+  const [minor, setMinor] = useState(false);
   const [run, setRun] = useState<Run>({ state: "loading" });
   const [again, setAgain] = useState(0);
   /** 바꾸기 확인 상자를 연 트랙 */
@@ -141,8 +156,11 @@ function Comparison({ track1 }: { track1: TrackRef }) {
   // switchContext가 읽는 것: 학생, 학기별 계획, 지금 학기의 달력, 교육과정 밖 과목, 과목 찾기 표.
   const { plans, extraCourses } = saved;
   const { byId } = app;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const ctx = useMemo(() => app.switchContext(start, light), [student, plans, app.saved.anchor, extraCourses, byId, start, light]);
+  const ctx = useMemo(() => {
+    const got = app.switchContext(start, light);
+    return hasTrack2 ? got : { ...got, student: { ...got.student, minor } };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [minor, hasTrack2, student, plans, app.saved.anchor, extraCourses, byId, start, light]);
 
   useEffect(() => {
     let alive = true;
@@ -283,6 +301,7 @@ function Comparison({ track1 }: { track1: TrackRef }) {
             <b className="printonly">{light ? capText(app, start, true) : `한도 ${capText(app, start, false)}`}</b>
           </div>
         </div>
+        {!hasTrack2 && canMinor(student) && <MajorWay value={minor} main={track1.track.name} onChange={setMinor} />}
         <dl className="cp-facts" aria-label="계산 기준">
           <div>
             <dt>시작 학기</dt>
@@ -302,6 +321,12 @@ function Comparison({ track1 }: { track1: TrackRef }) {
             <dt>제1트랙</dt>
             <dd>{track1.track.name}</dd>
           </div>
+          {hasTrack2 && canMinor(student) && (
+            <div>
+              <dt>이수 방식</dt>
+              <dd>{REQ.minor ? "융합전공Ⅱ (57+21학점)" : "융합전공Ⅰ (39학점씩)"}</dd>
+            </div>
+          )}
         </dl>
       </Panel>
 

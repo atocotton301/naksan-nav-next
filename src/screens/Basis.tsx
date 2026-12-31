@@ -5,10 +5,10 @@ import "./basis.css";
 import { useMemo, type ReactNode } from "react";
 import { APTITUDE } from "../data/aptitude";
 import { CALENDAR_SOURCE } from "../data/calendar";
-import { majorCourses } from "../data/curriculum";
+import { majorCourses, takesFreeEntry } from "../data/curriculum";
 import { ACADEMIC_OFFICE, OFFICIAL_LINKS } from "../data/hansung";
 import { JS_COLLECTED_AT } from "../data/jongjeongsi";
-import { specFor, type RequirementSpec } from "../lib/requirements";
+import { majorOf, REQ, type RequirementSpec, specFor, withRequirement } from "../lib/requirements";
 import { HAS_SERVER } from "../lib/talkServer";
 import { RULES } from "../lib/termRules";
 import { MAX_EXTRA, REGULAR, TRACKS, useRoot } from "../state/store";
@@ -43,12 +43,12 @@ export function specParts(spec: RequirementSpec): Part[] {
   const area = spec.liberalOpen ? spec.liberalAreaCredits.min : Math.max(0, spec.liberalTotal - basic);
   const major = spec.major.total;
   // 심화전공은 전공이 하나다
-  const second = spec.solo ? 0 : major;
+  const second = spec.solo ? 0 : majorOf(2, spec).total;
   return [
     { key: "pg", name: "필수교양", value: basic, tone: "pg" },
     { key: "sg", name: spec.liberalOpen ? "선택필수교양" : "그 밖의 교양", value: area, tone: "sg" },
     { key: "m1", name: spec.solo ? "전공" : "제1트랙 전공", value: major, tone: "jp" },
-    { key: "m2", name: "제2트랙 전공", value: second, tone: "jp" },
+    { key: "m2", name: spec.minor ? "제2트랙 부전공" : "제2트랙 전공", value: second, tone: "jp" },
     { key: "rest", name: "그 밖의 학점", value: Math.max(0, spec.totalCredits - basic - area - major - second), tone: "is" },
   ];
 }
@@ -85,9 +85,9 @@ export function SpecBars({ mine, table = "open", compact = false }: { mine?: Req
   const cls = (spec: RequirementSpec, more = "") => `${more} ${spec === mine ? "is-mine" : ""} ${near.includes(spec) ? "" : "is-far"}`.replace(/\s+/g, " ").trim() || undefined;
   const rows: { label: ReactNode; sub?: boolean; pick: (spec: RequirementSpec) => ReactNode }[] = [
     { label: "졸업학점", pick: (s) => s.totalCredits },
-    { label: "전공 합계 (트랙마다)", pick: (s) => (s.solo ? `${s.solo.replace("전공", "")} ${s.major.total}`.trim() : s.major.total) },
-    { label: "전공기초", sub: true, pick: (s) => s.major.basic || "-" },
-    { label: "전공필수", sub: true, pick: (s) => s.major.required || "-" },
+    { label: "전공 합계 (트랙마다)", pick: (s) => (s.solo ? `${s.solo.replace("전공", "")} ${s.major.total}`.trim() : s.minor ? `${s.major.total}+${s.minor.total}` : s.major.total) },
+    { label: "전공기초", sub: true, pick: (s) => (s.minor?.basic ? `${s.major.basic}+${s.minor.basic}` : s.major.basic || "-") },
+    { label: "전공필수", sub: true, pick: (s) => (s.minor?.required ? `${s.major.required}+${s.minor.required}` : s.major.required || "-") },
     { label: "교양 합계", pick: (s) => s.liberalTotal || "-" },
     { label: "필수교양", sub: true, pick: (s) => basicSum(s) || "-" },
     { label: "선택필수교양 학점", sub: true, pick: (s) => s.liberalAreaCredits.min || "-" },
@@ -141,8 +141,8 @@ export function SpecBars({ mine, table = "open", compact = false }: { mine?: Req
           .map((p) => (
             <li key={p.key}>
               <span className={`dot dot--${p.tone}`} />
-              {p.key === "sg" && !mine ? "선택필수교양 (18학번 이전은 그 밖의 교양)" : p.key !== "m1" ? p.name : mine?.solo ? (mine.solo === "전공" ? "전공" : `전공 (${mine.solo})`) : "전공 (제1트랙, 제2트랙)"}
-              {mine && <b>{p.key === "m1" && !mine.solo ? `${p.value} + ${p.value}` : p.value}</b>}
+              {p.key === "sg" && !mine ? "선택필수교양 (18학번 이전은 그 밖의 교양)" : p.key !== "m1" ? p.name : mine?.solo ? (mine.solo === "전공" ? "전공" : `전공 (${mine.solo})`) : mine?.minor ? "전공, 부전공" : "전공 (제1트랙, 제2트랙)"}
+              {mine && <b>{p.key === "m1" && !mine.solo ? `${p.value} + ${majorOf(2, mine).total}` : p.value}</b>}
             </li>
           ))}
       </ul>
@@ -431,7 +431,8 @@ function Defs({ items }: { items: [name: ReactNode, text: ReactNode][] }) {
 
 export function Basis() {
   const { app } = useRoot();
-  const mine = app ? specFor(app.student.entryYear) : null;
+  // 심화전공, 융합전공Ⅱ, 편입, 따로 정한 단과대학 기준까지 그 학생에게 적용되는 요건
+  const mine = useMemo(() => (app ? withRequirement(app.student, () => structuredClone(REQ), takesFreeEntry(app.student)) : null), [app?.student]); // eslint-disable-line react-hooks/exhaustive-deps
   const cover = useMemo(coverage, []);
   const cap = (mine ?? SPECS[0]!).baseCreditsPerSemester;
   // 「학기당 학점」을 줄여 설계할 때의 한도. 계산하는 코드(store의 planInput)에서 읽는다. 학생 정보가 없으면 수를 적지 않는다
@@ -547,7 +548,8 @@ export function Basis() {
                 </>,
               ],
               ["제1트랙 미정", "학부로 입학한 1학년은 전공 기준을 미정으로 두고 교양과 졸업학점만 계산. 담아 둔 과목은 제1트랙을 정하면 그 트랙의 교육과정으로 다시 계산"],
-              ["심화전공", "학과나 전공으로 입학한 학생은 제2트랙 없이 전공 78학점(전공기초 3, 전공필수 15)으로 계산. 창의융합대학 학과는 전공필수 21. 제2트랙을 선택하면 두 곳에 39학점씩"],
+              ["심화전공", "학과나 전공으로 입학한 학생은 제2트랙 없이 전공 78학점(전공기초 3, 전공필수 15)으로 계산. 창의융합대학 학과는 전공필수 21"],
+              ["융합전공Ⅰ과 Ⅱ", "학과나 전공 학생이 제2트랙을 선택하면 이수 방식을 고름. Ⅰ은 두 곳에 39학점씩. Ⅱ는 본 전공 57학점(전공기초 3, 전공필수 15)과 부전공 21학점(전공기초 3, 전공필수 12). 부전공 지정과목은 자료가 없어 해당 사무실 확인이 필요"],
               ["제2트랙", `선택하면 두 트랙에 같은 전공 기준을 각각 적용. 선택 전에는 제2트랙 전공 ${SPECS[0]!.major.total}학점을 미충족으로 계산`],
               ["없어진 교양필수", "19~23학번이 2023학년도까지 이수한 디자인씽킹, 삶과 꿈, 상상력이노베이터, 글로벌 시민의식, 사회봉사는 학업이수가이드가 정한 선택필수교양 분야의 학점으로 계산. 그 밖의 옛 교양필수는 졸업학점에만 포함"],
               ["선택필수교양 분야", SPECS[0]!.liberalAreas.join(", ")],
@@ -889,7 +891,7 @@ export function Basis() {
             <li>비교과 포인트 (적은 값을 기준과 견줄 뿐 교과 판정에 넣지 않음)</li>
             <li>트랙별 졸업요건 (졸업작품 등)</li>
             <li>선수과목과 과목별 수강 제한</li>
-            <li>학과나 전공 학생의 융합전공Ⅱ (전공 57학점과 부전공 21학점)</li>
+            <li>부전공 지정과목, 따로 더 하는 부전공과 제3트랙</li>
             <li>편입생이 과목마다 인정받은 이수구분 (직접 입력한 대로 계산)</li>
             <li>계절학기에 실제로 열리는 과목</li>
             <li>평점으로 정해지는 신청 한도와 조기졸업 자격</li>

@@ -7,7 +7,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { go } from "../App";
 import { INTEREST_GROUPS, MAX_INTERESTS, MIN_INTERESTS } from "../data/interests";
 import { buildCatalog, preferTerm, sharedTrack2Courses } from "../data/curriculum";
-import { entryOf, entryUnits, FREE_ENTRY, FREE_ENTRY_ID, FREE_ENTRY_SINCE, isDept, ONLY_TRACK2, track2Note } from "../data/entries";
+import { canMinor, entryOf, entryUnits, FREE_ENTRY, FREE_ENTRY_ID, FREE_ENTRY_SINCE, isDept, ONLY_TRACK2, track2Note } from "../data/entries";
 import { attendedFrom, attendedOf, standingOf, type Attended } from "../lib/attended";
 import { autoPlan } from "../lib/autoPlan";
 import { sheetSlots, type GradeSheet } from "../lib/gradePdf";
@@ -18,6 +18,7 @@ import { wipeRest } from "../lib/wipe";
 import { calFrom, calIndex, REGULAR, TRACK_GROUPS, trackOf, upcomingCalendar, useRoot, type SemesterPlan, type SetupInput } from "../state/store";
 import { AttendedPicker, stepName } from "../ui/AttendedPicker";
 import { Note, Panel, Seg } from "../ui/kit";
+import { MajorWay } from "../ui/MajorWay";
 import { MySpec } from "../ui/MySpec";
 import { SheetPick, takeSheet, type Whose } from "../ui/SheetPick";
 import { TrackPicker } from "../ui/TrackPicker";
@@ -162,6 +163,7 @@ export function Setup() {
   const [openMode, setOpenMode] = useState<boolean | null>(mine ? !mine.saved.track1 : null);
   const [entry, setEntry] = useState<string | null>(mine?.saved.entry ?? (mine?.saved.track1 ? "" : null));
   const [track2, setTrack2] = useState(mine?.saved.track2 ?? "");
+  const [minor, setMinor] = useState(!!mine?.saved.minor);
   const [interests, setInterests] = useState<string[]>(mine?.saved.interests ?? []);
   const [sheet, setSheet] = useState<GradeSheet | null>(null);
   /** 성적 PDF의 과목으로 짐작한 두 트랙 */
@@ -181,6 +183,9 @@ export function Setup() {
   const ref1 = undecided ? undefined : trackOf(track1);
   const ref2 = ref1 && trackOf(track2);
   const dept = !!ref1 && isDept(ref1);
+  /** 제2트랙을 부전공으로 들을 수 있는지와 골랐는지 */
+  const asksMinor = !!ref2 && ref2 !== ref1 && canMinor({ track1: ref1, admission: standing?.save?.admission });
+  const byMinor = asksMinor && minor;
   /** 트랙을 정한 학생에게 상상력인재학부로 입학했는지 묻는다. 25학번부터 필수교양 한 과목이 다르다 */
   const asksFree = !!ref1 && entryYear !== null && entryYear >= FREE_ENTRY_SINCE && !!entryOf(FREE_ENTRY_ID, entryYear)?.refs.some((r) => r.track.id === ref1.track.id);
   const fromFree = asksFree && unit === FREE_ENTRY_ID;
@@ -272,7 +277,7 @@ export function Setup() {
     if (ref1 && track1 === track2) return fail("track2", "제1트랙과 제2트랙은 서로 달라야 합니다.");
     if (interests.length < MIN_INTERESTS) return fail("interests", `관심 분야를 ${MIN_INTERESTS}개 이상 선택하시기 바랍니다.`);
     setError(null);
-    const input = { studentId, track1: ref1 ? track1 : null, entry: entryNow, track2: (ref1 && track2) || null, interests };
+    const input = { studentId, track1: ref1 ? track1 : null, entry: entryNow, track2: (ref1 && track2) || null, minor: byMinor, interests };
     if (mine && !(strange && whose === "other")) mine.reopen({ ...input, attended: termsMoved ? standing.save : null });
     else if (standing.save) {
       if (mine) {
@@ -568,7 +573,8 @@ export function Setup() {
                     {alertAt("track2")}
                     {why(2, track2)}
                     {!track2 && !!sheet?.terms.some((t) => t.rows.some((r) => r.slot === 2)) && <Note>성적 PDF에 제2트랙 과목이 있습니다. 제2트랙을 고르면 전공으로 셉니다.</Note>}
-                    {dept && <Note>학과나 전공으로 입학했으면 제2트랙 없이 전공 78학점으로 졸업합니다. 제2트랙을 고르면 39학점씩 두 곳입니다.</Note>}
+                    {dept && !ref2 && <Note>학과나 전공으로 입학했으면 제2트랙 없이 전공 78학점으로 졸업합니다. 제2트랙을 고르면 39학점씩 두 곳이나 57학점과 부전공 21학점으로 나눕니다.</Note>}
+                    {asksMinor && <MajorWay value={minor} main={ref1!.track.name} second={ref2!.track.name} onChange={setMinor} />}
                   </div>
                 </div>
               )}
@@ -579,7 +585,7 @@ export function Setup() {
             {entryYear === null ? (
               <p className="su-wait">학번을 적으면 그 학번의 졸업요건을 보입니다.</p>
             ) : (
-              <MySpec student={{ entryYear, track1: ref1, track2: ref2, entry: entryOf(entryNow, entryYear), admission: standing?.save?.admission }} />
+              <MySpec student={{ entryYear, track1: ref1, track2: ref2, entry: entryOf(entryNow, entryYear), admission: standing?.save?.admission, minor: byMinor }} />
             )}
           </Panel>
         </div>
