@@ -1,7 +1,7 @@
 // 목록에 없는 과목을 직접 적는 양식. 과목 담기 창에서 목록 자리에 놓인다.
 // 이수구분과 트랙, 분야를 고르게 해서 졸업요건에 바로 세어진다. 담을 수 있는지는 스토어(addOwn)가 판정한다.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { REQ } from "../lib/requirements";
+import { basicGroupOf, REQ } from "../lib/requirements";
 import type { App, OwnCourse } from "../state/store";
 import type { Category } from "../types";
 import { Seg } from "../ui/kit";
@@ -49,9 +49,11 @@ export function OwnForm({
   const id = useId();
   const { track1, track2 } = app.student;
   const [name, setName] = useState(draft.name.slice(0, NAME_MAX));
-  const [category, setCategory] = useState(draft.category);
+  /** 이름만으로 필수교양인 것을 알 수 있으면 그 묶음 */
+  const basic = basicGroupOf(name);
+  const [category, setCategory] = useState(basic ? "필수교양" : draft.category);
   const [slot, setSlot] = useState(draft.slot ?? 1);
-  const [group, setGroup] = useState("");
+  const [group, setGroup] = useState(basic ?? "");
   const [credits, setCredits] = useState(3);
   const [fromAway, setFromAway] = useState(true);
   const [error, setError] = useState<{ at: "name" | "category" | "group" | "store"; text: string } | null>(null);
@@ -63,6 +65,13 @@ export function OwnForm({
     (window.matchMedia("(max-width: 719px)").matches ? body.current : nameBox.current)?.focus();
   }, []);
 
+  /** 이수구분과 영역을 골라 준다. 일반선택으로 담으면 자동 설계가 같은 필수교양을 다시 넣는다 */
+  const pickBasic = (text: string) => {
+    const hit = basicGroupOf(text);
+    if (!hit) return;
+    setCategory("필수교양");
+    setGroup(hit);
+  };
   const major = category?.startsWith("전공");
   // 트랙을 정하기 전에는 전공으로 셀 곳이 없다
   const kinds = track1 ? PICK_ORDER : PICK_ORDER.filter((c) => !c.startsWith("전공"));
@@ -134,9 +143,11 @@ export function OwnForm({
             onChange={(e) => {
               setName(e.target.value);
               setError(null);
+              pickBasic(e.target.value);
             }}
             {...bad("name")}
           />
+          {basic && <small className="note">필수교양 「{REQ.liberalBasic.find((g) => g.group === basic)?.label}」로 셉니다.</small>}
         </label>
         <fieldset className="rm-opts">
           <legend>이수구분</legend>

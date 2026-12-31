@@ -1,4 +1,5 @@
 import { soloOf } from "../data/entries";
+import { normName } from "../data/hansung";
 import type { Course, Student } from "../types";
 
 // 학번별 졸업요건. 2026-2 「수강신청 안내 및 학업이수가이드」와 「개인별 교육과정 이수 현황 조회」 화면 기준.
@@ -224,3 +225,28 @@ export function evaluate(courses: Course[], points: number, hasTrack2: boolean, 
 
 /** 학번 앞 두 자리로 적용할 졸업요건 버전 이름을 고른다. */
 export const requirementVersion = (entryYear: number) => specFor(entryYear).version;
+
+/* ───────── 이름으로 알아보는 필수교양 ───────── */
+
+/** 이름만으로 어느 필수교양인지 분명한 과목. 지금은 열리지 않는 옛 이름까지 넣는다 */
+const BASIC_NAMES: [RegExp, string][] = [
+  [/^사고와표현/, "사고와표현"],
+  [/^(?:문제해결을위한코딩|코딩첫걸음|AI와SW기초|소프트웨어의이해)/i, "코딩"],
+  [/^영어커뮤니케이션.*(?:독해|작문)/, "영어독해작문"],
+  [/^영어커뮤니케이션.*(?:청취|회화)/, "영어청취회화"],
+];
+/** 그 이름의 과목이 채우는 필수교양 묶음. 적용 중인 요건에 없는 묶음이면 undefined */
+export const basicGroupOf = (name: string): string | undefined => {
+  const key = normName(name);
+  const group = BASIC_NAMES.find(([re]) => re.test(key))?.[1];
+  return REQ.liberalBasic.some((g) => g.group === group) ? group : undefined;
+};
+/**
+ * 직접 적은 과목이 필수교양이면 이수구분을 바로잡는다. 일반선택이나 「해당 없음」으로 적어도 들은 필수교양이다.
+ * 그대로 두면 자동 설계가 이미 들은 필수교양을 다시 넣는다
+ */
+export function asBasic(c: Course): Course {
+  if (c.trackSlot || (c.category !== "일반선택" && c.category !== "필수교양") || (c.group && REQ.liberalBasic.some((g) => g.group === c.group))) return c;
+  const group = basicGroupOf(c.name);
+  return group ? { ...c, category: "필수교양", group } : c;
+}

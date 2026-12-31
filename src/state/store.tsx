@@ -11,7 +11,7 @@ import { withTopic } from "../lib/josa";
 import { todayOf } from "../lib/days";
 import { placeAll } from "../lib/pasteImport";
 import { FREE_ID, planView, REGULAR, type PlanView } from "../lib/planView";
-import { applyRequirementVersion, entryYearOf, REQ } from "../lib/requirements";
+import { applyRequirementVersion, asBasic, entryYearOf, REQ } from "../lib/requirements";
 import { cleanRecord, type SchoolKept, type StudyRecord, type Points } from "../lib/schoolLink";
 import { EARLY_AT, emptyTerm, idsOf, isAbroad, isFilled, isOwn, lowerCaps, mergePlan, raiseCaps, GENERAL_PREFIX, OWN, RECORD_MAX, SEASON_MAX, type Away, type Rest, type SemesterPlan, withEarly } from "../lib/termPlan";
 import { relabelAll, relabelTaken, type SwitchContext, type TrackCase } from "../lib/trackSwitch";
@@ -293,15 +293,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     applyRequirementVersion(student, undefined, takesFreeEntry(student));
     const base = catalogOf(student);
     const ids = new Set(base.map((c) => c.id));
-    const courses = [...base, ...saved.extraCourses.filter((c) => !ids.has(c.id))];
+    const extras = saved.extraCourses.filter((c) => !ids.has(c.id)).map(asBasic);
+    const courses = [...base, ...extras];
     const common = commonCourses(student);
-    return { student, courses, common, byId: new Map([...common, ...courses].map((c) => [c.id, c])) };
+    return { student, courses, extras, common, byId: new Map([...common, ...courses].map((c) => [c.id, c])) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved?.studentId, saved?.track1, saved?.entry, saved?.track2, saved?.extraCourses, saved?.interests]);
 
   const app = useMemo<App | null>(() => {
     if (!saved || !catalog) return null;
-    const { student, courses, common, byId } = catalog;
+    const { student, courses, extras, common, byId } = catalog;
     const { plans } = saved;
     const view = planView({ student, byId, plans, current: saved.current, anchor: saved.anchor });
     const { labelOf, calOf, capOf, limitOf, loadOf, mainOf, coursesOf, seasonOf, ownOf, settled } = view;
@@ -418,7 +419,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         taken: settled(start),
         done: plans.slice(0, start).reduce((acc, _, i) => acc + coursesOf(i).length, 0),
         startCourses: keepable(start),
-        extraCourses: saved.extraCourses,
+        extraCourses: extras,
         start,
         semesters: openFrom(start),
         capOf: roomOf(light),

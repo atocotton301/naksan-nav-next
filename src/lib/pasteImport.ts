@@ -17,7 +17,7 @@ import type { OwnCourse } from "../state/store";
 import type { Category, Course } from "../types";
 import { lastWent } from "./attended";
 import type { PlanView } from "./planView";
-import { REQ } from "./requirements";
+import { basicGroupOf, REQ } from "./requirements";
 import { idsOf, isFilled, isOwn, seasonName, type SemesterPlan } from "./termPlan";
 
 export interface PasteCal {
@@ -509,7 +509,11 @@ function readLine(raw: string, tokens: string[], cols: Columns | null): Read {
 /** 이수구분이 어디에 세어지는지까지 정한다. sure가 아니면 짐작이다 */
 function settle(read: Read, index: Index): { kind: Kind | null; sure: boolean; retired?: string } {
   const { category } = read;
-  if (!category) return { kind: null, sure: false };
+  // 이수구분이 없어도 이름으로 알 수 있는 필수교양은 미리 골라 둔다
+  if (!category) {
+    const group = basicGroupOf(read.name);
+    return { kind: group ? { category: "필수교양", group } : null, sure: false };
+  }
   // 트랙을 정하지 않았거나 표에 적힌 제2트랙을 고르지 않았으면 전공으로 셀 곳이 없다
   if (category.startsWith("전공") && index.tracks < (read.slot ?? 1)) return { kind: { category: "일반선택" }, sure: false };
   if (category.startsWith("전공") && read.slot) return { kind: { category, trackSlot: read.slot }, sure: true };

@@ -177,6 +177,7 @@ npm run dev
 - `npm run check:school`: 학사일정과 ICS, 종합정보시스템과 비교과 자료를 맞게 읽는지 확인한다
 - `npm run check:faq`: 질의응답에서 학생이 물을 만한 말로 맞는 답이 나오는지 확인한다
 - `npm run check:timetable`: 시간표가 겹치지 않는지, 모든 경우를 따져 본 답과 같은지 확인한다
+- `npm run check:rules`: 졸업요건 계산이 학업이수가이드의 학번별 기준과 맞는지 확인한다
 - `npm run build:peers`: 예시 로드맵을 다시 만든다
 - `npm run build:calendar -- schedule.ics`: 학교에서 받은 파일로 학사일정을 바꾼다
 
