@@ -1,4 +1,4 @@
-import { liberalSide, soloOf } from "../data/entries";
+import { liberalSide, minorOf, soloOf, type MajorNeed } from "../data/entries";
 import { normName } from "../data/hansung";
 import type { Admission, Course, Student } from "../types";
 
@@ -11,7 +11,10 @@ export interface RequirementSpec {
   extraPoints: number;
   baseCreditsPerSemester: number;
   maxCreditsPerSemester: number;
-  major: { basic: number; required: number; total: number };
+  /** 전공 하나의 기준. 제2트랙도 같다 */
+  major: MajorNeed;
+  /** 제2트랙을 부전공으로 들을 때 제2트랙의 기준 (융합전공Ⅱ). 이때 major는 본 전공의 기준이다 */
+  minor?: MajorNeed;
   /** 제2트랙 없이 한 곳의 전공으로 졸업하는지 (data/entries의 soloOf). major가 그 기준으로 바뀌어 있고 값은 「심화전공」 같은 이름이다 */
   solo?: string;
   liberalBasic: { group: string; label: string; need: number }[];
@@ -124,7 +127,7 @@ export const entryYearOf = (studentId: string) => 2000 + Number(studentId.slice(
 export const REQ: RequirementSpec = { ...SPEC_19_23 };
 
 /** 요건을 정하는 학생의 값 */
-export type ReqStudent = Pick<Student, "entryYear" | "track1" | "track2" | "entry" | "admission">;
+export type ReqStudent = Pick<Student, "entryYear" | "track1" | "track2" | "entry" | "admission" | "minor">;
 
 /** 글로벌인재대학의 한국어 집중 과목과 미래플러스대학의 자체 교양을 세는 선택필수교양 분야 */
 export const KOREAN_AREA = "한국어 집중 과목";
@@ -177,11 +180,13 @@ export function transferCredits({ entryYear, admission }: Pick<Student, "entryYe
 /** freeEntry는 한성 이마기난스 대신 AI+X 전공탐색을 듣는 학생이다 (data/curriculum의 takesFreeEntry). 학점은 같고 이름만 다르다 */
 export function applyRequirementVersion(who: number | ReqStudent, freeEntry = false) {
   // 앞 학생에게만 있던 값이 남지 않게 지운다
-  for (const key of ["note", "solo", "liberalSwaps", "liberalCore"] as const) REQ[key] = undefined;
+  for (const key of ["note", "solo", "minor", "liberalSwaps", "liberalCore"] as const) REQ[key] = undefined;
   Object.assign(REQ, structuredClone(specFor(typeof who === "number" ? who : who.entryYear)));
   if (typeof who === "number") return;
   const solo = soloOf(who);
   if (solo) Object.assign(REQ, { major: { basic: solo.basic, required: solo.required, total: solo.total }, solo: solo.name });
+  const two = minorOf(who);
+  if (two) Object.assign(REQ, { major: two.main, minor: two.minor });
   Object.assign(REQ, structuredClone(collegeSpec(who)));
   if (freeEntry) for (const g of REQ.liberalBasic) if (g.group === "이마기난스") g.label = "AI+X 전공탐색";
   // 편입생 졸업요건 (2026-2 학업이수가이드 28쪽과 35쪽). 15학번 이전 기준은 비교과 요건이 없다
@@ -201,7 +206,7 @@ export function applyRequirementVersion(who: number | ReqStudent, freeEntry = fa
 
 /** 다른 학번의 기준으로 한 번 계산한다. 끝나면 지금 학생의 기준으로 되돌린다 */
 export function withRequirement<T>(who: number | ReqStudent, run: () => T, freeEntry = false): T {
-  const keep = { note: undefined, solo: undefined, liberalSwaps: undefined, liberalCore: undefined, ...structuredClone(REQ) };
+  const keep = { note: undefined, solo: undefined, minor: undefined, liberalSwaps: undefined, liberalCore: undefined, ...structuredClone(REQ) };
   applyRequirementVersion(who, freeEntry);
   try {
     return run();
@@ -243,12 +248,16 @@ export const isMet = (p: Progress) => p.have >= p.need;
 
 const sum = (courses: Course[]) => courses.reduce((acc, c) => acc + c.credits, 0);
 
+/** 그 자리(제1트랙, 제2트랙)의 전공 기준. 제2트랙이 부전공이면 다르다 */
+export const majorOf = (slot: 1 | 2, req: RequirementSpec = REQ): MajorNeed => (slot === 2 && req.minor) || req.major;
+
 function trackProgress(courses: Course[], slot: 1 | 2): TrackProgress {
+  const need = majorOf(slot);
   const mine = courses.filter((c) => c.trackSlot === slot);
   return {
-    basic: { have: sum(mine.filter((c) => c.category === "전공기초")), need: REQ.major.basic },
-    required: { have: sum(mine.filter((c) => c.category === "전공필수")), need: REQ.major.required },
-    total: { have: sum(mine), need: REQ.major.total },
+    basic: { have: sum(mine.filter((c) => c.category === "전공기초")), need: need.basic },
+    required: { have: sum(mine.filter((c) => c.category === "전공필수")), need: need.required },
+    total: { have: sum(mine), need: need.total },
   };
 }
 
@@ -308,7 +317,7 @@ export function evaluate(courses: Course[], points: number, hasTrack2: boolean, 
     liberalTotal: { have: sum(courses.filter((c) => isLiberal(c))), need: REQ.liberalTotal },
     track1,
     track2,
-    majorTotal: { have: (track1?.total.have ?? 0) + (track2?.total.have ?? 0), need: REQ.major.total * (REQ.solo ? 1 : 2) },
+    majorTotal: { have: (track1?.total.have ?? 0) + (track2?.total.have ?? 0), need: REQ.major.total + (REQ.solo ? 0 : majorOf(2).total) },
     totalCredits: { have: sum(courses), need: REQ.totalCredits },
     extraPoints: { have: points, need: REQ.extraPoints },
   };

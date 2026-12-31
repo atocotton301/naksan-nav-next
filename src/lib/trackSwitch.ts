@@ -10,7 +10,7 @@
 import { buildCatalog, commonCourses, majorCourses, preferTerm, sharedTrack2Courses, takesFreeEntry } from "../data/curriculum";
 import { normName } from "../data/hansung";
 import { applyReassigned, autoPlan, planToGraduate, type AutoPlanInput, type AutoPlanResult, type GraduationPlan, type LpSolver } from "./autoPlan";
-import { REQ, withRequirement } from "./requirements";
+import { majorOf, REQ, withRequirement } from "./requirements";
 import { GENERAL_PREFIX, isOwn } from "./termPlan";
 import type { Course, Student, TrackRef } from "../types";
 
@@ -60,6 +60,8 @@ export interface TrackCase {
   ref: TrackRef;
   /** 지금 제2트랙인지 */
   current: boolean;
+  /** 이 트랙을 부전공으로 듣는 계획인지 (융합전공Ⅱ) */
+  minor: boolean;
   /** 이 조합의 과목 목록 */
   courses: Course[];
   /** 바꾼 뒤 기준으로 다시 센 이수 과목 (인정 트랙을 바꿔 센 것까지 반영) */
@@ -207,7 +209,7 @@ function prepare(ctx: SwitchContext, ref: TrackRef, anchor?: Record<string, numb
     ),
   ];
 
-  // 학과 하나로 졸업하려던 학생도 제2트랙을 고르면 두 트랙에 39학점씩으로 바뀐다
+  // 학과 하나로 졸업하려던 학생도 제2트랙을 고르면 두 트랙에 39학점씩(부전공이면 57과 21)으로 바뀐다
   const req = withRequirement(student, () => structuredClone(REQ), takesFreeEntry(student));
   const input: AutoPlanInput = {
     // 직접 적어 넣은 과목은 taken에 들어 있어 다시 고르지 않는다
@@ -263,6 +265,7 @@ export function evaluateCase(ctx: SwitchContext, ref: TrackRef, solver: LpSolver
   return {
     ref,
     current: p.current,
+    minor: !!p.input.req.minor,
     courses: p.courses,
     taken,
     moves: p.moves,
@@ -278,9 +281,9 @@ export function evaluateCase(ctx: SwitchContext, ref: TrackRef, solver: LpSolver
     toTake: sum(planned.filter(mine)),
     lastSemester: final.semesters[final.semesters.length - 1]?.semester ?? ctx.start,
     progress: [
-      part("basic", "전공기초", p.input.req.major.basic, (c) => mine(c) && c.category === "전공기초"),
-      part("required", "전공필수", p.input.req.major.required, (c) => mine(c) && c.category === "전공필수"),
-      part("total", "전공 합계", p.input.req.major.total, mine),
+      part("basic", "전공기초", majorOf(2, p.input.req).basic, (c) => mine(c) && c.category === "전공기초"),
+      part("required", "전공필수", majorOf(2, p.input.req).required, (c) => mine(c) && c.category === "전공필수"),
+      part("total", "전공 합계", majorOf(2, p.input.req).total, mine),
     ],
     sampleCount: final.sampleCount,
   };

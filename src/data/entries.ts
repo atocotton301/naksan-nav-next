@@ -53,10 +53,12 @@ export const entryWith = (trackId: string, entryYear: number) => entryUnits(entr
 
 /** 학과나 전공으로 운영하는 곳인지. 트랙이 아니라서 혼자서도 전공 78학점을 채울 수 있다 */
 export const isDept = (ref: TrackRef) => !ref.track.id.endsWith("트랙") && ref.track.id !== FREE_ENTRY;
-export interface SoloMajor {
+export interface MajorNeed {
   basic: number;
   required: number;
   total: number;
+}
+export interface SoloMajor extends MajorNeed {
   /** 화면에 쓰는 이름. 「심화전공」 */
   name: string;
 }
@@ -73,6 +75,17 @@ export function soloOf({ track1, track2, entryYear = 2026, admission }: Pick<Stu
   if (admission?.kind === "일반편입" && old) return { basic: 6, required: 12, total: 72, name: "단일전공" };
   if (!isDept(track1)) return null;
   return { ...(old ? { basic: 0, required: 0 } : { basic: 3, required: track1.college === "창의융합대학" ? 21 : 15 }), total: 78, name: "심화전공" };
+}
+/**
+ * 제2트랙을 부전공으로 들을 수 있는지 (융합전공Ⅱ). 제1트랙이 학과나 전공이어야 한다. 부전공은 트랙이어도 된다.
+ * 학사편입생은 전공 39학점 기준이 따로 있어서 넣지 않는다. 근거는 2026-2 학업이수가이드 25쪽
+ */
+export const canMinor = ({ track1, admission }: Pick<Student, "track1" | "admission">) => !!track1 && isDept(track1) && admission?.kind !== "학사편입";
+/** 융합전공Ⅱ의 기준. 본 전공 57학점과 부전공 21학점이다. 16학번 이전은 이수구분을 따지지 않는다. 부전공으로 듣지 않으면 null */
+export function minorOf(who: Pick<Student, "track1" | "track2"> & Partial<Pick<Student, "entryYear" | "admission" | "minor">>): { main: MajorNeed; minor: MajorNeed } | null {
+  if (!who.minor || !who.track2 || !canMinor(who)) return null;
+  const old = (who.entryYear ?? 2026) <= OLD_MAJOR;
+  return { main: { basic: old ? 0 : 3, required: old ? 0 : 15, total: 57 }, minor: { basic: old ? 0 : 3, required: old ? 0 : 12, total: 21 } };
 }
 /** 전공기초와 전공필수를 따지지 않고 전공 합계만 보는 마지막 학번 (2026-2 학업이수가이드 25쪽) */
 export const OLD_MAJOR = 2016;

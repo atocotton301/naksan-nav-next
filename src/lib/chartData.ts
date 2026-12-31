@@ -123,7 +123,7 @@ export function requirementItems(app: PlanView): RequirementItem[] {
     const of = (s: RequirementStatus): TrackProgress => (slot === 1 ? s.track1 : s.track2)!;
     const group = slot === 1 ? "track1" : "track2";
     const pre = REQ.solo ? "" : `제${slot}트랙 `;
-    const base = { group, groupLabel: REQ.solo ?? `제${slot}트랙`, groupNote: name, unit: "학점" } as const;
+    const base = { group, groupLabel: REQ.solo ?? `제${slot}트랙`, groupNote: slot === 2 && REQ.minor ? `${name} · 부전공` : name, unit: "학점" } as const;
     return [
       item({ ...base, key: `t${slot}-total`, label: "전공 합계", fullLabel: `${pre}전공 합계`, sub: false }, (s) => of(s).total),
       item({ ...base, key: `t${slot}-basic`, label: "전공기초", fullLabel: `${pre}전공기초`, sub: true }, (s) => of(s).basic),

@@ -14,7 +14,7 @@
 //    상호 인정 과목 목록 자료가 없어서 "두 트랙 교육과정에 같은 이름으로 있는 과목"을 상호 인정 과목으로 본다.
 import { normName } from "../data/hansung";
 import type { Course } from "../types";
-import { basicGroups, isLiberal, placeBasics, type RequirementSpec } from "./requirements";
+import { basicGroups, isLiberal, majorOf, placeBasics, type RequirementSpec } from "./requirements";
 
 /** HiGHS의 solve()만 쓴다. 테스트(Node)와 브라우저가 같은 코드를 쓰도록 주입받는다. */
 export interface LpSolver {
@@ -246,9 +246,10 @@ function buildModel(input: AutoPlanInput): Model {
   for (const s of slots) {
     const label = req.solo ? "" : `제${s}트랙 `;
     const mine = (c: Course) => c.trackSlot === s;
-    addNeed(`t${s}-basic`, `${label}전공기초`, req.major.basic, (c) => mine(c) && c.category === "전공기초");
-    addNeed(`t${s}-required`, `${label}전공필수`, req.major.required, (c) => mine(c) && c.category === "전공필수");
-    addNeed(`t${s}-total`, `${label}전공 합계`, req.major.total, mine);
+    const major = majorOf(s, req);
+    addNeed(`t${s}-basic`, `${label}전공기초`, major.basic, (c) => mine(c) && c.category === "전공기초");
+    addNeed(`t${s}-required`, `${label}전공필수`, major.required, (c) => mine(c) && c.category === "전공필수");
+    addNeed(`t${s}-total`, `${label}전공 합계`, major.total, mine);
   }
   for (const g of req.liberalBasic)
     needs.push({ key: `lb-${g.group}`, label: `필수교양 ${g.label}`, need: g.need, have: basicHave(g.group), members: idx((c) => fills(c) === g.group), pred: () => false });
