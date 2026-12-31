@@ -239,9 +239,9 @@ function StudentBand({ brief, onTerm }: { brief: boolean; onTerm: () => void }) 
           </dd>
         </div>
         <div>
-          <dt>{f.track1 ? (f.solo ? "전공" : "제2트랙") : "입학 학부"}</dt>
+          <dt>{f.track1 ? (f.solo ? (f.solo.startsWith("전공") ? "이수 기준" : "전공") : "제2트랙") : "입학 학부"}</dt>
           <dd>
-            <CourseName name={f.track1 ? (f.solo ? "심화전공 78학점" : (f.track2 ?? "미선택")) : (app.student.entry?.name ?? "")} />
+            <CourseName name={f.track1 ? (f.solo ? f.solo : (f.track2 ?? "미선택")) : (app.student.entry?.name ?? "")} />
           </dd>
         </div>
       </dl>
@@ -304,7 +304,7 @@ function Shell() {
   const route = useRoute();
   const { student, saved, labelOf } = app;
   const f = studentFacts(app);
-  const whoText = [f.idText, `지금 ${labelOf(saved.current)}`, ...(student.track1 ? [`제1트랙 ${student.track1.track.name}`, f.solo ? "심화전공" : `제2트랙 ${student.track2?.track.name ?? "미선택"}`] : [`${student.entry?.name ?? ""} 트랙 미정`])].join(" · ");
+  const whoText = [f.idText, `지금 ${labelOf(saved.current)}`, ...(student.track1 ? [`제1트랙 ${student.track1.track.name}`, f.solo ? f.solo : `제2트랙 ${student.track2?.track.name ?? "미선택"}`] : [`${student.entry?.name ?? ""} 트랙 미정`])].join(" · ");
   // 학기 변경 창이 열려 있는지, 첫 이용 안내의 단계 (null이면 닫힘)
   const [term, setTerm] = useState(false);
   const [faq, setFaq] = useState(false);

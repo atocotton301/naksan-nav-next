@@ -207,7 +207,7 @@ export function caseCredits(app: App, c: TrackCase, start: number): number[] {
   let at = 0;
   for (let i = 0; i < start; i++) {
     const count = app.coursesOf(i).length;
-    out.push(sumCredits(c.taken.slice(at, at + count)) + looseOf(app.saved.plans[i]));
+    out.push(sumCredits(c.taken.slice(at, at + count)) + looseOf(app.plans[i]));
     at += count;
   }
   const planned = new Map(c.final.semesters.map((s) => [s.semester, s.credits + s.free]));

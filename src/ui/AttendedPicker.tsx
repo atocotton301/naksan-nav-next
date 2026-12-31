@@ -2,6 +2,7 @@
 // 시작 화면과 학기 변경 창이 같이 쓴다.
 import "./attended.css";
 import { ENTRY_BASES, standingOf, type Attended } from "../lib/attended";
+import { transferCredits } from "../lib/requirements";
 import { STUDY_LABELS } from "../lib/terms";
 import { calFrom, REGULAR } from "../state/store";
 import { Seg } from "./kit";
@@ -35,7 +36,25 @@ export function AttendedPicker({
   const toggle = (slot: number) => onChange({ ...value, off: value.off.includes(slot) ? value.off.filter((n) => n !== slot) : [...value.off, slot] });
   return (
     <div className="at" id={id} role="group" aria-label="다닌 학기" aria-describedby={describedBy} tabIndex={-1}>
-      <Seg label="입학 구분" value={value.base} options={ENTRY_BASES.map((e) => ({ value: e.base as number, label: e.name }))} onChange={(base) => onChange({ ...value, base })} />
+      <Seg label="입학 구분" value={value.base} options={ENTRY_BASES.map((e) => ({ value: e.base as number, label: e.name }))} onChange={(base) => onChange({ ...value, base, bachelor: base > 0 && value.bachelor })} />
+      {value.base > 0 && (
+        <>
+          <Seg
+            label="편입 구분"
+            value={value.bachelor ? "bachelor" : "general"}
+            options={[
+              { value: "general", label: "일반편입" },
+              { value: "bachelor", label: "학사편입" },
+            ]}
+            onChange={(kind) => onChange({ ...value, bachelor: kind === "bachelor" })}
+          />
+          <p className="at__how">
+            {value.bachelor
+              ? "학사편입은 학사학위를 받고 3학년에 들어온 편입입니다. 본교에서 듣는 학점만 셉니다."
+              : `전적 대학에서 인정받은 ${transferCredits({ entryYear, admission: { kind: "일반편입", transferGrade: (value.base / 2 + 1) as 2 | 3 } })}학점을 편입하기 전 학기에 넣습니다.`}
+          </p>
+        </>
+      )}
       <p className="at__how">
         휴학한 학기를 누르면 빠집니다.
         {value.off.length > 0 && (

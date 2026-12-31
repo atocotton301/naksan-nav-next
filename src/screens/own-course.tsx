@@ -1,7 +1,7 @@
 // 목록에 없는 과목을 직접 적는 양식. 과목 담기 창에서 목록 자리에 놓인다.
 // 이수구분과 트랙, 분야를 고르게 해서 졸업요건에 바로 세어진다. 담을 수 있는지는 스토어(addOwn)가 판정한다.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { basicGroupOf, REQ } from "../lib/requirements";
+import { basicGroupOf, GENERAL_LIBERAL, REQ } from "../lib/requirements";
 import type { App, OwnCourse } from "../state/store";
 import type { Category } from "../types";
 import { Seg } from "../ui/kit";
@@ -80,7 +80,9 @@ export function OwnForm({
       ? { label: "필수교양 영역", options: REQ.liberalBasic.map((g) => ({ value: g.group, label: g.label })) }
       : category === "선택필수교양"
         ? { label: "선택필수교양 분야", options: REQ.liberalAreas.map((a) => ({ value: a, label: a })) }
-        : null;
+        : category === "일반선택" && !REQ.liberalOpen
+          ? { label: "교양 여부", options: [{ value: GENERAL_LIBERAL, label: "일반교양 (교양 합계에 셈)" }] }
+          : null;
   const cut = fromAway ? Math.min(awayCredits, credits) : 0;
   const bad = (at: string) => (error?.at === at ? { "aria-invalid": true, "aria-describedby": `${id}-why` } : {});
 

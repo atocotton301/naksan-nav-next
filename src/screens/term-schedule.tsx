@@ -286,7 +286,7 @@ export function Schedule({ app }: { app: App }) {
               </div>
             ))}
           </dl>
-          <Note>2026-12-29에 확인한 규정입니다. 신청 전에 학교 안내를 다시 확인하시기 바랍니다.</Note>
+          <Note>2026-12-31에 확인한 규정입니다. 신청 전에 학교 안내를 다시 확인하시기 바랍니다.</Note>
         </TableView>
       </div>
 

@@ -187,7 +187,7 @@ export function Meters({ items }: { items: RequirementItem[] }) {
     <div className="meters" role="list">
       {items.map((it) => {
         const isTrack = it.group === "track1" || it.group === "track2";
-        const name = it.sub || !isTrack ? it.label : `${it.groupLabel} 전공`;
+        const name = it.sub || !isTrack ? it.label : it.groupLabel === "전공" ? "전공" : `${it.groupLabel} 전공`;
         const tail = it.unit === "개" ? "개" : "";
         const text = `${it.fullLabel} ${it.need}${it.unit} 가운데 이수 ${it.done}, 수강 중 ${it.now}, 계획 ${it.plan}${it.lack > 0 ? `, 부족 ${it.lack}` : ""}`;
         return (

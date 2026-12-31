@@ -2,6 +2,7 @@
 // 학기 칸과 과목 줄의 모양은 공용 부품(SemBox, CourseRow)이다. 여기서는 그 안에 무엇을 넣을지만 정한다.
 import { useEffect, useRef } from "react";
 import { catOf, CATS, stateTotals, TERM_STATE_LABEL, type CreditSplit, type RequirementItem, type TermDatum, type YearDatum } from "../lib/chartData";
+import { TRANSFER } from "../lib/roadmapData";
 import { AWAY_LABEL, isOwn, SEASON_MAX } from "../lib/termPlan";
 import { capNote } from "../lib/termRules";
 import type { App } from "../state/store";
@@ -77,7 +78,9 @@ function Part({ app, t, season, editing, narrow, alert, onAlert, onMoved, onPick
   const empty = list.length === 0 && free === 0 && !away;
   const over = season ? load > cap : isOver(t);
   const closed = season ? 0 : list.filter((c) => offTerm(app, t.index, c)).length;
-  const showFree = free > 0 || (editing && !abroad);
+  /** 편입하기 전 학기의 자유 선택은 전적 대학에서 인정받은 학점이라 고치지 않는다 */
+  const before = !season && t.index < app.entryAt;
+  const showFree = free > 0 || (editing && !abroad && !before);
   const aggs = CATS.map((c) => ({ ...c, n: list.filter((x) => x.category === c.category).length })).filter((c) => c.n > 0);
   const capping = editing && !season && !abroad && t.state !== "done";
   const note = capping ? capNote(app, t.index) : null;
@@ -278,11 +281,11 @@ function Part({ app, t, season, editing, narrow, alert, onAlert, onMoved, onPick
             {showFree && (
               <CourseRow
                 category="일반선택"
-                name="자유 선택"
+                name={before ? TRANSFER : "자유 선택"}
                 credits={free}
-                badges={<> <small>과목 미지정</small></>}
+                badges={before ? undefined : <> <small>과목 미지정</small></>}
                 actions={
-                  editing && (
+                  editing && !before && (
                     <span className="rm-step">
                       <button
                         type="button"
@@ -342,7 +345,7 @@ export function ReqMeters({ items }: { items: RequirementItem[] }) {
     <div className="meters" role="list">
       {items.map((it) => {
         const isTrack = it.group === "track1" || it.group === "track2";
-        const name = it.sub || !isTrack ? it.label : `${it.groupLabel} 전공`;
+        const name = it.sub || !isTrack ? it.label : it.groupLabel === "전공" ? "전공" : `${it.groupLabel} 전공`;
         const tail = it.unit === "개" ? "개" : "";
         const text = `${it.fullLabel} ${it.need}${it.unit} 가운데 이수 ${it.done}, 수강 중 ${it.now}, 계획 ${it.plan}${it.lack > 0 ? `, 부족 ${it.lack}` : ""}`;
         return (
@@ -400,7 +403,7 @@ export function Sheet({ app, years, terms, split }: { app: App; years: YearDatum
   );
   const course = (c: Course, off = false) =>
     line(c.id, catOf(c.category).short, [c.name, c.trackSlot === 2 && "(제2트랙)", isOwn(c.id) && "(직접 입력)", off && `(${c.term}학기만 개설)`].filter(Boolean).join(" "), c.credits);
-  const freeLine = (credits: number) => credits > 0 && line("free", "일선", "자유 선택 (과목 미지정)", credits);
+  const freeLine = (credits: number, before = false) => credits > 0 && line("free", "일선", before ? TRANSFER : "자유 선택 (과목 미지정)", credits);
   const cell = (t: TermDatum | undefined, key: number) => {
     if (!t) return <td key={key} />;
     const list = app.mainOf(t.index);
@@ -420,7 +423,7 @@ export function Sheet({ app, years, terms, split }: { app: App; years: YearDatum
         ) : (
           <ul>
             {list.map((c) => course(c, offTerm(app, t.index, c)))}
-            {freeLine(t.free)}
+            {freeLine(t.free, t.index < app.entryAt)}
             {away && line("away", "일선", `${AWAY_LABEL[away.kind]} ${awayText(t.state)}${away.place ? ` (${away.place})` : ""}`, away.credits)}
           </ul>
         )}

@@ -552,6 +552,9 @@
     padding-left: 6px;
     padding-right: 6px;
   }
+  .bs-spec__tbl .is-far {
+    display: none;
+  }
   .bs-dl {
     padding: 4px 16px;
   }
