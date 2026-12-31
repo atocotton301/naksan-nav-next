@@ -178,6 +178,8 @@ function buildModel(input: AutoPlanInput): Model {
   const usable = input.courses.filter(
     (c) => !takenIds.has(c.id) && (pinnedAt.has(c.id) || (!c.apply && !takenNames.has(normName(c.name)) && c.category !== "일반선택")),
   );
+  // 이미 채운 필수교양 묶음의 과목은 다시 넣지 않는다 (같은 묶음에 이름이 다른 과목이 있다)
+  const basicDone = new Set(req.liberalBasic.filter((g) => sumCredits(input.taken.filter((c) => c.category === "필수교양" && c.group === g.group)) >= g.need).map((g) => g.group));
   // 분야별 선택필수교양 후보 줄이기
   const perArea = new Map<string, Course[]>();
   for (const c of usable) {
@@ -190,7 +192,7 @@ function buildModel(input: AutoPlanInput): Model {
     for (const c of ranked.slice(0, AREA_CANDIDATES)) keepArea.add(c.id);
   }
   const candidates = usable.filter(
-    (c) => pinnedAt.has(c.id) || (c.category === "선택필수교양" ? keepArea.has(c.id) : !!c.trackSlot || (c.category === "필수교양" && c.open !== false)),
+    (c) => pinnedAt.has(c.id) || (c.category === "선택필수교양" ? keepArea.has(c.id) : !!c.trackSlot || (c.category === "필수교양" && c.open !== false && !basicDone.has(c.group ?? ""))),
   );
   const matched = candidates.map(matchOf);
 

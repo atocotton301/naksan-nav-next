@@ -16,6 +16,7 @@
     "check:school": "esbuild scripts/school-check.ts --bundle --platform=node --format=esm --jsx=automatic --log-level=warning --outfile=node_modules/.cache/school-check.mjs && node node_modules/.cache/school-check.mjs",
     "check:faq": "esbuild scripts/faq-check.ts --bundle --platform=node --format=esm --jsx=automatic --log-level=warning --outfile=node_modules/.cache/faq-check.mjs && node node_modules/.cache/faq-check.mjs",
     "check:timetable": "esbuild scripts/timetable-check.ts --bundle --platform=node --format=esm --jsx=automatic --log-level=warning --outfile=node_modules/.cache/timetable-check.mjs && node node_modules/.cache/timetable-check.mjs",
+    "check:rules": "esbuild scripts/rules-check.ts --bundle --platform=node --format=esm --jsx=automatic --external:highs --log-level=warning --outfile=node_modules/.cache/rules-check.mjs && node node_modules/.cache/rules-check.mjs",
     "check:autoplan": "esbuild scripts/autoplan-check.ts --bundle --platform=node --format=esm --external:highs --log-level=warning --outfile=node_modules/.cache/autoplan-check.mjs && node scripts/check-parts.mjs node_modules/.cache/autoplan-check.mjs"
   },
   "dependencies": {

@@ -8,6 +8,7 @@ import { go } from "../App";
 import { type GraduationPlan, type LpSolver, type Shortfall } from "../lib/autoPlan";
 import { catTotals, creditSplit, TERM_STATE_LABEL, type TermDatum } from "../lib/chartData";
 import { loadSolver, resetSolver } from "../lib/highsSolver";
+import { withTopic } from "../lib/josa";
 import { REQ, requirementVersion } from "../lib/requirements";
 import { AWAY_LABEL, cutByEarly, EARLY_AT, isAbroad, isOwn } from "../lib/termPlan";
 import { isFreshman } from "../lib/schoolLink";
@@ -456,6 +457,8 @@ function Designer() {
   const split = view ? creditSplit(view.after) : null;
   // 설계한 학기가 든 학년만 보인다.
   const years = view ? view.years.filter((y) => y.terms.some((t) => view.designed.has(t.index))) : [];
+  // 1학년에 듣는 필수교양을 뒤늦게 넣었으면 이미 들었는데 담지 않은 것일 수 있다
+  const late = view ? years.flatMap((y) => y.terms.filter((t) => t.index >= 2 && view.designed.has(t.index)).flatMap((t) => view.after.mainOf(t.index))).filter((c) => c.category === "필수교양" && c.grade === 1).map((c) => c.name) : [];
   // 줄에 혼자 남는 마지막 학년은 학기를 옆으로 놓아 폭을 다 쓴다. 그 학년의 학기 수를 CSS에 넘긴다.
   const lastTerms = years[years.length - 1]?.terms.length ?? 1;
   // 그대로 둔 과목과 새로 넣은 과목이 섞여 있을 때만 「신규」로 가른다.
@@ -748,6 +751,12 @@ function Designer() {
                 ))}
               </Board>
             </div>
+
+            {late.length > 0 && (
+              <Note>
+                {withTopic(late.join(", "))} 들은 학기에 담겨 있지 않아 넣었습니다. 이미 들었으면 <a href="#/import">지난 학기 담기</a>에서 담습니다.
+              </Note>
+            )}
 
             {view.moved.length > 0 && (
               <Note>이수한 {view.moved.join(", ")}의 인정 트랙을 바꿔 계산했으며 신청 기간에 종합정보시스템에서 인정 트랙 변경을 신청해야 합니다.</Note>
