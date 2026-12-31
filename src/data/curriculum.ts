@@ -1,7 +1,8 @@
 import { COMMON_2026 } from "./common2026";
 import { CUR_2026_2 } from "./cur2026_2";
 import type { Category, Course, EntryUnit, Family, Student, TrackRef } from "../types";
-import { FREE_ENTRY, FREE_ENTRY_SINCE } from "./entries";
+import { GENERAL_LIBERAL, KOREAN_AREA, PLUS_AREA } from "../lib/requirements";
+import { FREE_ENTRY, FREE_ENTRY_SINCE, liberalSide } from "./entries";
 import { AI_CURRICULUM, BOOK_2026_2, normName, tagsFor } from "./hansung";
 import { JS_COURSES, JS_MAJORS, type JsListing, type JsSemester } from "./jongjeongsi";
 
@@ -368,6 +369,35 @@ export const FREE_ENTRY_COURSE: Course = { id: "lib25-ax", name: "AI＋X 전공�
 /** 그 학부로 입학해서 AI+X 전공탐색을 듣는 학생인지 */
 export const takesFreeEntry = (student: Pick<Student, "entry" | "entryYear">) => student.entry?.name === FREE_ENTRY && student.entryYear >= FREE_ENTRY_SINCE;
 
+/**
+ * 18학번 이전의 필수교양. 앞의 것은 없어진 과목이라 지난 학기에만 담고, 뒤의 것이 지금 대신 듣는 과목이다.
+ * 대신하는 과목 가운데 선택필수교양으로 열리는 것은 개설 과목에서 이름으로 찾는다 (lib/requirements의 liberalSwaps).
+ * 근거: 2026-2 학업이수가이드 19~22쪽
+ */
+const oldBasic = (id: string, name: string, group: string): Course => ({ id, name, category: "필수교양", credits: 2, grade: 1, tags: [], group });
+const LIBERAL_COURSES_OLD: Course[] = [
+  oldBasic("lib-o-th1", "사고와 표현Ⅰ", "사고와표현"),
+  oldBasic("lib-o-th2", "사고와 표현Ⅱ", "사고와표현"),
+  oldBasic("lib-o-sw", "소프트웨어의 이해", "코딩"),
+  oldBasic("lib-o-in", "상상력이노베이터", "이노베이터"),
+  oldBasic("lib-o-de", "디자인", "디자인"),
+  oldBasic("lib-o-wi", "대학과 지성", "대학과지성"),
+  oldBasic("lib-o-co", "컴퓨터와 인터넷개론", "컴퓨터"),
+  { id: "lib-o-im", name: "한성 이마기난스", category: "필수교양", credits: 3, grade: 0, tags: ["창업"], group: "이노베이터" },
+  ...LIBERAL_COURSES_19_23.filter((c) => c.category === "필수교양"),
+];
+/** 글로벌인재대학 24학번부터의 필수교양 (2026-2 학업이수가이드 16쪽) */
+const LIBERAL_COURSES_GLOBAL: Course[] = [
+  { id: "lib-g-wr", name: "창의적 사고와 한국어 작문", category: "필수교양", credits: 3, grade: 1, tags: ["글쓰기"], group: "한국어작문" },
+  { id: "lib-g-li", name: "학술적 소통을 위한 한국어 청취", category: "필수교양", credits: 3, grade: 1, tags: [], group: "한국어청취" },
+  { id: "lib-g-re", name: "비판적 사고와 한국어 독해", category: "필수교양", credits: 3, grade: 1, tags: [], group: "한국어독해" },
+  { id: "lib-g-sp", name: "한국어 발표와 토론", category: "필수교양", credits: 3, grade: 1, tags: [], group: "한국어토론" },
+  { id: "lib-g-gu", name: "유학생을 위한 대학생활 길라잡이", category: "필수교양", credits: 1, grade: 1, tags: [], group: "길라잡이" },
+];
+/** 미래플러스대학 자체 교양. 24학번부터는 앞의 다섯 과목이고 그 전 학번은 모두다 (2026-2 수강신청 책자 122~123쪽) */
+const PLUS_OWN = /^(?:생활속의법률|문화키워드로읽는예술여행|식생활과문화|서비스이미지메이킹|소비와심리)/;
+const PLUS_OLD = /^(?:과학기술과인간사회|미래사회와정보|경제현상의이해|한중일의움직이는문화|4차산업혁명과디지털비즈니스|사회데이터의이해)/;
+
 /** 1학년 교양필수의 단과대학별 개설 학기에서 ◆쪽(앞)과 ◇쪽(뒤). 모집단위 id(data/entries)나 단과대학 이름으로 찾는다 */
 const BASIC_SIDE: Record<string, "◆" | "◇"> = {
   인문: "◆",
@@ -484,16 +514,24 @@ const AREA_OF: Record<string, string> = {
 
 let jsElectivesCache: Course[] | null = null;
 
-/** 실제 선택필수교양(분야별)·일반교양·일반선택 과목. 유학생용 한국어 집중 과목군은 뺀다. */
+/** 글로벌인재대학의 한국어 집중 과목 (한국어 텍스트 이해, 한국어 회화, 한국어 작문) */
+const koreanCourses = (): Course[] =>
+  jsOffers(["선택필수교양"])
+    .filter((o) => o.area === "한국어 집중 과목군")
+    .map((o) => jsCourse(o, `js-lib-${o.code}`, { category: "선택필수교양", grade: 1, group: KOREAN_AREA }));
+
+/** 실제 선택필수교양(분야별)·일반교양·일반선택 과목. 유학생용 한국어 집중 과목군은 koreanCourses에 따로 있다. */
 function jsLiberalElectives(): Course[] {
   if (jsElectivesCache) return jsElectivesCache;
   const areaCourses = jsOffers(["선택필수교양"])
     .filter((o) => AREA_OF[o.area ?? ""])
     .map((o) => jsCourse(o, `js-lib-${o.code}`, { category: "선택필수교양", grade: 0, group: AREA_OF[o.area!] }));
   const inArea = new Set(areaCourses.map((c) => c.code));
+  // 18학번 이전은 교양 합계에 일반교양까지만 세므로 일반선택과 가려 둔다
+  const liberal = new Set(jsOffers(["일반교양"]).map((o) => o.code));
   const general = jsOffers(["일반교양", "일반선택"])
     .filter((o) => !inArea.has(o.code))
-    .map((o) => jsCourse(o, `js-gen-${o.code}`, { category: "일반선택", grade: 0 }));
+    .map((o) => jsCourse(o, `js-gen-${o.code}`, { category: "일반선택", grade: 0, ...(liberal.has(o.code) && { group: GENERAL_LIBERAL }) }));
   return (jsElectivesCache = [...areaCourses, ...general]);
 }
 
@@ -652,11 +690,20 @@ export function buildCatalog(student: Pick<Student, "track1" | "track2" | "entry
     courses.push(...majorCourses(student.track2, 2).filter((c) => !taken.has(normName(c.name))));
   }
   // 필수교양은 학번별 요건 그룹이 붙은 목록을 쓰고, 선택필수교양·일반선택은 실제 개설 과목으로 바꾼다.
-  const liberal = student.entryYear % 100 >= 24 ? LIBERAL_COURSES_24 : LIBERAL_COURSES_19_23;
-  const global = student.track1?.college === "글로벌인재대학" || student.entry?.id === "글로벌";
-  const electives = jsLiberalElectives().map((c) => (global || !GLOBAL_ONLY.includes(c.code ?? "") ? c : { ...c, open: false }));
+  const yy = student.entryYear % 100;
+  const side = liberalSide(student);
+  const global = side === "global";
+  const liberal = yy <= 18 ? LIBERAL_COURSES_OLD : yy < 24 ? LIBERAL_COURSES_19_23 : global ? LIBERAL_COURSES_GLOBAL : LIBERAL_COURSES_24;
+  const plus = (c: Course) => side === "plus" && yy > 18 && (PLUS_OWN.test(normName(c.name)) || (yy < 24 && PLUS_OLD.test(normName(c.name))));
+  const electives = [...(global ? koreanCourses() : []), ...jsLiberalElectives()].map((c): Course => {
+    if (plus(c)) return { ...c, category: "선택필수교양", group: PLUS_AREA };
+    return global || !GLOBAL_ONLY.includes(c.code ?? "") ? c : { ...c, open: false };
+  });
   const swap = takesFreeEntry(student);
-  courses.push(...liberal.filter((c) => c.category === "필수교양" || !electives.length).map((c) => withOffer(swap && c.group === "이마기난스" ? FREE_ENTRY_COURSE : c)), ...electives);
+  courses.push(...liberal.filter((c) => c.category === "필수교양" || !electives.length).map((c) => withOffer(swap && c.group === "이마기난스" ? FREE_ENTRY_COURSE : c)));
+  // 다른 단과대학의 필수교양을 담아 둔 글로벌인재대학 학생의 계획에서 과목이 말없이 사라지지 않게 목록에는 남긴다
+  if (liberal === LIBERAL_COURSES_GLOBAL) courses.push(...LIBERAL_COURSES_24.filter((c) => c.category === "필수교양").map((c) => ({ ...withOffer(c), open: false })));
+  courses.push(...electives);
 
   return { courses };
 }

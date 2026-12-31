@@ -1,7 +1,9 @@
 // 다닌 학기 고르기의 계산. 입학한 해부터 이번 학기까지 쉰 학기만 빼면 지금이 몇 학년 몇 학기인지, 1-1이 언제였는지, 휴학이 어디에 몇 학기 끼었는지가 모두 정해진다.
 // 학기는 모두 calIndex(연도 * 2 + 학기 - 1)로 센다.
 import type { Calendar } from "../state/store";
+import type { Admission } from "../types";
 import { REGULAR } from "./planView";
+import { baseOf } from "./requirements";
 import { emptyTerm, REST_MAX, type SemesterPlan } from "./termPlan";
 
 /** 초과학기를 넣을 수 있는 칸 수 */
@@ -19,6 +21,8 @@ export const ENTRY_BASES = [
 /** 학생이 고른 값 */
 export interface Attended {
   base: number;
+  /** 편입생이면 학사편입인지 */
+  bachelor?: boolean;
   /** 쉰 학기 */
   off: number[];
   /** 이번 학기에 쉬고 있을 때 복학하기로 해 둔 학기. 없거나 지났으면 다음 학기에 복학하는 것으로 본다 */
@@ -48,10 +52,12 @@ export interface AttendedSave {
   rests: Record<number, number>;
   /** 정해진 마지막 재학 학기 */
   last: number;
+  /** 편입생이면 편입 구분과 학년 */
+  admission?: Admission;
 }
 
 /** now는 이번 학기다 (store의 upcomingCalendar) */
-export function standingOf(entryYear: number, { base, off, back = 0 }: Attended, now: number): Standing {
+export function standingOf(entryYear: number, { base, bachelor, off, back = 0 }: Attended, now: number): Standing {
   const first = entryYear * 2;
   const slots = Array.from({ length: Math.max(1, now - first + 1) }, (_, i) => first + i);
   const gone = new Set(off);
@@ -68,7 +74,8 @@ export function standingOf(entryYear: number, { base, off, back = 0 }: Attended,
   });
   const current = Math.min(step, REGULAR - 1);
   // 편입한 첫 학기가 4-2보다 뒤일 수는 없어서 all[current - base]는 늘 있다
-  const save = step < REGULAR + EXTRA_MAX ? { current, anchor: cal(all[current - base]!), rests, last: step } : null;
+  const admission: Admission | undefined = base > 0 ? { kind: bachelor ? "학사편입" : "일반편입", transferGrade: (base / 2 + 1) as 2 | 3 } : undefined;
+  const save = step < REGULAR + EXTRA_MAX ? { current, anchor: cal(all[current - base]!), rests, last: step, ...(admission && { admission }) } : null;
   return { slots, stepOf: (s) => (went.includes(s) ? base + went.indexOf(s) : undefined), step, slot, resting, rested: slots.length - went.length, save };
 }
 
@@ -90,16 +97,18 @@ const isPast = (i: number, calOf: (semester: number) => Calendar, current: numbe
 /** 저장된 계획에서 이미 지났거나 다니고 있는 마지막 재학 학기. 이번 학기에 쉬면 복학할 학기다 */
 export const lastWent = (plans: SemesterPlan[], calOf: (semester: number) => Calendar, current: number, now: number) => plans.reduce((hit, _, i) => (isPast(i, calOf, current, now) ? i : hit), current);
 
+/** 입학한 해보다 앞에 놓인 학기 수로 편입한 학년을 짐작한다. 편입 구분을 저장하기 전의 자료에 쓴다 */
+export const guessBase = (before: number): number => ENTRY_BASES.reduce<number>((hit, e) => (Math.abs(e.base - before) < Math.abs(hit - before) ? e.base : hit), 0);
+
 /** 저장된 계획에서 거꾸로 읽는다. 창을 다시 열었을 때의 첫 값이다 */
-export function attendedOf(entryYear: number, plans: SemesterPlan[], calOf: (semester: number) => Calendar, current: number, now: number): Attended {
+export function attendedOf(entryYear: number, plans: SemesterPlan[], calOf: (semester: number) => Calendar, current: number, now: number, admission?: Admission): Attended {
   const first = entryYear * 2;
-  const slots = plans.flatMap((_, i) => (isPast(i, calOf, current, now) ? [at(calOf(i))] : []));
-  const before = slots.filter((s) => s < first).length;
-  const base = ENTRY_BASES.reduce((hit, e) => (Math.abs(e.base - before) < Math.abs(hit - before) ? e.base : hit), 0);
+  const base = baseOf(admission);
+  const slots = plans.flatMap((_, i) => (i >= base && isPast(i, calOf, current, now) ? [at(calOf(i))] : []));
   const off: number[] = [];
   for (let s = first; s <= now; s++) if (!slots.includes(s)) off.push(s);
   const back = slots.find((s) => s > now);
-  return back === undefined ? { base, off } : { base, off, back };
+  return { base, off, ...(admission?.kind === "학사편입" && { bachelor: true }), ...(back !== undefined && { back }) };
 }
 
 /**
@@ -110,5 +119,5 @@ export function attendedFrom(entryYear: number, graded: number[], now: number, w
   const off: number[] = [];
   const end = late && graded.length ? Math.min(now - 1, Math.max(...graded) + 1) : now - 1;
   for (let s = entryYear * 2; s <= now; s++) if (!graded.includes(s) && (s < end || was?.off.includes(s))) off.push(s);
-  return { base: was?.base ?? 0, off, ...(was?.back !== undefined && { back: was.back }) };
+  return { base: was?.base ?? 0, off, ...(was?.bachelor && { bachelor: true }), ...(was?.back !== undefined && { back: was.back }) };
 }

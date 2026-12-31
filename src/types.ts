@@ -89,11 +89,12 @@ export type AdmissionKind = "신입학" | "일반편입" | "학사편입" | "미
 
 export interface Admission {
   kind: AdmissionKind;
-  /** 일반편입 학년 */
+  /** 편입한 학년 */
   transferGrade?: 2 | 3 | 4;
 }
 
 export interface Student {
+  /** 편입생에게만 있다. 신입학이면 없다 */
   admission?: Admission;
   studentId: string;
   entryYear: number;

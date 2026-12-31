@@ -17,7 +17,7 @@ import type { OwnCourse } from "../state/store";
 import type { Category, Course } from "../types";
 import { lastWent } from "./attended";
 import type { PlanView } from "./planView";
-import { basicGroupOf, REQ } from "./requirements";
+import { basicGroupOf, GENERAL_LIBERAL, KOREAN_AREA, REQ } from "./requirements";
 import { idsOf, isFilled, isOwn, seasonName, type SemesterPlan } from "./termPlan";
 
 export interface PasteCal {
@@ -216,8 +216,9 @@ export const KIND_WORDS = new Map<string, Category>([
   ...["전공기초", "전기"].map((w): [string, Category] => [w, "전공기초"]),
   ...["전공필수", "전필"].map((w): [string, Category] => [w, "전공필수"]),
   ...["전공선택", "전선"].map((w): [string, Category] => [w, "전공선택"]),
-  ...["일반선택", "일선", "자유선택", "자선", "일반교양", "일교"].map((w): [string, Category] => [w, "일반선택"]),
+  ...["일반선택", "일선", "자유선택", "자선", "일반교양", "일교", "자율교양"].map((w): [string, Category] => [w, "일반선택"]),
 ]);
+const isGeneral = (word: string) => /^(?:일반교양|일교|자율교양)$/.test(normName(word));
 /** 종합정보시스템의 교양 과목군 이름과 졸업요건의 분야 이름 */
 const AREA_WORDS: Record<string, string> = {
   예술과체육: "예술과 스포츠",
@@ -225,6 +226,7 @@ const AREA_WORDS: Record<string, string> = {
   사회과학: "사회과학적 상상력",
   자연과학및정보기술: "과학기술 상상력",
   융합교양: "융합적 상상력",
+  한국어집중과목군: KOREAN_AREA,
 };
 /** 이름이 바뀐 옛 필수교양이 어느 묶음인지. 이름에 든 낱말로 짐작한다 */
 const BASIC_HINTS: [RegExp, string][] = [
@@ -445,6 +447,8 @@ interface Read {
   credits: number | null;
   category: Category | null;
   area?: string;
+  /** 이수구분이 일반교양이나 자율교양인지. 앱의 이수구분은 일반선택이다 */
+  liberal?: boolean;
   /** 표의 트랙 칸에 적힌 트랙 */
   slot?: 1 | 2;
   /** 들은 해 */
@@ -460,7 +464,7 @@ function readExact(raw: string, cols: Columns): Read {
   const kind = cells[cols.kind] ?? "";
   const rest = cells.slice(cols.name + 1);
   const slot = rest.map((c) => /^제([12])트랙$/.exec(c)?.[1]).find(Boolean);
-  return { kind, name: cells[cols.name]!, credits: asCredits(cells[cols.credits]), category: KIND_WORDS.get(normName(kind)) ?? null, area: rest.map(areaOf).find(Boolean), ...(slot && { slot: Number(slot) as 1 | 2 }), ...(cells[cols.code] && { code: cells[cols.code] }), grade: gradeOf(cells[cols.grade] ?? ""), guess: [] };
+  return { kind, name: cells[cols.name]!, credits: asCredits(cells[cols.credits]), category: KIND_WORDS.get(normName(kind)) ?? null, area: rest.map(areaOf).find(Boolean), ...(isGeneral(kind) && { liberal: true }), ...(slot && { slot: Number(slot) as 1 | 2 }), ...(cells[cols.code] && { code: cells[cols.code] }), grade: gradeOf(cells[cols.grade] ?? ""), guess: [] };
 }
 
 function readLine(raw: string, tokens: string[], cols: Columns | null): Read {
@@ -501,9 +505,10 @@ function readLine(raw: string, tokens: string[], cols: Columns | null): Read {
   }
 
   const category = parts.reduce<Category | null>((hit, p) => hit ?? KIND_WORDS.get(normName(p)) ?? null, null);
+  const liberal = parts.some(isGeneral);
   const area = cells ? cells.map(areaOf).find(Boolean) : REQ.liberalAreas.find((a) => normName(raw).includes(normName(a)));
   const slot = cells?.map((c) => /^(?:현재\s*[:：]\s*)?제\s*([12])\s*트랙$/.exec(c)?.[1]).find(Boolean);
-  return { name, credits, category, area, ...(slot && { slot: Number(slot) as 1 | 2 }), code, grade, guess };
+  return { name, credits, category, area, ...(liberal && { liberal }), ...(slot && { slot: Number(slot) as 1 | 2 }), code, grade, guess };
 }
 
 /** 이수구분이 어디에 세어지는지까지 정한다. sure가 아니면 짐작이다 */
@@ -526,13 +531,15 @@ function settle(read: Read, index: Index): { kind: Kind | null; sure: boolean; r
   if (category === "필수교양") {
     // 대신 듣는 과목이 따로 있어서 한성 이마기난스는 일반교양으로 인정된다 (학업이수가이드 14쪽)
     if (index.swapped && normName(read.name).includes("이마기난스")) return { kind: { category: "일반선택" }, sure: true };
-    const group = BASIC_HINTS.find(([re, g]) => re.test(normName(read.name)) && REQ.liberalBasic.some((b) => b.group === g))?.[1];
+    const group = BASIC_HINTS.find(([re, g]) => re.test(normName(read.name)) && REQ.liberalBasic.some((b) => b.group === g))?.[1] ?? basicGroupOf(read.name);
     if (group) return { kind: { category, group }, sure: false };
     const retired = retiredArea(read.name, index.entryYear, read.year);
     if (retired) return { kind: { category: "선택필수교양", group: retired }, sure: true, retired };
     // 지금 요건에 없는 교양필수다. 구분과 학점대로 두고 졸업학점에만 센다
     return { kind: { category }, sure: false };
   }
+  // 18학번 이전은 교양 합계에 일반교양까지만 센다
+  if (category === "일반선택" && read.liberal && !REQ.liberalOpen) return { kind: { category, group: GENERAL_LIBERAL }, sure: true };
   return { kind: { category }, sure: true };
 }
 
@@ -1175,6 +1182,6 @@ export function kindChoices(tracks: number): { name: string; kinds: { key: strin
     ...(tracks > 1 ? [{ name: "제2트랙", kinds: majors(2) }] : []),
     { name: "필수교양", kinds: [...REQ.liberalBasic.map((b) => of(b.label, { category: "필수교양", group: b.group })), of("그 밖의 교양필수 (졸업학점만)", { category: "필수교양" })] },
     { name: "선택필수교양", kinds: REQ.liberalAreas.map((group) => of(group, { category: "선택필수교양", group })) },
-    { name: "그 밖", kinds: [of("일반선택", { category: "일반선택" })] },
+    { name: "그 밖", kinds: [...(REQ.liberalOpen ? [] : [of("일반교양", { category: "일반선택", group: GENERAL_LIBERAL })]), of("일반선택", { category: "일반선택" })] },
   ];
 }
