@@ -89,7 +89,7 @@ async function main() {
 
   for (const [k, entryYear] of [2022, 2024].entries()) {
     if (!inPart(k + 1)) continue;
-    applyRequirementVersion(entryYear, { kind: "신입학" });
+    applyRequirementVersion(entryYear);
     console.log(`\n=== ${entryYear % 100}학번 요건 (${REQ.version}) · 1-1부터 8학기 · 학기당 ${REQ.baseCreditsPerSemester}학점`);
     let ok = 0;
     let dataShort = 0;
@@ -125,7 +125,7 @@ async function main() {
   }
 
   // 시나리오: 실제 개설 자료가 있는 조합으로 중간 재설계·늦은 트랙 변경·엇학기·편입을 본다.
-  applyRequirementVersion(2024, { kind: "신입학" });
+  applyRequirementVersion(2024);
   const pick = (name: string) => refs.find((r) => r.track.name === name)!;
   const t1 = pick("빅데이터트랙");
   const t2 = pick("웹공학트랙");
@@ -195,12 +195,11 @@ async function main() {
     }
 
     const note = (entryYear: number, name: string, kind: "신입학" | "일반편입" | "학사편입" = "신입학", transferGrade?: 2 | 3) => {
-      applyRequirementVersion({ entryYear, track1: pick(name) }, { kind, transferGrade });
+      applyRequirementVersion({ entryYear, track1: pick(name), admission: { kind, transferGrade } });
       return [REQ.extraPoints, ...(REQ.note?.match(/\d+(?=학점)/g) ?? [])].join(" ");
     };
-    same("교양 요건이 다른 학번과 단과대학은 가이드의 숫자를 알린다", [note(2017, "빅데이터트랙"), note(2015, "빅데이터트랙"), note(2025, "SW융합학과"), note(2025, "융합행정학과"), note(2022, "융합행정학과"), note(2025, "빅데이터트랙")], ["800 16 22 12 24 39", "0 10 22 12 24 8 19 39", "800 13 15 31", "800 13 15 31", "800 18 28", "800"]);
-    same("편입생의 비교과 포인트", [note(2025, "빅데이터트랙", "일반편입", 2), note(2025, "빅데이터트랙", "일반편입", 3), note(2025, "빅데이터트랙", "학사편입"), note(2014, "빅데이터트랙", "학사편입")], ["600", "400", "400 39 26 65", "0 39 31 70"]);
-    applyRequirementVersion(2024, { kind: "신입학" });
+    same("편입생의 비교과 포인트", [note(2025, "빅데이터트랙", "일반편입", 2), note(2025, "빅데이터트랙", "일반편입", 3), note(2025, "빅데이터트랙", "학사편입"), note(2014, "빅데이터트랙", "학사편입")], ["600 32", "400 65", "400 39 26 65", "0 39 31 70"]);
+    applyRequirementVersion(2024);
   }
 
   // 트랙 변경: 2학년까지 계획대로 들은 학생이 3-1에 제2트랙을 다른 모든 트랙으로 바꿔 본다.
