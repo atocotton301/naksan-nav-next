@@ -8,6 +8,7 @@ import { go } from "../App";
 import { creditSplit } from "../lib/chartData";
 import { loadSolver, resetSolver } from "../lib/highsSolver";
 import { FIRST_YEAR_GUIDE } from "../lib/firstYear";
+import { withTopic } from "../lib/josa";
 import { REQ, specFor } from "../lib/requirements";
 import { anchorOf, evaluateCase, type SwitchContext, type TakenMove, type TrackCase } from "../lib/trackSwitch";
 import { TRACK_GROUPS, trackOf, useApp } from "../state/store";
@@ -60,16 +61,18 @@ function SoloFirst({ track1 }: { track1: TrackRef }) {
   return (
     <Panel title="제2트랙은 고르지 않아도 됩니다" level="sub">
       <p className="text">
-        {track1.track.name}는 전공 하나로 졸업하는 심화전공을 할 수 있습니다. 제2트랙을 고르면 융합전공이 되어 전공학점 기준이 바뀝니다.
+        {REQ.solo === "심화전공"
+          ? `${withTopic(track1.track.name)} 전공 하나로 졸업하는 심화전공을 할 수 있습니다. 제2트랙을 고르면 융합전공이 되어 전공학점 기준이 바뀝니다.`
+          : `${student.admission?.kind ?? "편입"}생은 ${track1.track.name} 하나로 졸업할 수 있습니다. 제2트랙을 고르면 두 곳의 전공을 모두 채웁니다.`}
       </p>
       <div className="table-wrap">
         <table className="tbl tc-solo">
-          <caption className="sr">심화전공과 융합전공의 전공 이수 기준</caption>
+          <caption className="sr">{REQ.solo}과 융합전공의 전공 이수 기준</caption>
           <thead>
             <tr>
               <th scope="col">구분</th>
               <th scope="col">
-                심화전공 <small>제2트랙 없음</small>
+                {REQ.solo} <small>제2트랙 없음</small>
               </th>
               <th scope="col">
                 융합전공 <small>제2트랙 선택</small>
@@ -83,7 +86,7 @@ function SoloFirst({ track1 }: { track1: TrackRef }) {
                 ["전공필수", "required"],
                 ["전공기초", "basic"],
               ] as const
-            ).map(([label, key]) => (
+            ).filter(([, key]) => solo[key] > 0 || two[key] > 0).map(([label, key]) => (
               <tr key={key}>
                 <th scope="row">{label}</th>
                 <td>
@@ -98,7 +101,7 @@ function SoloFirst({ track1 }: { track1: TrackRef }) {
         </table>
       </div>
       <Note>
-        <Out href={FIRST_YEAR_GUIDE.url}>{FIRST_YEAR_GUIDE.source}</Out> 25쪽 「전공 교육과정 이수체계」 기준입니다.
+        <Out href={FIRST_YEAR_GUIDE.url}>{FIRST_YEAR_GUIDE.source}</Out> {REQ.solo === "심화전공" ? "25쪽 「전공 교육과정 이수체계」" : "28쪽 「편입생 졸업요건」"} 기준입니다.
       </Note>
     </Panel>
   );

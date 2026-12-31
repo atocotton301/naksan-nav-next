@@ -3,7 +3,7 @@ import type { Calendar } from "../state/store";
 import { soloOf } from "../data/entries";
 import type { Course, Student } from "../types";
 import { STUDY_LABELS } from "./terms";
-import { evaluate, REQ, type RequirementStatus } from "./requirements";
+import { baseOf, evaluate, REQ, transferCredits, type RequirementStatus } from "./requirements";
 import { EARLY_AT, idsOf, isAbroad, isFilled, isOwn, looseOf, RECORD_MAX, type SemesterPlan } from "./termPlan";
 
 /** 정규 학기 수 (1-1 ~ 4-2) */
@@ -65,6 +65,8 @@ export interface PlanView {
   termCount: number;
   /** 졸업하는 학기. 과목을 일찍 다 들어도 8학기(조기졸업은 7학기)를 등록해야 졸업한다 */
   gradAt: number;
+  /** 편입한 첫 학기. 신입학이면 0이다. 일반편입생은 이보다 앞 학기의 자유 선택이 전적 대학에서 인정받은 학점이다 */
+  entryAt: number;
 }
 
 /** 더 고를 트랙이 남지 않은 것까지 센 수. 학과나 전공 하나로 졸업하는 학생은 제2트랙이 없어도 2다 */
@@ -72,9 +74,28 @@ export const tracksSettled = (s: Pick<Student, "track1" | "track2">) => (soloOf(
 /** 정한 트랙의 수 (0~2). 1학년은 트랙이 없을 수 있다 */
 export const trackCount = (s: Pick<Student, "track1" | "track2">) => (s.track2 ? 2 : s.track1 ? 1 : 0);
 
+/**
+ * 일반편입생이 편입하기 전 학기에 전적 대학 인정 학점을 고르게 놓는다. 인정받은 과목을 그 학기에 적었으면 그만큼 빼서 합이 늘지 않게 한다.
+ * 저장하지 않고 볼 때마다 센다. 과목을 적거나 빼도, 편입 구분을 고쳐도 늘 맞는다
+ */
+export function withTransfer(plans: SemesterPlan[], student: Student, load: (p: SemesterPlan) => number): SemesterPlan[] {
+  const all = transferCredits(student);
+  const at = baseOf(student.admission);
+  if (!all) return plans;
+  const has = plans.slice(0, at).map(load);
+  const free = has.map(() => 0);
+  for (let left = all - has.reduce((acc, n) => acc + n, 0); left > 0; left--) {
+    const sums = has.map((n, i) => n + free[i]!);
+    free[sums.indexOf(Math.min(...sums))]! += 1;
+  }
+  return plans.map((p, i) => (i < at ? { ...p, free: free[i]! } : p));
+}
+
 /** firstCal은 1-1이 열린 달력 학기다. 공유받은 로드맵은 이것을 알고, 내 계획은 지금 학기의 달력(anchor)에서 거꾸로 센다 */
 export function planView(input: { student: Student; byId: Map<string, Course>; plans: SemesterPlan[]; current: number; anchor?: Calendar; firstCal?: number }): PlanView {
-  const { student, byId, plans, current, anchor } = input;
+  const { student, byId, current, anchor } = input;
+  const find = (ids: string[]) => ids.flatMap((id) => byId.get(id) ?? []);
+  const plans = withTransfer(input.plans, student, (p) => sum(find(idsOf(p))) + looseOf({ ...p, free: 0 }));
   // 1-1에서 그 학기까지 달력으로 몇 학기가 지나는지. 사이에 낀 휴학만큼 밀린다.
   let rests = 0;
   const steps = plans.map((p, i) => i + (rests += i > 0 ? (p.rest?.n ?? 0) : 0));
@@ -85,7 +106,6 @@ export function planView(input: { student: Student; byId: Map<string, Course>; p
     const n = firstCal + stepOf(i);
     return { year: Math.floor(n / 2), term: ((n % 2) + 1) as 1 | 2 };
   };
-  const find = (ids: string[]) => ids.flatMap((id) => byId.get(id) ?? []);
   const mainOf = (i: number) => find(plans[i]?.courseIds ?? []);
   const seasonOf = (i: number) => find(plans[i]?.season?.courseIds ?? []);
   const coursesOf = (i: number) => find(idsOf(plans[i]));
@@ -145,5 +165,6 @@ export function planView(input: { student: Student; byId: Map<string, Course>; p
     lastTerm,
     termCount: early ? lastTerm + 1 : plans.length,
     gradAt: Math.max(lastPlanned, lastTerm),
+    entryAt: baseOf(student.admission),
   };
 }

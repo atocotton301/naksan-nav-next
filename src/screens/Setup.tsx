@@ -151,7 +151,7 @@ export function Setup() {
   const [now] = useState(() => calIndex(upcomingCalendar()));
   const [studentId, setStudentId] = useState(mine?.saved.studentId ?? "");
   /** 저장된 계획에서 읽은 다닌 학기 */
-  const savedTerms = (): Attended => (mine ? attendedOf(mine.student.entryYear, mine.plans, mine.calOf, mine.current, now) : { base: 0, off: [] });
+  const savedTerms = (): Attended => (mine ? attendedOf(mine.student.entryYear, mine.plans, mine.calOf, mine.current, now, mine.student.admission) : { base: 0, off: [] });
   const [attended, setAttended] = useState(savedTerms);
   /** 다닌 학기를 고쳤는지. 고치지 않았으면 저장된 휴학과 지금 학기를 그대로 둔다 */
   const [termsMoved, setTermsMoved] = useState(!mine);
@@ -579,7 +579,7 @@ export function Setup() {
             {entryYear === null ? (
               <p className="su-wait">학번을 적으면 그 학번의 졸업요건을 보입니다.</p>
             ) : (
-              <MySpec student={{ entryYear, track1: ref1, track2: ref2, entry: entryOf(entryNow, entryYear) }} />
+              <MySpec student={{ entryYear, track1: ref1, track2: ref2, entry: entryOf(entryNow, entryYear), admission: standing?.save?.admission }} />
             )}
           </Panel>
         </div>

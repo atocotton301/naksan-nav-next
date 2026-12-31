@@ -4,7 +4,7 @@ import { buildCatalog, commonCourses, FREE_ENTRY_COURSE, sharedTrack2Courses, ta
 import { entryOf, FREE_ENTRY_ID } from "../data/entries";
 import { normName } from "../data/hansung";
 import { calIndex, trackOf, type App, type SemesterPlan } from "../state/store";
-import type { Category, Course, Student } from "../types";
+import type { Admission, Category, Course, Student } from "../types";
 import { planView, REGULAR, type PlanView } from "./planView";
 import { REQ, withRequirement } from "./requirements";
 import { roadData, type AreaKey, type Road } from "./roadmapData";
@@ -21,6 +21,8 @@ export interface SharedRoadmap {
   /** 1-1이 열린 달력 학기 (calIndex). 휴학이 끼면 졸업하는 달이 달라져서 함께 담는다 */
   firstCal: number;
   plans: SemesterPlan[];
+  /** 편입생이면 편입 구분과 학년. 졸업요건이 달라서 함께 담는다 */
+  admission?: Admission;
   /** 교육과정에 없는 과목 (트랙을 바꾸면서 일반선택이 된 과목, 직접 적은 과목). plans에는 `x:순번`으로 들어간다 */
   extra: SharedExtra[];
   name: string;
@@ -39,6 +41,13 @@ export interface SharedExtra {
 }
 const CATEGORIES: Category[] = ["일반선택", "전공기초", "전공필수", "전공선택", "필수교양", "선택필수교양"];
 const AWAYS = Object.keys(AWAY_LABEL) as AwayKind[];
+/** 주소에는 순번으로 적는다. 새 구분은 뒤에만 더한다 */
+const ENTERS: Admission[] = [
+  { kind: "일반편입", transferGrade: 2 },
+  { kind: "일반편입", transferGrade: 3 },
+  { kind: "학사편입", transferGrade: 2 },
+  { kind: "학사편입", transferGrade: 3 },
+];
 const RESTS = Object.keys(REST_LABEL) as RestKind[];
 
 /** 「25학번」. 입학년도 두 자리로 적는다 (2009년 입학은 09학번) */
@@ -66,7 +75,7 @@ export function shareOf(app: App, name: string, note: string): SharedRoadmap {
       if (known.has(id)) return [id];
       const c = app.byId.get(id);
       if (!c) return [];
-      const more = c.category === "일반선택" ? {} : { category: c.category, trackSlot: c.trackSlot, group: c.group };
+      const more = c.category === "일반선택" && !c.group ? {} : { category: c.category, trackSlot: c.trackSlot, group: c.group };
       return [`${EXTRA}${extra.push({ name: clip(c.name, 40), credits: c.credits, ...more }) - 1}`];
     });
   const base = withRequirement(app.student.entryYear, () => REQ.baseCreditsPerSemester);
@@ -90,6 +99,7 @@ export function shareOf(app: App, name: string, note: string): SharedRoadmap {
     extra,
     name: clip(name, NAME_MAX),
     note: clip(note, NOTE_MAX),
+    ...(app.student.admission && { admission: app.student.admission }),
   };
   return { id: idOf(body), ...body };
 }
@@ -130,7 +140,7 @@ export function encodeShare(s: SharedRoadmap): string {
       : [],
   );
   const extra = s.extra.map((e) => (e.category ? [e.name, e.credits, CATEGORIES.indexOf(e.category), e.trackSlot ?? 0, e.group ?? ""] : [e.name, e.credits]));
-  const json = JSON.stringify([1, s.entry, s.track1, s.track2, s.current, s.firstCal, terms, extra, s.name, s.note, ...(more.length ? [more] : [])]);
+  const json = JSON.stringify([1, s.entry, s.track1, s.track2, s.current, s.firstCal, terms, extra, s.name, s.note, ...(more.length || s.admission ? [more] : []), ...(s.admission ? [ENTERS.findIndex((a) => a.kind === s.admission!.kind && a.transferGrade === s.admission!.transferGrade)] : [])]);
   const bytes = new TextEncoder().encode(json);
   return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""))
     .replace(/\+/g, "-")
@@ -147,10 +157,11 @@ export function decodeShare(code: string): SharedRoadmap | null {
     const bytes = Uint8Array.from(atob(code.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
     const v = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown[];
     if (!Array.isArray(v) || v[0] !== 1) return null;
-    const [, entry, track1, track2, current, firstCal, terms, extra, name, note, more = []] = v;
+    const [, entry, track1, track2, current, firstCal, terms, extra, name, note, more = [], enter] = v;
     if (!int(entry, 0, 99) || !int(current, 0, 12) || !int(firstCal, 4000, 4200)) return null;
     if (typeof track1 !== "string" || !trackOf(track1)) return null;
     if (track2 !== null && (typeof track2 !== "string" || !trackOf(track2) || track2 === track1)) return null;
+    if (enter !== undefined && !int(enter, 0, ENTERS.length - 1)) return null;
     if (!Array.isArray(terms) || terms.length < REGULAR || terms.length > REGULAR + 4) return null;
     if (!Array.isArray(extra) || extra.length > 120) return null;
     let plans = terms.map((t): SemesterPlan => {
@@ -199,11 +210,12 @@ export function decodeShare(code: string): SharedRoadmap | null {
         if (typeof n !== "string" || !int(c, 0, RECORD_MAX)) throw new Error("모양이 다름");
         const base = { name: clip(n, 40), credits: c as number };
         if (cat === undefined) return base;
-        if (!int(cat, 1, CATEGORIES.length - 1) || !int(slot, 0, 2)) throw new Error("모양이 다름");
+        if (!int(cat, 0, CATEGORIES.length - 1) || !int(slot, 0, 2)) throw new Error("모양이 다름");
         return { ...base, category: CATEGORIES[cat as number]!, trackSlot: (slot || undefined) as 1 | 2 | undefined, group: group ? clip(String(group), 20) : undefined };
       }),
       name: clip(String(name ?? ""), NAME_MAX),
       note: clip(String(note ?? ""), NOTE_MAX),
+      ...(enter !== undefined && { admission: ENTERS[enter as number]! }),
     };
     return { id: idOf(body), ...body };
   } catch {
@@ -222,7 +234,7 @@ const views = new Map<string, PlanView>();
 export function viewOfShare(s: SharedRoadmap): PlanView {
   const hit = views.get(s.id);
   if (hit) return hit;
-  const student: Student = { studentId: String(s.entry), entryYear: 2000 + s.entry, track1: trackOf(s.track1)!, track2: trackOf(s.track2), interests: s.sample?.interests ?? [] };
+  const student: Student = { studentId: String(s.entry), entryYear: 2000 + s.entry, track1: trackOf(s.track1)!, track2: trackOf(s.track2), interests: s.sample?.interests ?? [], admission: s.admission };
   // 한성 이마기난스 대신 AI+X 전공탐색을 담았으면 상상력인재학부로 입학한 학생이다. 졸업요건의 과목 이름을 그쪽으로 맞춘다
   if (s.extra.some((e) => e.category === "필수교양" && normName(e.name) === "AI+X전공탐색") || s.plans.some((p) => p.courseIds.includes(FREE_ENTRY_COURSE.id) || p.season?.courseIds.includes(FREE_ENTRY_COURSE.id))) student.entry = entryOf(FREE_ENTRY_ID, student.entryYear);
   const free = takesFreeEntry(student);

@@ -11,6 +11,7 @@ import { entryYearOf, REQ, requirementVersion } from "../lib/requirements";
 import { attendedOf } from "../lib/attended";
 import { useFolio } from "../lib/folio";
 import { idsOf, looseOf } from "../lib/termPlan";
+import { withTransfer } from "../lib/planView";
 import { wipeRest } from "../lib/wipe";
 import { calIndex, REGULAR, trackOf, upcomingCalendar, useApp, useRoot, type Saved, type Version } from "../state/store";
 import { Swatch, TableView } from "../ui/charts";
@@ -92,7 +93,7 @@ export function Me() {
   const current2 = saved.track2 ?? "";
   const nowCal = app.calOf(saved.current);
   // 다닌 학기 창과 같은 셈이다. 4-2 뒤에 쉰 학기까지 들어 있다
-  const rested = attendedOf(student.entryYear, saved.plans, app.calOf, saved.current, calIndex(upcomingCalendar())).off.length;
+  const rested = attendedOf(student.entryYear, saved.plans, app.calOf, saved.current, calIndex(upcomingCalendar()), student.admission).off.length;
   const pending = pick !== null && pick !== current2;
   const nameOf = (trackId: string | null) => (trackId ? (trackOf(trackId)?.track.name ?? trackId) : "없음");
   const cap = app.capOf(saved.current);
@@ -126,7 +127,9 @@ export function Me() {
       const table = tableOf(data);
       const extra = new Map(data.extraCourses.map((c) => [c.id, c.credits]));
       const of = (id: string) => table.get(id) ?? extra.get(id) ?? 0;
-      return data.plans.map((p) => looseOf(p) + idsOf(p).reduce((acc, id) => acc + of(id), 0));
+      const placed = (p: (typeof data.plans)[number]) => idsOf(p).reduce((acc, id) => acc + of(id), 0);
+      // 저장한 설계에도 전적 대학 인정 학점을 넣어 지금 설계와 견준다
+      return withTransfer(data.plans, student, (p) => placed(p) + looseOf({ ...p, free: 0 })).map((p) => looseOf(p) + placed(p));
     };
     const sum = (list: number[]) => list.reduce((acc, c) => acc + c, 0);
     const nowCredits = saved.plans.map((_, i) => app.creditsOf(i));
@@ -140,7 +143,7 @@ export function Me() {
     const n = Math.max(REGULAR, ...list.map((r) => r.credits.length));
     return list.map((r) => ({ ...r, credits: Array.from({ length: n }, (_, i) => r.credits[i] ?? 0) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [saved.versions, saved.plans, saved.track1, saved.track2, app.byId, student.entryYear]);
+  }, [saved.versions, saved.plans, saved.track1, saved.track2, app.byId, student.entryYear, student.admission]);
   // 학기 이름. 초과학기는 좁은 칸에 들어가는 이름을 같이 둔다
   const terms = rows[0]!.credits.map((_, i) => {
     const name = app.labelOf(i);
@@ -228,7 +231,7 @@ export function Me() {
                 id={ids.track2}
                 title="제2트랙"
                 value={pick ?? current2}
-                empty={REQ.solo ? "없음 (심화전공 78학점)" : "아직 없음"}
+                empty={REQ.solo ? `없음 (${REQ.solo} ${REQ.major.total}학점)` : "아직 없음"}
                 blocked={(t) => (t === saved.track1 ? "제1트랙" : t === FREE_ENTRY ? "트랙이 아님" : null)}
                 note={(t) => track2Note(trackOf(t), student.track1, student.entryYear)}
                 onChange={(v) => {
@@ -291,7 +294,10 @@ export function Me() {
             </div>
             <div className="su-v me-now">
               {nowCal.year}년 {nowCal.term}학기 {stepName(saved.current)}
-              <small>{rested > 0 ? `지금까지 휴학 ${rested}학기` : "휴학 없음"}</small>
+              <small>
+                {student.admission && `${student.admission.transferGrade}학년 ${student.admission.kind} · `}
+                {rested > 0 ? `지금까지 휴학 ${rested}학기` : "휴학 없음"}
+              </small>
             </div>
           </div>
 

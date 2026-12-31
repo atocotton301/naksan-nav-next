@@ -57,14 +57,30 @@ export interface SoloMajor {
   basic: number;
   required: number;
   total: number;
+  /** 화면에 쓰는 이름. 「심화전공」 */
+  name: string;
 }
 /**
- * 심화전공: 제2트랙 없이 학과나 전공 하나만 78학점을 듣는다. 제2트랙을 고르면 융합전공(39학점씩 두 개)이라 null이다.
- * 학업이수가이드 Ⅲ-3.3 「전공 교육과정 이수체계」. 창의융합대학 학과는 전공필수가 21학점이고 다른 학과와 전공은 15학점이다.
+ * 제2트랙 없이 졸업하는 학생의 전공 기준. 제2트랙을 고르면 두 곳을 듣는 융합전공이라 null이다. 근거는 2026-2 학업이수가이드의 쪽수다.
+ * - 심화전공 (25쪽): 학과나 전공 하나로 78학점. 창의융합대학 학과는 전공필수가 21학점이고 나머지는 15학점이다. 16학번 이전은 이수구분을 따지지 않는다.
+ * - 학사편입생 (28쪽): 한 곳에서 39학점. 트랙이어도 하나면 된다.
+ * - 16학번 이전 일반편입생 (28쪽): 단일전공 72학점 (전공기초 6, 전공필수 12).
  */
-export function soloOf({ track1, track2 }: Pick<Student, "track1" | "track2">): SoloMajor | null {
-  if (!track1 || track2 || !isDept(track1)) return null;
-  return { basic: 3, required: track1.college === "창의융합대학" ? 21 : 15, total: 78 };
+export function soloOf({ track1, track2, entryYear = 2026, admission }: Pick<Student, "track1" | "track2"> & Partial<Pick<Student, "entryYear" | "admission">>): SoloMajor | null {
+  if (!track1 || track2) return null;
+  const old = entryYear <= OLD_MAJOR;
+  if (admission?.kind === "학사편입") return { ...(old ? { basic: 0, required: 0 } : { basic: 3, required: 15 }), total: 39, name: "전공" };
+  if (admission?.kind === "일반편입" && old) return { basic: 6, required: 12, total: 72, name: "단일전공" };
+  if (!isDept(track1)) return null;
+  return { ...(old ? { basic: 0, required: 0 } : { basic: 3, required: track1.college === "창의융합대학" ? 21 : 15 }), total: 78, name: "심화전공" };
+}
+/** 전공기초와 전공필수를 따지지 않고 전공 합계만 보는 마지막 학번 (2026-2 학업이수가이드 25쪽) */
+export const OLD_MAJOR = 2016;
+
+/** 교양 교육과정이 따로 있는 단과대학. 유학생이 다니는 글로벌인재대학과 성인학습자가 다니는 미래플러스대학이다 */
+export function liberalSide({ track1, entry }: Pick<Student, "track1" | "entry">): "global" | "plus" | undefined {
+  if (!track1) return entry?.id === "글로벌" ? "global" : undefined;
+  return track1.college === "글로벌인재대학" ? "global" : track1.college === "미래플러스대학" ? "plus" : undefined;
 }
 
 /**

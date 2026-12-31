@@ -325,7 +325,7 @@ export function PastImport() {
   const partial = inTable.length < stay.length;
   const graded = partial ? [...new Set([...inTable, ...stay.map((i) => calIndex(calOf(i)))])] : inTable;
   const { entryYear } = app.student;
-  const attended = attendedOf(entryYear, plans, calOf, current, now);
+  const attended = attendedOf(entryYear, plans, calOf, current, now, app.student.admission);
   /** 다닌 것으로 되어 있는데 성적 PDF에 없는 학기. PDF의 마지막 학기까지만 본다. 교환학생은 성적이 따로 없다 */
   const idle: number[] = [];
   if (sheet?.slots.length && !sheet.other && !sheet.edited)

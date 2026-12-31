@@ -20,7 +20,7 @@ import { PageTools, Panel } from "../ui/kit";
 /* ───────── 학번별 졸업요건 ───────── */
 
 /** 요건 버전마다 대표 입학년도 하나 (새 학번부터). specFor가 학번 앞 두 자리로 버전을 고른다 */
-const VERSION_YEARS = [2024, 2023, 2018, 2015];
+const VERSION_YEARS = [2024, 2023, 2018, 2016, 2015, 2009, 2005];
 const SPECS = VERSION_YEARS.map((year) => specFor(year));
 
 const basicSum = (spec: RequirementSpec) => spec.liberalBasic.reduce((acc, r) => acc + r.need, 0);
@@ -39,13 +39,14 @@ interface Part {
  */
 export function specParts(spec: RequirementSpec): Part[] {
   const basic = basicSum(spec);
-  const area = spec.liberalAreaCredits.min;
+  // 18학번 이전은 선택필수교양 기준이 없고 필수교양 밖의 교양을 어느 과목으로든 채운다
+  const area = spec.liberalOpen ? spec.liberalAreaCredits.min : Math.max(0, spec.liberalTotal - basic);
   const major = spec.major.total;
   // 심화전공은 전공이 하나다
   const second = spec.solo ? 0 : major;
   return [
     { key: "pg", name: "필수교양", value: basic, tone: "pg" },
-    { key: "sg", name: "선택필수교양", value: area, tone: "sg" },
+    { key: "sg", name: spec.liberalOpen ? "선택필수교양" : "그 밖의 교양", value: area, tone: "sg" },
     { key: "m1", name: spec.solo ? "전공" : "제1트랙 전공", value: major, tone: "jp" },
     { key: "m2", name: "제2트랙 전공", value: second, tone: "jp" },
     { key: "rest", name: "그 밖의 학점", value: Math.max(0, spec.totalCredits - basic - area - major - second), tone: "is" },
@@ -67,12 +68,6 @@ export function SegBar({ parts, max, label, values = false }: { parts: Part[]; m
   );
 }
 
-/** 조사 중인 버전의 비고. 앞에 학번을 이름으로 적으므로 글머리의 같은 학번은 뺀다 */
-const noteOf = (spec: RequirementSpec) => {
-  const text = spec.note ?? "";
-  return text.startsWith(spec.version) ? text.slice(spec.version.length).replace(/^[은는]?\s+/, "") : text;
-};
-
 /** 표의 머리에 쓰는 짧은 이름. 「24학번 이후」 → 「24 이후」 */
 const shortVersion = (version: string) => version.replace("학번", "");
 
@@ -85,15 +80,18 @@ export function SpecBars({ mine, table = "open", compact = false }: { mine?: Req
   const specs = SPECS.map((s) => (s.version === mine?.version ? mine : s));
   const max = Math.max(...specs.map((s) => s.totalCredits));
   const legend = specParts(mine ?? specs[0]!);
-  const cls = (spec: RequirementSpec, more = "") => `${more} ${spec === mine ? "is-mine" : ""}`.trim() || undefined;
+  // 폰에서는 일곱 기준이 한 표에 들어가지 않는다. 내 기준과 최근 기준 둘만 남긴다. 나머지의 합계는 위의 막대에 있다
+  const near = [...new Set([...(specs.includes(mine!) ? [mine!] : []), ...specs])].slice(0, 3);
+  const cls = (spec: RequirementSpec, more = "") => `${more} ${spec === mine ? "is-mine" : ""} ${near.includes(spec) ? "" : "is-far"}`.replace(/\s+/g, " ").trim() || undefined;
   const rows: { label: ReactNode; sub?: boolean; pick: (spec: RequirementSpec) => ReactNode }[] = [
     { label: "졸업학점", pick: (s) => s.totalCredits },
-    { label: "전공 합계 (트랙마다)", pick: (s) => (s.solo ? `심화 ${s.major.total}` : s.major.total) },
-    { label: "전공기초", sub: true, pick: (s) => s.major.basic },
-    { label: "전공필수", sub: true, pick: (s) => s.major.required },
-    { label: "필수교양", pick: (s) => basicSum(s) },
-    { label: "선택필수교양 학점", pick: (s) => s.liberalAreaCredits.min },
-    { label: "선택필수교양 분야\u00A0수", pick: (s) => `${s.liberalAreaMin}개` },
+    { label: "전공 합계 (트랙마다)", pick: (s) => (s.solo ? `${s.solo.replace("전공", "")} ${s.major.total}`.trim() : s.major.total) },
+    { label: "전공기초", sub: true, pick: (s) => s.major.basic || "-" },
+    { label: "전공필수", sub: true, pick: (s) => s.major.required || "-" },
+    { label: "교양 합계", pick: (s) => s.liberalTotal || "-" },
+    { label: "필수교양", sub: true, pick: (s) => basicSum(s) || "-" },
+    { label: "선택필수교양 학점", sub: true, pick: (s) => s.liberalAreaCredits.min || "-" },
+    { label: "선택필수교양 분야\u00A0수", sub: true, pick: (s) => (s.liberalAreaMin ? `${s.liberalAreaMin}개` : "-") },
     { label: "그 밖의 학점", pick: (s) => specParts(s).find((p) => p.key === "rest")!.value },
     { label: "학기당 신청 한도", pick: (s) => s.baseCreditsPerSemester },
   ];
@@ -143,7 +141,7 @@ export function SpecBars({ mine, table = "open", compact = false }: { mine?: Req
           .map((p) => (
             <li key={p.key}>
               <span className={`dot dot--${p.tone}`} />
-              {p.key !== "m1" ? p.name : mine?.solo ? "전공 (심화전공)" : "전공 (제1트랙, 제2트랙)"}
+              {p.key === "sg" && !mine ? "선택필수교양 (18학번 이전은 그 밖의 교양)" : p.key !== "m1" ? p.name : mine?.solo ? (mine.solo === "전공" ? "전공" : `전공 (${mine.solo})`) : "전공 (제1트랙, 제2트랙)"}
               {mine && <b>{p.key === "m1" && !mine.solo ? `${p.value} + ${p.value}` : p.value}</b>}
             </li>
           ))}
@@ -157,7 +155,7 @@ export function SpecBars({ mine, table = "open", compact = false }: { mine?: Req
               <span className="bs-spec__name">
                 {spec.version}
                 {spec === mine && <span className="chip-now">적용</span>}
-                {spec.note && <small>교양 요건 다름</small>}
+                {spec === mine && spec.note && <small>따로 정한 기준</small>}
               </span>
               <span className="bs-spec__num">
                 <b>{spec.totalCredits}</b>학점
@@ -554,13 +552,19 @@ export function Basis() {
               ["없어진 교양필수", "19~23학번이 2023학년도까지 이수한 디자인씽킹, 삶과 꿈, 상상력이노베이터, 글로벌 시민의식, 사회봉사는 학업이수가이드가 정한 선택필수교양 분야의 학점으로 계산. 그 밖의 옛 교양필수는 졸업학점에만 포함"],
               ["선택필수교양 분야", SPECS[0]!.liberalAreas.join(", ")],
               ["학기당 신청 한도", `한 학기에 ${cap}학점까지 배정. 성적우수나 이월로 늘어난 학기는 학업계획에서 학기마다 한도를 바꾸거나 자동 설계에서 학기당 21학점을 선택해 계산. 앱은 성적을 확인하지 않으므로 직전 학기 15학점 이상, 평점 4.0 이상, F 없음은 학기마다 직접 확인`],
-              ...SPECS.filter((spec) => spec.note).map((spec): [string, string] => [spec.version, noteOf(spec)]),
+              ["교양 합계", "19학번부터는 전공이 아닌 과목을 모두 세므로 일반선택으로도 채움. 18학번 이전은 필수교양, 선택필수교양, 일반교양만 셈"],
+              ["18학번 이전 필수교양", "없어진 과목은 이수가이드가 정한 과목으로 대신 계산 (19~22쪽). 두 묶음을 대신할 수 있는 과목은 모자란 한 묶음에만 셈"],
+              ["16학번 이전 전공", "전공기초와 전공필수를 나누지 않고 전공 합계만 계산"],
+              ["글로벌인재대학", "24학번부터 한국어트랙 교양 기준(필수교양 13, 한국어 집중 과목 9)을 적용. 그 전 학번과 영어트랙은 기준표가 없거나 달라 학사운영팀 확인이 필요"],
+              ["미래플러스대학", "수강신청 책자의 미래플러스 교양안내대로 대학 자체 교양 15학점(24학번부터) 또는 18학점을 적용. 18학번 이전은 학사운영팀 확인이 필요"],
+              ["일반편입", "전적 대학에서 인정받은 학점(3학년 편입 65, 15학번 이전 70)을 편입하기 전 학기에 넣어 계산. 전공이나 교양으로 인정받은 과목은 그 학기에 직접 입력"],
+              ["학사편입", "본교에서 전공 39학점을 넣어 65학점 이상(15학번 이전 70학점)으로 계산. 교양 기준은 없고 트랙은 하나만 골라도 됨"],
               ["계산하지 않는 요건", "비교과 포인트, 트랙별 졸업요건(졸업작품 등)"],
             ]}
           />
         </Section>
 
-        <Section id="rules" meta="2026-12-29 확인">
+        <Section id="rules" meta="2026-12-31 확인">
           <Grid
             caption="학기 일정에 걸리는 학교 규정과 근거"
             head={["규정", "내용", "근거"]}
@@ -885,7 +889,8 @@ export function Basis() {
             <li>비교과 포인트 (적은 값을 기준과 견줄 뿐 교과 판정에 넣지 않음)</li>
             <li>트랙별 졸업요건 (졸업작품 등)</li>
             <li>선수과목과 과목별 수강 제한</li>
-            <li>편입 인정학점</li>
+            <li>학과나 전공 학생의 융합전공Ⅱ (전공 57학점과 부전공 21학점)</li>
+            <li>편입생이 과목마다 인정받은 이수구분 (직접 입력한 대로 계산)</li>
             <li>계절학기에 실제로 열리는 과목</li>
             <li>평점으로 정해지는 신청 한도와 조기졸업 자격</li>
             <li>시간표 겹침 (요일과 교시)</li>

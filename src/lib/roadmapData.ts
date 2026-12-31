@@ -65,6 +65,8 @@ export interface Road {
 
 export const AREA_LABEL: Record<AreaKey, string> = { lib: "교양", t1: "제1트랙", t2: "제2트랙", gen: "일반선택" };
 const FREE = "자유 선택";
+/** 일반편입생이 편입하기 전 학기의 자유 선택 (planView의 withTransfer) */
+export const TRANSFER = "전적 대학 인정";
 
 /** 요건 묶음마다 처음 채워지는 학기. 끝까지 못 채우면 넣지 않는다 */
 function findMarks(app: PlanView, count: number): RoadMark[] {
@@ -74,7 +76,8 @@ function findMarks(app: PlanView, count: number): RoadMark[] {
   };
   const checks: { key: string; label: string; of: (s: RequirementStatus) => Progress[] }[] = [
     { key: "liberal", label: "필수교양 충족", of: (s) => [s.liberalBasicTotal] },
-    { key: "area", label: "선택필수교양 충족", of: (s) => [s.areaCredits, s.areaCount].filter((p) => p.need > 0) },
+    { key: "area", label: "선택필수교양 충족", of: (s) => [s.areaCredits, s.areaCount, s.areaCore] },
+    { key: "liberal-total", label: "교양 합계 충족", of: (s) => (REQ.liberalOpen ? [] : [s.liberalTotal]) },
     { key: "t1", label: REQ.solo ? "전공 충족" : "제1트랙 전공 충족", of: (s) => both(s, 1) },
     { key: "t2", label: "제2트랙 전공 충족", of: (s) => both(s, 2) },
     { key: "total", label: "졸업학점 충족", of: (s) => [s.totalCredits] },
@@ -82,7 +85,7 @@ function findMarks(app: PlanView, count: number): RoadMark[] {
   const ends = Array.from({ length: count }, (_, i) => evaluate(app.takenBefore(i + 1), 0, !!app.student.track2, !!app.student.track1));
   return checks.flatMap(({ key, label, of }) => {
     const semester = ends.findIndex((s) => {
-      const list = of(s);
+      const list = of(s).filter((p) => p.need > 0);
       return list.length > 0 && list.every(isMet);
     });
     return semester < 0 ? [] : [{ key, label, semester }];
@@ -116,7 +119,7 @@ export function roadData(app: PlanView): Road {
   };
   for (const t of terms) {
     const put = (key: string, name: string, credits: number) => credits > 0 && general.cells[t.index]!.push({ id: `free-${key}${t.index}`, name, credits });
-    put("", FREE, t.free);
+    put("", t.index < app.entryAt ? TRANSFER : FREE, t.free);
     if (t.away) put("away-", `${AWAY_LABEL[t.away.kind]} 인정 학점`, t.away.credits);
     if (t.season) put("season-", `${t.season.name} ${FREE}`, t.season.free);
   }

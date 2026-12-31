@@ -5,7 +5,7 @@ import { buildCatalog, commonCourses, majorCourses, preferTerm, sharedTrack2Cour
 import { entryOf } from "../data/entries";
 import { normName } from "../data/hansung";
 import { COLLEGES } from "../data/majors";
-import { lastWent, withAttended, type AttendedSave } from "../lib/attended";
+import { guessBase, lastWent, withAttended, type AttendedSave } from "../lib/attended";
 import type { AutoPlanInput, AutoPlanResult } from "../lib/autoPlan";
 import { withTopic } from "../lib/josa";
 import { todayOf } from "../lib/days";
@@ -15,7 +15,7 @@ import { applyRequirementVersion, asBasic, entryYearOf, REQ } from "../lib/requi
 import { cleanRecord, type SchoolKept, type StudyRecord, type Points } from "../lib/schoolLink";
 import { EARLY_AT, emptyTerm, idsOf, isAbroad, isFilled, isOwn, lowerCaps, mergePlan, raiseCaps, GENERAL_PREFIX, OWN, RECORD_MAX, SEASON_MAX, type Away, type Rest, type SemesterPlan, withEarly } from "../lib/termPlan";
 import { relabelAll, relabelTaken, type SwitchContext, type TrackCase } from "../lib/trackSwitch";
-import type { Category, Course, Student, TrackRef } from "../types";
+import type { Admission, Category, Course, Student, TrackRef } from "../types";
 
 export { FREE_ID, REGULAR };
 export type { SemesterPlan };
@@ -62,6 +62,8 @@ export interface Saved extends Core {
   current: number;
   /** 지금 학기가 실제로 열리는 연도와 학기. 휴학을 했으면 학번만으로는 알 수 없어서 따로 둔다. 없으면 휴학 없이 다닌 것으로 본다 */
   anchor?: Calendar;
+  /** 편입 구분과 학년. 신입학이면 없다 */
+  admission?: Admission;
   versions: Version[];
   /** 학교 시스템에서 옮긴 비교과 포인트와 성적. 이 기기에만 두고 공유 주소에 담지 않는다 */
   school?: SchoolKept;
@@ -136,6 +138,12 @@ function load(): Saved | null {
       v.data.studentId ??= data.studentId;
     }
     data.school = cleanRecord(data.school);
+    // 편입 구분을 묻기 전에 저장한 편입생은 1-1이 입학한 해보다 앞에 있다. 그때는 인정 학점을 세지 않았다
+    if (!data.admission && data.anchor) {
+      const first = calIndex(data.anchor) - data.plans.slice(1, data.current + 1).reduce((acc, p) => acc + 1 + (p.rest?.n ?? 0), 0);
+      const base = guessBase(Math.max(0, entryYearOf(data.studentId) * 2 - first));
+      if (base > 0) data.admission = { kind: "일반편입", transferGrade: (base / 2 + 1) as 2 | 3 };
+    }
     return data;
   } catch {
     return null;
@@ -289,8 +297,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const track1 = trackOf(saved.track1);
     const entry = entryOf(saved.entry, entryYear);
     if (!track1 && !entry) return null;
-    const student: Student = { studentId: saved.studentId, entryYear, track1, track2: track1 && trackOf(saved.track2), entry, interests: saved.interests };
-    applyRequirementVersion(student, undefined, takesFreeEntry(student));
+    const student: Student = { studentId: saved.studentId, entryYear, track1, track2: track1 && trackOf(saved.track2), entry, interests: saved.interests, admission: saved.admission };
+    applyRequirementVersion(student, takesFreeEntry(student));
     const base = catalogOf(student);
     const ids = new Set(base.map((c) => c.id));
     const extras = saved.extraCourses.filter((c) => !ids.has(c.id)).map(asBasic);
@@ -298,7 +306,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const common = commonCourses(student);
     return { student, courses, extras, common, byId: new Map([...common, ...courses].map((c) => [c.id, c])) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [saved?.studentId, saved?.track1, saved?.entry, saved?.track2, saved?.extraCourses, saved?.interests]);
+  }, [saved?.studentId, saved?.track1, saved?.entry, saved?.track2, saved?.extraCourses, saved?.interests, saved?.admission]);
 
   const app = useMemo<App | null>(() => {
     if (!saved || !catalog) return null;
@@ -325,7 +333,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (semester >= saved.current && isAbroad(plans[semester]) && !isOwn(course.id)) return `${withTopic(labelOf(semester))} 교환학생 학기입니다. 인정받을 과목은 직접 입력합니다.`;
       // 지난 학기는 실제로 들은 기록이고 휴학이 끼면 달력을 알 수 없어서 개설 학기를 따지지 않는다.
       if (semester >= saved.current && course.term && course.term !== calOf(semester).term) return `${withTopic(course.name)} ${course.term}학기에만 열립니다.`;
-      const load = loadOf(semester) - (plans[semester]?.courseIds.includes(ignore ?? "") ? course.credits : 0);
+      // 편입하기 전 학기의 인정 학점은 과목을 적은 만큼 줄어들어서 자리를 막지 않는다
+      const load = loadOf(semester) - (semester < view.entryAt ? view.plans[semester]!.free : 0) - (plans[semester]?.courseIds.includes(ignore ?? "") ? course.credits : 0);
       if (load + course.credits > limitOf(semester)) return `${withTopic(labelOf(semester))} ${limitOf(semester)}학점까지 담을 수 있습니다.`;
       return null;
     };
@@ -339,7 +348,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     /** 다닌 학기를 담은 값. 4-2에 다니면 조기졸업이 아니다. 표시를 남겨 두면 4-1로 되돌렸을 때 4-2에 담은 것이 숨는다 */
     const attend = (prev: Pick<Saved, "plans" | "current">, picked: AttendedSave) => {
       const next = withAttended(prev.plans, picked, lastWent(prev.plans, calOf, prev.current, calIndex(upcomingCalendar())));
-      return { current: picked.current, anchor: picked.anchor, plans: Math.max(prev.current, picked.current) > EARLY_AT ? withEarly(next, false) : next };
+      return { current: picked.current, anchor: picked.anchor, admission: picked.admission, plans: Math.max(prev.current, picked.current) > EARLY_AT ? withEarly(next, false) : next };
     };
     const withPlan = (prev: Saved, result: AutoPlanResult, map: (id: string) => string) => mergePlan(prev.plans, result, prev.current, REGULAR, map);
     /** 한 학기만 고친다 */
@@ -524,7 +533,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         update((prev) => {
           const entryYear = entryYearOf(input.studentId);
           const track1 = trackOf(input.track1);
-          const next: Student = { studentId: input.studentId, entryYear, track1, track2: track1 && trackOf(input.track2), entry: entryOf(input.entry, entryYear), interests: input.interests };
+          const next: Student = { studentId: input.studentId, entryYear, track1, track2: track1 && trackOf(input.track2), entry: entryOf(input.entry, entryYear), interests: input.interests, admission: input.attended ? input.attended.admission : prev.admission };
           const same = prev.studentId === input.studentId && prev.track1 === input.track1 && prev.track2 === input.track2 && prev.entry === input.entry;
           const counted = same ? {} : recount(prev, (placed) => relabelAll(placed, student, next, [...catalogOf(next), ...commonCourses(next)]));
           return {
@@ -651,6 +660,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           interests: input.interests,
           current: input.attended.current,
           anchor: input.attended.anchor,
+          admission: input.attended.admission,
           plans: withAttended(plans ?? emptyPlans(), input.attended),
           extraCourses: [],
           versions: [],

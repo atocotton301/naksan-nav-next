@@ -4,7 +4,7 @@ import "./home.css";
 import { useMemo, useState } from "react";
 import { ACADEMIC_OFFICE, normName } from "../data/hansung";
 import { catTotals, creditSplit, requirementItems, termData, verdictCounts, type RequirementItem } from "../lib/chartData";
-import { isMet, REQ, requirementVersion, type RequirementStatus } from "../lib/requirements";
+import { basicGroups, isLiberal, isMet, REQ, requirementVersion, type RequirementStatus } from "../lib/requirements";
 import { AWAY_LABEL, idsOf } from "../lib/termPlan";
 import { REGULAR, useApp } from "../state/store";
 import type { Category, Course, Student, TrackRef } from "../types";
@@ -20,7 +20,7 @@ const MAX_FILL = 6;
 /** 채울 과목을 보이는 순서. 필수 과목이 먼저다 */
 const CAT_ORDER: Record<Category, number> = { 전공기초: 0, 전공필수: 1, 필수교양: 2, 전공선택: 3, 선택필수교양: 4, 일반선택: 5 };
 /** 미충족 요건을 보이는 순서. 세부 요건이 합계보다 먼저다 */
-const GAP_ORDER = ["t1-none", "t1-basic", "t1-required", "t1-total", "t2-basic", "t2-required", "t2-total", "t2-none", "liberal-basic", "area-count", "area-credits", "total"];
+const GAP_ORDER = ["t1-none", "t1-basic", "t1-required", "t1-total", "t2-basic", "t2-required", "t2-total", "t2-none", "liberal-basic", "area-core", "area-count", "area-credits", "liberal-total", "total"];
 
 const sumCredits = (list: Course[]) => list.reduce((acc, c) => acc + c.credits, 0);
 
@@ -58,10 +58,15 @@ function gapsOf(items: RequirementItem[], plan: RequirementStatus, student: Stud
         .filter((r) => !isMet(r))
         .map((r) => `${r.label} ${r.need - r.have}학점`)
         .join(" · "),
-      counts: (c) => c.category === "필수교양" && !!c.group && shortGroups.includes(c.group),
+      counts: (c) => basicGroups(c).some((g) => shortGroups.includes(g)),
     },
     "area-count": { detail: `계획에 없는 분야: ${openAreas.join(" · ")}`, counts: (c) => inArea(c) && openAreas.includes(c.group ?? "") },
     "area-credits": { counts: inArea },
+    "area-core": { counts: (c) => inArea(c) && c.group === REQ.liberalCore?.area },
+    "liberal-total": {
+      hint: REQ.liberalOpen ? "전공이 아닌 과목이면 일반선택도 교양 합계에 셉니다." : "필수교양, 선택필수교양, 일반교양을 모두 셉니다.",
+      counts: (c) => isLiberal(c),
+    },
     total: { hint: "모든 과목이 졸업학점에 포함되며 학업계획에서 자유 선택 학점으로도 채울 수 있습니다.", counts: () => true },
   };
   return GAP_ORDER.flatMap((key) => {
@@ -125,7 +130,7 @@ export function Home() {
     ...(allMet ? [{ label: "졸업 예정", value: gradOf(gradAt) }] : []),
     ...(app.early ? [{ label: "조기졸업", value: `${labelOf(app.lastTerm)}까지 ${app.lastTerm + 1}학기` }] : []),
     ...(extra > 0 ? [{ label: "초과학기", value: `정규 ${REGULAR}학기에 ${extra}학기 추가` }] : []),
-    ...(!student.track1 ? [{ label: "트랙", value: "미정" }] : REQ.solo ? [{ label: "심화전공", value: `전공 ${REQ.major.total}학점` }] : !track2 ? [{ label: "제2트랙", value: "미선택" }] : []),
+    ...(!student.track1 ? [{ label: "트랙", value: "미정" }] : REQ.solo ? [{ label: REQ.solo, value: `${REQ.solo === "전공" ? "" : "전공 "}${REQ.major.total}학점` }] : !track2 ? [{ label: "제2트랙", value: "미선택" }] : []),
   ];
   // 판정이 「계획 충족」이면 아래 줄에서 같은 말을 되풀이하지 않는다.
   const countText = [`충족 ${counts.met}건`, counts.planned > 0 && (allMet ? `계획 ${counts.planned}건` : `계획 충족 ${counts.planned}건`)].filter(Boolean).join(" · ");

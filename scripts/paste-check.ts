@@ -392,7 +392,7 @@ const TWO = `${S1} 또는 ${S2}`;
 // 21) 상상력인재학부로 입학한 25학번: AI+X 전공탐색이 필수교양이고 한성 이마기난스는 일반선택이다
 {
   const me: Student = { ...student, studentId: "2591234", entryYear: 2025, entry: entryOf(FREE_ENTRY_ID, 2025) };
-  applyRequirementVersion(me, undefined, true);
+  applyRequirementVersion(me, true);
   const list = [...buildCatalog(me).courses, ...sharedTrack2Courses(me)];
   const kinds = (text: string) => rowsOf(parsePaste(text, list, 2025)).map((x) => (x.course && !x.own ? `${x.course.category}/${x.course.group}` : x.draft.kind && kindKey(x.draft.kind)));
   same("AI+X 전공탐색", kinds("2025학년도 1학기\n교필\tAI+X 전공탐색\t3\tA0"), ["필수교양/이마기난스"]);

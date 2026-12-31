@@ -111,7 +111,7 @@ const verdictOf = (s: CreditSplit): ReqVerdict => (s.have >= s.need ? "met" : s.
  * 졸업요건 줄. 학업 현황의 막대와 표, 학업계획의 표가 같은 줄을 같은 순서로 쓴다.
  * 순서: 졸업학점, 제1트랙(전공 합계, 전공기초, 전공필수), 제2트랙, 교양(필수교양, 선택필수교양 학점, 선택필수교양 분야 수).
  * 학과나 전공 하나로 졸업하는 학생(심화전공)은 제2트랙 줄이 없다.
- * 선택필수교양은 기준이 0이면 줄을 두지 않는다. 트랙을 고르지 않았으면 「전공 합계」 한 줄만 둔다 (트랙 하나의 전공 학점이 통째로 남아 있다).
+ * 기준이 0인 요건은 줄을 두지 않는다 (16학번 이전의 전공기초와 전공필수, 학사편입생의 교양). 교양 합계는 일반선택까지 세는 학번이면 늘 차서 모자랄 때만 둔다. 트랙을 고르지 않았으면 「전공 합계」 한 줄만 둔다 (트랙 하나의 전공 학점이 통째로 남아 있다).
  */
 export function requirementItems(app: PlanView): RequirementItem[] {
   const { student, statusDone: d, statusNow: n, statusPlan: p } = app;
@@ -123,7 +123,7 @@ export function requirementItems(app: PlanView): RequirementItem[] {
     const of = (s: RequirementStatus): TrackProgress => (slot === 1 ? s.track1 : s.track2)!;
     const group = slot === 1 ? "track1" : "track2";
     const pre = REQ.solo ? "" : `제${slot}트랙 `;
-    const base = { group, groupLabel: REQ.solo ? "심화전공" : `제${slot}트랙`, groupNote: name, unit: "학점" } as const;
+    const base = { group, groupLabel: REQ.solo ?? `제${slot}트랙`, groupNote: name, unit: "학점" } as const;
     return [
       item({ ...base, key: `t${slot}-total`, label: "전공 합계", fullLabel: `${pre}전공 합계`, sub: false }, (s) => of(s).total),
       item({ ...base, key: `t${slot}-basic`, label: "전공기초", fullLabel: `${pre}전공기초`, sub: true }, (s) => of(s).basic),
@@ -150,14 +150,17 @@ export function requirementItems(app: PlanView): RequirementItem[] {
     lack: REQ.major.total,
     verdict: "lack",
   });
-  return [
+  const all = [
     item({ key: "total", group: "total", label: "졸업학점", fullLabel: "졸업학점", sub: false, unit: "학점" }, (s) => s.totalCredits),
     ...(student.track1 ? track(1, student.track1.track.name) : [none(1, UNDECIDED)]),
     ...(student.track2 && p.track2 ? track(2, student.track2.track.name) : REQ.solo ? [] : [none(2, "미선택")]),
     item({ ...liberal, key: "liberal-basic", label: "필수교양", fullLabel: "필수교양" }, (s) => s.liberalBasicTotal),
-    ...(p.areaCredits.need > 0 ? [item({ ...liberal, key: "area-credits", label: "선택필수교양 학점", fullLabel: "선택필수교양 학점" }, (s) => s.areaCredits)] : []),
-    ...(p.areaCount.need > 0 ? [item({ ...liberal, key: "area-count", label: AREA_COUNT, fullLabel: AREA_COUNT, unit: "개" }, (s) => s.areaCount)] : []),
+    item({ ...liberal, key: "area-credits", label: "선택필수교양 학점", fullLabel: "선택필수교양 학점" }, (s) => s.areaCredits),
+    item({ ...liberal, key: "area-core", label: p.areaCore.name, fullLabel: p.areaCore.name, sub: true }, (s) => s.areaCore),
+    item({ ...liberal, key: "area-count", label: AREA_COUNT, fullLabel: AREA_COUNT, unit: "개" }, (s) => s.areaCount),
+    item({ ...liberal, key: "liberal-total", label: "교양 합계", fullLabel: "교양 합계" }, (s) => s.liberalTotal),
   ];
+  return all.filter((it) => it.need > 0 && (it.key !== "liberal-total" || !REQ.liberalOpen || it.lack > 0));
 }
 
 /** 판정별 줄 수. 미충족 + 계획 충족 + 충족 = 전체 */
@@ -339,8 +342,8 @@ export interface StudentFacts {
   entry: string | null;
   /** 제2트랙 이름. 고르지 않았으면 null */
   track2: string | null;
-  /** 제2트랙 없이 학과나 전공 하나로 졸업하는 심화전공이면 그 전공 학점 */
-  solo: number | null;
+  /** 제2트랙 없이 학과나 전공 하나로 졸업하면 「심화전공 78학점」 */
+  solo: string | null;
   /** 전체 학기 칸 */
   terms: TermDatum[];
   /** 이수한 학기 수, 남은 학기 수 (지금 학기는 빼고 센다), 그 가운데 초과학기 수 */
@@ -358,6 +361,7 @@ export interface StudentFacts {
 export function studentFacts(app: PlanView & { saved?: { demo?: boolean } }, terms: TermDatum[] = termData(app)): StudentFacts {
   const { student } = app;
   const now = terms[app.current];
+  const solo = soloOf(student);
   const [grade, half] = app.labelOf(app.current).split("-");
   return {
     idText: `${String(student.entryYear % 100).padStart(2, "0")}학번`,
@@ -367,7 +371,7 @@ export function studentFacts(app: PlanView & { saved?: { demo?: boolean } }, ter
     track1: student.track1?.track.name ?? null,
     entry: student.entry?.name ?? null,
     track2: student.track2?.track.name ?? null,
-    solo: soloOf(student)?.total ?? null,
+    solo: solo ? `${solo.name} ${solo.total}학점` : null,
     terms,
     doneCount: terms.filter((t) => t.state === "done").length,
     leftCount: terms.filter((t) => t.state === "plan").length,

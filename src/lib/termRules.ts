@@ -1,4 +1,4 @@
-// 학기 일정에 걸리는 학교 규정. 값은 모두 한성대 학칙과 안내에서 가져왔고 근거를 RULES에 함께 둔다 (2026-12-29 확인).
+// 학기 일정에 걸리는 학교 규정. 값은 모두 한성대 학칙과 안내에서 가져왔고 근거를 RULES에 함께 둔다 (2026-12-31 확인).
 // 여기서는 알리기만 한다. 예외 허가가 있는 규정이라 앱이 막지 않는다.
 import { withTopic } from "./josa";
 import { REGULAR, type PlanView } from "./planView";
@@ -27,13 +27,16 @@ export const RULES: Rule[] = [
   { topic: "학점 이월", text: "직전 학기에 남긴 학점을 3학점까지 다음 학기에 추가. 성적우수 추가와 함께 쓸 수 없고 학사경고자와 조기졸업 대상자는 제외. 초과학기에는 소멸", url: "https://www.hansung.ac.kr/hansung/6226/subview.do", source: "학교 홈페이지 학점이월 안내" },
   { topic: "학사경고", text: "직전 학기 평점이 1.75 미만이면 15학점까지", ...GUIDE },
   { topic: "학사경고 예외", text: "평생지도교수 상담 뒤 「한성 점프업」을 이수하면 15학점 제한에서 제외", url: `${LAW}?SEQ=112&SEQ_HISTORY=1610`, source: "수강신청에 관한 세칙 제5조" },
+  { topic: "재수강", text: "한 학기 3학점까지(4학년은 제한 없음), 재학 중 12학점까지. 계절학기와 11학번 이후 F 과목은 여기에 세지 않음", ...GUIDE },
+  { topic: "학점 포기", text: "7학기와 8학기 등록자만 신청하고 2014학년도까지 딴 학점만 대상", ...GUIDE },
+  { topic: "편입생 졸업요건", text: "일반편입생은 전적 대학에서 졸업학점의 절반까지 인정받고 나머지를 본교에서 이수. 학사편입생은 본교에서 전공 39학점을 넣어 65학점 이상(15학번 이전 70학점). 비교과는 3학년 편입 400포인트, 2학년 편입 600포인트", ...GUIDE },
   { topic: "트랙 선택", text: "2학년에 올라갈 때 트랙 2개를 선택하고 1개 이상은 입학한 모집단위에서 선택. 상상력인재학부는 2개 모두 자유. 예술학부 전공과 학과는 입학할 때 제1트랙 확정", ...GUIDE },
   { topic: "트랙 신청", text: "종합정보시스템의 신청서비스 「트랙신청」에서 5월과 11월에 신청", url: "https://www.hansung.ac.kr/bbs/hansung/2127/221936/artclView.do", source: "2026학년도 2학기 트랙선택 안내" },
   { topic: "계절학기", text: `여름과 겨울 각각 ${SEASON_MAX}학점까지. 학기 한도와 따로 계산`, url: `${LAW}?SEQ=105&SEQ_HISTORY=1611`, source: "계절학기제에 관한 세칙 제6조" },
   { topic: "졸업 등록", text: `${REGULAR}학기 이상 등록(편입생은 4학기). 요건을 일찍 채워도 조기졸업을 신청하지 않으면 ${REGULAR}학기까지 등록`, url: `${LAW}?SEQ=104&SEQ_HISTORY=1711`, source: "학사운영규정 제30조의2" },
   { topic: "조기졸업", text: `신입학한 학생이 7학기 안에 졸업요건을 채우고 전체 평점 4.0 이상, F와 Non-pass 없음(재수강한 F 포함), 계절학기 ${EARLY_SEASONS}회 이내`, url: "https://www.hansung.ac.kr/hansung/6236/subview.do", source: "학교 홈페이지 조기졸업 안내" },
   { topic: "조기졸업 신청", text: "7학기 중간고사 전 신청 기간에 학부(과)장이나 트랙주임교수 승인을 받아 제출. 졸업유예와 함께 신청할 수 없음", url: `${LAW}?SEQ=20&SEQ_HISTORY=1717`, source: "한성대학교 학칙 제40조" },
-  { topic: "일반휴학", text: "한 번에 2학기, 통틀어 6학기까지. 입학한 해에는 질병일 때만 가능", url: "https://www.hansung.ac.kr/hansung/6248/subview.do", source: "학교 홈페이지 휴학 안내" },
+  { topic: "일반휴학", text: "한 번에 2학기, 통틀어 6학기까지. 입학한 해에는 병역이나 질병일 때만 가능", url: "https://www.hansung.ac.kr/hansung/6248/subview.do", source: "학교 홈페이지 휴학 안내" },
   { topic: "출산·육아휴학과 창업휴학", text: "각각 한 번에 2학기, 통틀어 4학기까지. 일반휴학과 따로 계산", url: `${LAW}?SEQ=119&SEQ_HISTORY=1441`, source: "학적변동에 관한 세칙 제4조" },
   { topic: "교환학생", text: "4학기를 마친 뒤(편입생은 2학기) 평점 3.0 이상. 영어권 일부는 3.5 이상. 마친 뒤 본교 한 학기 이상 필요", url: "https://www.hansung.ac.kr/bbs/international/1691/226503/artclView.do", source: "2027학년도 2학기 파견 교환학생 선발안내" },
   { topic: "교환학생 기간과 학점", text: "한 번에 2학기까지, 심사에 따라 두 번까지. 학기당 18학점까지 인정", url: `${LAW}?SEQ=117&SEQ_HISTORY=1541`, source: "교환학생제 시행세칙" },
@@ -64,7 +67,7 @@ export function scheduleIssues(app: PlanView, soon = Infinity): Issue[] {
       if (!later(i, p.rest!.n)) continue;
       const most = REST_TOTAL[group];
       if (most && rested[group]! > most) say(`${withTopic(REST_LABEL[group])} 통틀어 ${most}학기까지입니다. 지금 ${rested[group]}학기입니다.`);
-      if (kind === "leave" && i === 1) say("입학한 해에는 일반휴학을 할 수 없습니다.");
+      if (kind === "leave" && i === app.entryAt + 1) say("입학한 해에는 병역이나 질병이 아니면 휴학할 수 없습니다.");
     }
     if (!p.away) return;
     outside += p.away.credits;
@@ -73,7 +76,8 @@ export function scheduleIssues(app: PlanView, soon = Infinity): Issue[] {
     const most = AWAY_MAX[p.away.kind];
     if (p.away.credits > most) say(`${withTopic(AWAY_LABEL[p.away.kind])} 한 학기에 ${most}학점까지 인정됩니다.`);
     if (p.away.kind === "exchange") {
-      if (i < 4) say("교환학생은 4학기를 마친 뒤에 갈 수 있습니다.");
+      const from = app.entryAt ? 2 : 4;
+      if (i < app.entryAt + from) say(`교환학생은 ${from}학기를 마친 뒤에 갈 수 있습니다.`);
       if (abroad > 4) say("교환학생은 한 번에 2학기까지 두 번 갈 수 있습니다.");
       if (app.early && i === EARLY_AT) say("교환학생을 마친 뒤 본교에서 한 학기 이상 다녀야 해서 조기졸업과 함께 할 수 없습니다.");
       else if (!plans.some((x, k) => k > i && !isAbroad(x))) say("교환학생을 마친 뒤 본교에서 한 학기 이상 다녀야 합니다. 초과학기가 필요합니다.");

@@ -5,7 +5,7 @@ import { soloOf } from "../data/entries";
 import { normName } from "../data/hansung";
 import { requirementItems, type RequirementItem } from "../lib/chartData";
 import { REGULAR } from "../lib/planView";
-import { REQ, requirementVersion, specFor, withRequirement } from "../lib/requirements";
+import { basicGroups, isLiberal, REQ, requirementVersion, withRequirement } from "../lib/requirements";
 import type { AreaKey, Road, RoadBar, RoadStop } from "../lib/roadmapData";
 import { closeness, decodeShare, encodeShare, entryText as entryName, pairRoads, roadOfShare, viewOfShare, type RoadPair, type SharedRoadmap } from "../lib/share";
 import { privateText } from "../lib/talk";
@@ -166,7 +166,9 @@ export function scopeOf(student: Student, s: SharedRoadmap): Scope {
   const slot = { t1: at(student.track1), t2: at(student.track2) };
   const apart = new Set<NeedKey>();
   const why: string[] = [];
-  const [mySolo, theirSolo] = [!!soloOf(student), !!soloOf({ track1: refs[0], track2: refs[1] })];
+  const other = viewOfShare(s).student;
+  const [mineSolo, otherSolo] = [soloOf(student), soloOf(other)];
+  const [mySolo, theirSolo] = [!!mineSolo, !!otherSolo];
   const two = (has: boolean) => (has ? "두 트랙이라" : "제2트랙을 정하지 않아");
   const major = (reason: string, ...keys: ("t1" | "t2")[]) => {
     for (const k of keys) apart.add(k);
@@ -175,15 +177,20 @@ export function scopeOf(student: Student, s: SharedRoadmap): Scope {
   if (!student.track1) major("나는 아직 트랙을 정하지 않아", "t1", "t2");
   else if (mySolo && !theirSolo) major(`나는 심화전공이고 상대는 ${two(refs.length === 2)}`, "t1", "t2");
   else if (!mySolo && theirSolo) major(`상대는 심화전공이고 나는 ${two(!!student.track2)}`, "t1", "t2");
+  else if (mineSolo && otherSolo && mineSolo.total !== otherSolo.total) major("전공 기준이 달라", "t1", "t2");
   else if (!slot.t1 && !slot.t2) major("트랙이 달라", "t1", "t2");
   else if (!slot.t1) major("제1트랙이 달라", "t1");
   else if (!slot.t2 && !mySolo) major(!student.track2 ? "나는 제2트랙을 정하지 않아" : refs.length < 2 ? "상대는 제2트랙을 정하지 않아" : "제2트랙이 달라", "t2");
 
   const [mine, theirs] = [student.entryYear, 2000 + s.entry];
-  if (requirementVersion(mine) !== requirementVersion(theirs)) {
-    const total = specFor(mine).totalCredits !== specFor(theirs).totalCredits;
+  // 학번이 같아도 단과대학(글로벌인재대학, 미래플러스대학)과 학사편입은 교양 기준이 다르다
+  const specOf = (who: Student) => withRequirement(who, () => ({ total: REQ.totalCredits, liberal: JSON.stringify([REQ.liberalBasic, REQ.liberalAreaCredits, REQ.liberalAreaMin, REQ.liberalCore, REQ.liberalTotal]) }));
+  const [a, b] = [specOf(student), specOf(other)];
+  const apartBy = requirementVersion(mine) !== requirementVersion(theirs) ? `졸업요건 기준이 달라(나 ${requirementVersion(mine)}, 상대 ${requirementVersion(theirs)})` : (student.admission?.kind === "학사편입") !== (other.admission?.kind === "학사편입") ? "한쪽이 학사편입이라" : "단과대학의 교양 기준이 달라";
+  if (a.liberal !== b.liberal || a.total !== b.total) {
+    const total = a.total !== b.total;
     for (const k of ["basic", "area", ...(total ? (["total"] as const) : [])] as const) apart.add(k);
-    why.push(`졸업요건 기준이 달라(나 ${requirementVersion(mine)}, 상대 ${requirementVersion(theirs)}) 교양${total ? "과 졸업" : ""} 학점은 견주지 않습니다.`);
+    why.push(`${apartBy} 교양${total ? "과 졸업" : ""} 학점은 견주지 않습니다.`);
   }
   return { apart, why, slot };
 }
@@ -240,7 +247,7 @@ export function needRows(app: App): NeedRow[] {
     }
     const total = items.get(`${key}-total`);
     if (!total) continue;
-    const subs = [items.get(`${key}-required`)!, items.get(`${key}-basic`)!].filter((it) => it.lack > 0);
+    const subs = [items.get(`${key}-required`), items.get(`${key}-basic`)].filter((it): it is RequirementItem => !!it && it.lack > 0);
     const under = subs.reduce((acc, it) => acc + it.lack, 0);
     const name = total.fullLabel.replace(" 합계", "");
     // 세부 요건을 채우면 합계도 차는 때에는 세부 요건을 적는다. 둘 다 모자라면 한 줄에 함께 적어야 하나가 빠져 보이지 않는다
@@ -263,8 +270,8 @@ export function needRows(app: App): NeedRow[] {
     });
   }
 
-  const basic = items.get("liberal-basic")!;
-  rows.push({
+  const basic = items.get("liberal-basic");
+  if (basic) rows.push({
     key: "basic",
     label: basic.fullLabel,
     name: basic.fullLabel,
@@ -272,32 +279,48 @@ export function needRows(app: App): NeedRow[] {
     open: basic.lack > 0,
     credits: basic.lack,
     // 필수교양은 묶음마다 따로 채운다
-    parts: REQ.liberalBasic.map((g, i) => ({ label: basic.fullLabel, lack: g.need - (plan.liberalBasic[i]?.have ?? 0), unit: "학점", has: (c) => c.category === "필수교양" && c.group === g.group })),
+    parts: REQ.liberalBasic.map((g, i) => ({ label: basic.fullLabel, lack: g.need - (plan.liberalBasic[i]?.have ?? 0), unit: "학점", has: (c) => basicGroups(c).includes(g.group) })),
   });
 
-  const [credits, count] = [items.get("area-credits"), items.get("area-count")];
-  if (credits && count) {
+  const [credits, count, core] = [items.get("area-credits"), items.get("area-count"), items.get("area-core")];
+  if (credits) {
     const inArea = (c: Course) => c.category === "선택필수교양" && !!c.group && REQ.liberalAreas.includes(c.group);
     const fresh = plan.areas.filter((a) => a.credits === 0).map((a) => a.name);
-    const onlyCount = credits.lack <= 0 && count.lack > 0;
+    const onlyCount = credits.lack <= 0 && !!count && count.lack > 0;
     const label = onlyCount ? count.fullLabel : "선택필수교양";
     rows.push({
       key: "area",
       label,
       name: label,
       items: [onlyCount ? count : credits],
-      open: credits.lack > 0 || count.lack > 0,
-      credits: credits.lack,
-      within: !onlyCount && count.lack > 0 ? `새 분야 ${count.lack}개 포함` : undefined,
+      open: credits.lack > 0 || (count?.lack ?? 0) > 0 || (core?.lack ?? 0) > 0,
+      credits: Math.max(credits.lack, core?.lack ?? 0),
+      within: !onlyCount ? [(core?.lack ?? 0) > 0 && `${core!.label} ${core!.lack}학점`, (count?.lack ?? 0) > 0 && `새 분야 ${count!.lack}개`].filter(Boolean).join(" · ").replace(/.$/, "$& 포함") || undefined : undefined,
       parts: [
+        ...(core ? [{ label: core.fullLabel, lack: core.lack, unit: "학점" as const, has: (c: Course) => c.group === core.fullLabel }] : []),
         { label: "선택필수교양", lack: credits.lack, unit: "학점", has: inArea },
-        { label: "선택필수교양 새 분야", lack: count.lack, unit: "개", has: (c) => inArea(c) && fresh.includes(c.group!) },
+        { label: "선택필수교양 새 분야", lack: count?.lack ?? 0, unit: "개", has: (c) => inArea(c) && fresh.includes(c.group!) },
       ],
     });
   }
 
+  // 18학번 이전은 선택필수교양 대신 교양 합계를 채운다
+  const liberal = items.get("liberal-total");
+  const more = liberal ? Math.max(0, liberal.lack - rows.reduce((acc, r) => acc + (r.key === "basic" || r.key === "area" ? r.credits : 0), 0)) : 0;
+  if (liberal && !credits)
+    rows.push({
+      key: "area",
+      label: liberal.fullLabel,
+      name: liberal.fullLabel,
+      items: [liberal],
+      open: more > 0,
+      credits: more,
+      note: more > 0 && basic && basic.lack > 0 ? `필수교양 말고 ${more}학점` : undefined,
+      parts: [{ label: liberal.fullLabel, lack: more, unit: "학점", has: (c) => isLiberal(c) }],
+    });
+
   const total = items.get("total")!;
-  const rest = Math.max(0, total.lack - rows.reduce((acc, r) => acc + r.credits, 0));
+  const rest = Math.max(credits ? more : 0, total.lack - rows.reduce((acc, r) => acc + r.credits, 0));
   rows.push({
     key: "total",
     label: total.fullLabel,

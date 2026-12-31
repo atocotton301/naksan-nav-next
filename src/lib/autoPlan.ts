@@ -14,7 +14,7 @@
 //    상호 인정 과목 목록 자료가 없어서 "두 트랙 교육과정에 같은 이름으로 있는 과목"을 상호 인정 과목으로 본다.
 import { normName } from "../data/hansung";
 import type { Course } from "../types";
-import type { RequirementSpec } from "./requirements";
+import { basicGroups, isLiberal, placeBasics, type RequirementSpec } from "./requirements";
 
 /** HiGHS의 solve()만 쓴다. 테스트(Node)와 브라우저가 같은 코드를 쓰도록 주입받는다. */
 export interface LpSolver {
@@ -125,6 +125,8 @@ interface Need {
   members: number[];
   /** 이 요건에 세는 과목인지 */
   pred: (c: Course) => boolean;
+  /** 과목을 정하지 않은 자유 선택 학점도 세는지 */
+  open?: boolean;
 }
 
 /** 이미 들은 과목(taken)과 다른 트랙 쪽의 같은 과목(alt) */
@@ -179,7 +181,11 @@ function buildModel(input: AutoPlanInput): Model {
     (c) => !takenIds.has(c.id) && (pinnedAt.has(c.id) || (!c.apply && !takenNames.has(normName(c.name)) && c.category !== "일반선택")),
   );
   // 이미 채운 필수교양 묶음의 과목은 다시 넣지 않는다 (같은 묶음에 이름이 다른 과목이 있다)
-  const basicDone = new Set(req.liberalBasic.filter((g) => sumCredits(input.taken.filter((c) => c.category === "필수교양" && c.group === g.group)) >= g.need).map((g) => g.group));
+  const placed = placeBasics(input.taken, req);
+  const basicHave = (group: string) => sumCredits(input.taken.filter((c) => placed.get(c) === group));
+  const basicDone = new Set(req.liberalBasic.filter((g) => basicHave(g.group) >= g.need).map((g) => g.group));
+  /** 이 과목으로 채울 필수교양 묶음. 두 묶음을 채울 수 있는 과목도 한 묶음에만 센다 */
+  const fills = (c: Course) => basicGroups(c, req).find((g) => !basicDone.has(g));
   // 분야별 선택필수교양 후보 줄이기
   const perArea = new Map<string, Course[]>();
   for (const c of usable) {
@@ -191,9 +197,7 @@ function buildModel(input: AutoPlanInput): Model {
     const ranked = [...list].sort((a, b) => matchOf(b).length - matchOf(a).length || Number(!!b.open) - Number(!!a.open));
     for (const c of ranked.slice(0, AREA_CANDIDATES)) keepArea.add(c.id);
   }
-  const candidates = usable.filter(
-    (c) => pinnedAt.has(c.id) || (c.category === "선택필수교양" ? keepArea.has(c.id) : !!c.trackSlot || (c.category === "필수교양" && c.open !== false && !basicDone.has(c.group ?? ""))),
-  );
+  const candidates = usable.filter((c) => pinnedAt.has(c.id) || !!c.trackSlot || (c.open !== false && !!fills(c)) || (c.category === "선택필수교양" && keepArea.has(c.id)));
   const matched = candidates.map(matchOf);
 
   const caps = semesters.map((s) => input.capOf(s));
@@ -246,9 +250,17 @@ function buildModel(input: AutoPlanInput): Model {
     addNeed(`t${s}-required`, `${label}전공필수`, req.major.required, (c) => mine(c) && c.category === "전공필수");
     addNeed(`t${s}-total`, `${label}전공 합계`, req.major.total, mine);
   }
-  for (const g of req.liberalBasic) addNeed(`lb-${g.group}`, `필수교양 ${g.label}`, g.need, (c) => c.category === "필수교양" && c.group === g.group);
+  for (const g of req.liberalBasic)
+    needs.push({ key: `lb-${g.group}`, label: `필수교양 ${g.label}`, need: g.need, have: basicHave(g.group), members: idx((c) => fills(c) === g.group), pred: () => false });
   const inArea = (c: Course) => c.category === "선택필수교양" && !!c.group && req.liberalAreas.includes(c.group);
   if (req.liberalAreaCredits.min > 0) addNeed("area-credits", "선택필수교양 학점", req.liberalAreaCredits.min, inArea);
+  const { liberalCore } = req;
+  if (liberalCore) addNeed("area-core", liberalCore.area, liberalCore.need, (c) => inArea(c) && c.group === liberalCore.area);
+  // 교양 합계. 19학번부터는 일반선택도 세어서 자유 선택 학점으로 채워도 된다
+  if (req.liberalTotal > 0) {
+    addNeed("liberal-total", "교양 합계", req.liberalTotal, (c) => isLiberal(c, req));
+    needs[needs.length - 1]!.open = req.liberalOpen;
+  }
 
   // 이미 들은 과목 가운데 두 트랙에 모두 있는 과목. 어느 트랙으로 셀지 다시 고를 수 있다 (z = 1이면 다른 트랙으로 센다).
   const flex: Flex[] = [];
@@ -303,7 +315,8 @@ function buildModel(input: AutoPlanInput): Model {
     });
   needs.forEach((need, k) => {
     objective.push([SHORT_PENALTY, `s${k}`]);
-    row(`${linear([...creditsOf(need.members), ...shifts(need.pred), [1, `s${k}`]])} >= ${need.need - need.have}`);
+    const free = need.open ? semesters.map((_, slot): [number, string] => [1, `f${slot}`]) : [];
+    row(`${linear([...creditsOf(need.members), ...shifts(need.pred), ...free, [1, `s${k}`]])} >= ${need.need - need.have}`);
   });
   flex.forEach((_, k) => {
     binaries.push(`z${k}`);
@@ -424,7 +437,10 @@ export function autoPlan(input: AutoPlanInput, solver: LpSolver): AutoPlanResult
 
   // 자유 선택 학점은 어느 학기에 두어도 요건이 같다. 졸업학점에 꼭 필요한 만큼만 남기고 가벼운 학기부터 고르게 나눈다.
   const plannedCredits = semesters.reduce((acc, s) => acc + s.credits, 0);
-  let freeLeft = Math.max(0, input.req.totalCredits - takenCredits - plannedCredits);
+  // 졸업학점은 찼는데 교양 합계가 모자라면 그만큼 남긴다
+  const chosen = model.vars.filter((v) => value(v.name) > 0.5).map((v) => candidates[v.course]!);
+  const openShort = needs.filter((n) => n.open).map((n) => n.need - n.have - sumCredits(chosen.filter(n.pred)));
+  let freeLeft = Math.max(0, input.req.totalCredits - takenCredits - plannedCredits, ...openShort);
   for (const s of semesters) s.free = 0;
   while (freeLeft > 0) {
     const lightest = semesters.filter((s) => s.credits + s.free < s.cap).sort((a, b) => a.credits + a.free - (b.credits + b.free))[0];

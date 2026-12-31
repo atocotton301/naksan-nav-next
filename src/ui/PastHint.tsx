@@ -37,13 +37,14 @@ export const GAP_WHY = "성적 정정기간에는 누적 성적표에 없습니�
 
 export function PastHint({ at }: { at: "home" | "plan" | "auto" }) {
   const app = useApp();
-  const { saved, plans, current } = app;
+  const { saved, plans, current, entryAt } = app;
   const [closed, setClosed] = useState(closedAs);
-  const empty = !plans.slice(0, current).some(isFilled);
+  // 편입하기 전 학기는 본교에서 다닌 학기가 아니라서 비어 있어도 알리지 않는다
+  const empty = !plans.slice(entryAt, current).some(isFilled);
   const demo = !empty && pastIsExample(saved);
   const gap = empty || demo || at === "home" ? "" : gapTitle(app);
   const kind = empty ? "empty" : demo ? "demo" : "gap";
-  if (current === 0 || (kind === "gap" && !gap) || closed === kind) return null;
+  if (current <= entryAt || (kind === "gap" && !gap) || closed === kind) return null;
   const close = () => {
     try {
       sessionStorage.setItem(KEY, kind);

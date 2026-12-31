@@ -8,7 +8,7 @@ import { COLLEGES } from "../src/data/majors";
 import type { PeerMore } from "../src/data/peers";
 import { autoPlan, type LpSolver } from "../src/lib/autoPlan";
 import { planView } from "../src/lib/planView";
-import { applyRequirementVersion, isMet, REQ } from "../src/lib/requirements";
+import { applyRequirementVersion, isMet, REQ, specFor } from "../src/lib/requirements";
 import { emptyTerm, isAbroad, type SemesterPlan } from "../src/lib/termPlan";
 import { scheduleIssues } from "../src/lib/termRules";
 import type { Category, Family, Student, TrackRef } from "../src/types";
@@ -105,8 +105,8 @@ async function main() {
   /** 자동 설계로 짜서 졸업요건을 모두 채우면 넣는다. 못 넣으면 까닭을 돌려준다 */
   const add = ({ entry, a, b, tags, more = [] }: Want): string | null => {
     const entryYear = 2000 + entry;
-    applyRequirementVersion(entryYear);
     const student: Student = { studentId: String(entry), track1: a, track2: b ?? undefined, entryYear, interests: tags };
+    applyRequirementVersion(student);
     const courses = [...buildCatalog(student).courses, ...sharedTrack2Courses(student)];
     const byId = new Map(courses.map((c) => [c.id, c]));
     const view = (plans: SemesterPlan[], current = 0) => planView({ student, byId, plans, current, firstCal: entryYear * 2 });
@@ -132,7 +132,7 @@ async function main() {
     for (const s of result.semesters) Object.assign(plans[s.semester]!, { courseIds: s.courseIds, free: s.free });
     const st = view(plans).statusPlan;
     const t = [st.track1, ...(st.track2 ? [st.track2] : [])].flatMap((x) => [x.basic, x.required, x.total]);
-    if (!result.ok || ![st.liberalBasicTotal, st.areaCount, st.areaCredits, st.totalCredits, ...t].every(isMet)) return result.shortfalls.map((s) => `${s.label} ${s.short}${s.unit} 부족`).join(", ");
+    if (!result.ok || ![st.liberalBasicTotal, st.areaCount, st.areaCredits, st.areaCore, st.liberalTotal, st.totalCredits, ...t].every(isMet)) return result.shortfalls.map((s) => `${s.label} ${s.short}${s.unit} 부족`).join(", ");
     // 개설 과목 자료가 없어서 데모 과목으로 채운 트랙은 예시로 쓰지 않는다
     if (plans.some((p) => p.courseIds.some((id) => byId.get(id)?.trackSlot && byId.get(id)?.source === "sample"))) return "개설 과목 자료 없음";
     const row = JSON.stringify([entry, a.track.id, b?.track.id ?? null, nowOf(entry, plans), tags, plans.map((p) => [p.free, ...p.courseIds]), ...(more.length ? [more] : [])]);
@@ -145,7 +145,8 @@ async function main() {
   for (const w of wants()) if (add(w)) dropped++;
 
   // 위에서 두 개를 못 채운 트랙은 가까운 트랙(같은 학부, 같은 단과대학, 같은 계열)부터 짝을 바꿔 본다. 번호가 밀리지 않게 새 예시는 뒤에 붙인다
-  const major = [REQ.major.basic, REQ.major.required, REQ.major.total];
+  const spec = specFor(2025).major;
+  const major = [spec.basic, spec.required, spec.total];
   const able = (r: TrackRef) => offered(r).every((n, i) => n >= major[i]!);
   for (const a of refs.filter(able)) {
     const near = (r: TrackRef) => (r.unit === a.unit ? 3 : r.college === a.college ? 2 : r.track.family === a.track.family ? 1 : 0);

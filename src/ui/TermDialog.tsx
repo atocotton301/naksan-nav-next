@@ -13,7 +13,7 @@ export function TermDialog({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   const [now] = useState(() => calIndex(upcomingCalendar()));
-  const [value, setValue] = useState(() => attendedOf(student.entryYear, plans, calOf, saved.current, now));
+  const [value, setValue] = useState(() => attendedOf(student.entryYear, plans, calOf, saved.current, now, student.admission));
   const picked = standingOf(student.entryYear, value, now).save;
 
   useEffect(() => {
